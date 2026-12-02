@@ -259,7 +259,6 @@ test.describe('Morceaux : gérer les valeurs @morceaux', () => {
   });
 
   test('les libellés s\'accordent : « Renommer la technique », « Supprimer cette technique… », « Supprimer cet état… »', async ({ ouvrirAppli }) => {
-    test.fail(true, 'MZ-02 : l\'appli écrit « Renommer le technique », « Supprimer ce technique… », « Supprimer ce état… » et « Aucun technique pour l\'instant » (technique est féminin, « cet » devant état ; « style » est correct)');
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirMorceaux(page);
     await choisirVue(page, 'Techniques');

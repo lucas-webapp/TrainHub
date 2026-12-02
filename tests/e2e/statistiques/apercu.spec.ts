@@ -38,7 +38,6 @@ test.describe('Statistiques : Aperçu, chiffres clés par période @statistiques
   }
 
   test('« Mois dernier » (octobre, 31 jours) : « Jours pratiqués » compte 31 jours', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'ST-02 : octobre 2026 compte « 1 / 32 » jours : le passage à l\'heure d\'hiver (25/10) ajoute une heure à la période et l\'arrondi au jour supérieur ajoute un jour entier.');
     await ouvrirStats(page, ouvrirAppli, SEPT);
     await ouvrirFenetre(page);
     await choisirPeriode(page, 'Mois dernier');
@@ -156,7 +155,6 @@ test.describe('Statistiques : Aperçu, chiffres clés par période @statistiques
     });
 
     test('« 3 derniers jours » : comparé aux 3 jours d\'avant, et la phrase est correcte', async ({ page, ouvrirAppli }) => {
-      test.fail(true, 'ST-01 : la phrase s\'écrit « Comparé à aux 3 jours d\'avant » (le « à » est en double).');
       await ouvrirStats(page, ouvrirAppli, [dix(ilYa(1)), dix(ilYa(4))]);
       await ouvrirFenetre(page);
       await choisirPeriode(page, '3 derniers jours');

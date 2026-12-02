@@ -3194,8 +3194,8 @@
     // Renommer un exercice : le nouveau nom apparaît partout (sessions, calendrier, statistiques), car tout
     // y fait référence par identifiant ; seul l'historique garde aussi le nom d'alors.
     function renameExercisePrompt(ex, folder, after) {
-        dlgPrompt({ title: "Renommer l'exercice", value: ex.title, confirmLabel: "Renommer", mustChange: true }, function (n) {
-            ifNameFree(!!folder && exerciseTitleTaken(folder.exercises, n, ex), "exercice", n, "Renommer quand même", function () {
+        dlgPrompt({ title: ex.isSong ? "Renommer le morceau" : "Renommer l'exercice", value: ex.title, confirmLabel: "Renommer", mustChange: true }, function (n) {
+            ifNameFree(!!folder && exerciseTitleTaken(folder.exercises, n, ex), ex.isSong ? "morceau" : "exercice", n, "Renommer quand même", function () {
                 var old = ex.title;
                 ex.title = n;
                 recSyncAudioName(ex, old);
@@ -5576,9 +5576,9 @@
     var SONG_ICON_ALL = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>';
     var SONG_DIMS = [
         { key: "artist", label: "Artistes", icon: SONG_ICON_ARTIST, none: "Sans artiste", hint: "Un dossier par artiste (dès 2 morceaux)" },
-        { key: "style", label: "Styles", icon: SONG_ICON_STYLE, vocab: "styles", field: "styles", multi: true, one: "style", none: "Sans style", add: "Nouveau style", hint: "Rangés par style : rock, funk, jazz…" },
-        { key: "technique", label: "Techniques", icon: SONG_ICON_TECH, vocab: "techniques", field: "techniques", multi: true, one: "technique", none: "Sans technique", add: "Nouvelle technique", hint: "Rangés par technique : slap, médiator, accords…" },
-        { key: "work", label: "Travail", icon: SONG_ICON_WORK, vocab: "work", field: "work", multi: false, one: "état", none: "À classer", add: "Nouvel état", hint: "Rangés par avancement : en cours, à maîtriser, maîtrisé…" },
+        { key: "style", label: "Styles", icon: SONG_ICON_STYLE, vocab: "styles", field: "styles", multi: true, one: "style", g: { le: "le ", ce: "ce", no: "Aucun", un: "un" }, none: "Sans style", add: "Nouveau style", hint: "Rangés par style : rock, funk, jazz…" },
+        { key: "technique", label: "Techniques", icon: SONG_ICON_TECH, vocab: "techniques", field: "techniques", multi: true, one: "technique", g: { le: "la ", ce: "cette", no: "Aucune", un: "une" }, none: "Sans technique", add: "Nouvelle technique", hint: "Rangés par technique : slap, médiator, accords…" },
+        { key: "work", label: "Travail", icon: SONG_ICON_WORK, vocab: "work", field: "work", multi: false, one: "état", g: { le: "l'", ce: "cet", no: "Aucun", un: "un" }, none: "À classer", add: "Nouvel état", hint: "Rangés par avancement : en cours, à maîtriser, maîtrisé…" },
         { key: "all", label: "Tous", icon: SONG_ICON_ALL, hint: "Tous les morceaux, sans dossier" }
     ];
     var SONG_SORTS = [["az", "A → Z"], ["updated", "Modifiés récemment"], ["created-desc", "Ajoutés récemment"], ["created-asc", "Ajoutés en premier"]];
@@ -5874,7 +5874,7 @@
         if (g.none) return;
         var d = songDim(g.dim), after = function () { save(); render(); };
         var items = [{ label: "Renommer…", run: function () {
-            dlgPrompt({ title: g.dim === "artist" ? "Renommer l'artiste" : "Renommer " + (d.one === "état" ? "l'état" : "le " + d.one), message: "Le nouveau nom s'applique à tous les morceaux concernés.", value: g.name, confirmLabel: "Renommer", mustChange: true }, function (name) {
+            dlgPrompt({ title: g.dim === "artist" ? "Renommer l'artiste" : "Renommer " + d.g.le + d.one, message: "Le nouveau nom s'applique à tous les morceaux concernés.", value: g.name, confirmLabel: "Renommer", mustChange: true }, function (name) {
                 var wasSelected = (getNavPath(inst)[1] || "") === g.id;
                 songsRenameValue(ch, g.dim, g.name, name);
                 if (wasSelected) setNavPath(inst, [ch.id, songGroupId(g.dim, name)]);
@@ -5886,7 +5886,7 @@
             list.forEach(function (v, n) { if (songNorm(v) === songNorm(g.value)) i = n; });
             items.push({ label: "Monter", disabled: i <= 0, run: function () { songsMoveValue(ch, g.dim, g.value, -1); after(); } });
             items.push({ label: "Descendre", disabled: i === -1 || i >= list.length - 1, run: function () { songsMoveValue(ch, g.dim, g.value, 1); after(); } });
-            items.push({ label: "Supprimer ce " + (d.one === "état" ? "état" : d.one) + "…", danger: true, run: function () {
+            items.push({ label: "Supprimer " + d.g.ce + " " + d.one + "…", danger: true, run: function () {
                 var n = g.songs.length;
                 dlgConfirm({ title: "Supprimer « " + g.name + " » ?", message: n ? n + " morceau" + (n > 1 ? "x" : "") + " perd" + (n > 1 ? "ent" : "") + " cette valeur (ils restent dans la bibliothèque, « " + d.none + " » si c'était la seule)." : "Aucun morceau n'est concerné.", confirmLabel: "Supprimer", danger: true }, function () {
                     songsDeleteValue(ch, g.dim, g.value);
@@ -6017,7 +6017,7 @@
             menu.appendChild(b);
             rows.push({ v: o.v, btn: b });
         });
-        if (!order.length) { var none = document.createElement("div"); none.className = "ctx-message song-prop-none"; none.textContent = "Aucun " + d.one + " pour l'instant."; menu.appendChild(none); }
+        if (!order.length) { var none = document.createElement("div"); none.className = "ctx-message song-prop-none"; none.textContent = d.g.no + " " + d.one + " pour l'instant."; menu.appendChild(none); }
         var sep = document.createElement("div"); sep.className = "song-prop-sep"; menu.appendChild(sep);
         var add = document.createElement("button");
         add.type = "button"; add.className = "ctx-item song-prop-add"; add.textContent = "＋ " + d.add + "…";
@@ -6402,7 +6402,7 @@
                 addv.addEventListener("click", function () { songsAskNewValue(ch, pr.view, function () { save(); render(); }); });
                 wrap.appendChild(addv);
                 if (!data.songs.length) { var h1 = document.createElement("div"); h1.className = "gs-empty"; h1.textContent = "Aucun morceau pour l'instant : ajoute le premier ci-dessous (artiste, puis titre)."; wrap.appendChild(h1); }
-                else if (!ch.vocab[d.vocab].length) { var h2e = document.createElement("div"); h2e.className = "gs-empty"; h2e.textContent = "Aucun " + d.one + " pour l'instant : crée-en un avec le bouton ci-dessus, ou classe un morceau depuis sa fiche."; wrap.appendChild(h2e); }
+                else if (!ch.vocab[d.vocab].length) { var h2e = document.createElement("div"); h2e.className = "gs-empty"; h2e.textContent = d.g.no + " " + d.one + " pour l'instant : crée-en " + d.g.un + " avec le bouton ci-dessus, ou classe un morceau depuis sa fiche."; wrap.appendChild(h2e); }
             } else if (data.loose.length) { // artistes : les morceaux dont l'artiste n'en a qu'un (ou sans artiste) restent à plat sous les dossiers
                 var ll = document.createElement("div"); ll.className = "section-label"; ll.textContent = data.folders.length ? "Autres morceaux" : "Morceaux"; wrap.appendChild(ll);
                 var looseBox = document.createElement("div"); looseBox.className = "exercises-wrap";
@@ -6810,7 +6810,7 @@
         title.addEventListener("change", function () {
             var newTitle = title.value.trim();
             if (!newTitle || newTitle === ex.title) { title.value = ex.title; return; }
-            ifNameFree(exerciseTitleTaken(folder.exercises, newTitle, ex), "exercice", newTitle, "Renommer quand même", function () {
+            ifNameFree(exerciseTitleTaken(folder.exercises, newTitle, ex), ex.isSong ? "morceau" : "exercice", newTitle, "Renommer quand même", function () {
                 var oldTitle = ex.title;
                 ex.title = newTitle;
                 if (ex.isSong) songRetitle(ex); // morceau : « Artiste - Titre » → artiste et titre
@@ -8628,11 +8628,15 @@
     // Rappel (voir plus haut) : seules les métadonnées (ex.files) sont synchronisées. Le fichier
     // réel n'existe que dans IndexedDB, sur l'appareil où il a été ajouté — d'où le rappel dans le
     // "title" de chaque puce plutôt qu'un paragraphe permanent (moins de texte à l'écran).
+    // Info-bulle d'une puce de fichier : « dans le compte » une fois les morceaux envoyés (meta.cloud), sinon seulement sur l'appareil.
+    function fileChipTitle(meta) {
+        return meta && meta.cloud ? "Fichier dans votre compte : disponible sur tous vos appareils" : "Fichier stocké seulement sur cet appareil (non synchronisé)";
+    }
     function appendFileChips(list, ex) {
         (ex.files || []).forEach(function (meta) {
             var chip = document.createElement("div");
             chip.className = "file-chip";
-            chip.title = "Fichier stocké seulement sur cet appareil (non synchronisé)";
+            chip.title = fileChipTitle(meta);
 
             var iconSpan = document.createElement("span");
             iconSpan.className = "link-icon";
@@ -8982,7 +8986,7 @@
             function keep() { resolve(true); }
             function step2() {
                 dlgOpen({ kind: "choice", title: "Remplacer les données en ligne ?", danger: true,
-                    message: "Les " + plural(remoteN) + " en ligne seront remplacés par les " + plural(localN) + " de cet appareil, sur tous tes appareils.",
+                    message: "Les " + plural(remoteN) + " en ligne seront remplacés par " + (localN > 1 ? "les " : "") + plural(localN) + " de cet appareil, sur tous tes appareils.",
                     note: "Une sauvegarde de secours de la version en ligne est gardée.",
                     cancelLabel: "Non, garder les données en ligne", cancelPrimary: true, onCancel: keep,
                     buttons: [{ label: "Oui, remplacer", kind: "danger", left: true, onClick: function () { resolve(false); } }] });
@@ -10739,7 +10743,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v284"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v285"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -19448,7 +19452,7 @@
             var chip = document.createElement("button");
             chip.type = "button";
             chip.className = "file-chip gs-resource-chip";
-            chip.title = "Fichier stocké seulement sur cet appareil (non synchronisé)";
+            chip.title = fileChipTitle(meta);
             var iconSpan = document.createElement("span");
             iconSpan.className = "link-icon";
             iconSpan.innerHTML = fileKindIcon((meta.type || "") + " " + (meta.name || ""));
@@ -23872,7 +23876,9 @@
     function gsFmtMin(sec) { var m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60 < 10 ? "0" : "") + (m % 60) : m + " min"; }
     function gsFmtAgo(ts, now) {
         if (!ts) return "jamais";
-        var d = Math.floor((now - ts) / 86400000);
+        // jours CIVILS (minuit à minuit), comme « Dernière fois jouée » : une séance d'hier soir est « hier », pas « aujourd'hui »
+        var a = new Date(ts), z = new Date(now); a.setHours(0, 0, 0, 0); z.setHours(0, 0, 0, 0);
+        var d = Math.round((z - a) / 86400000);
         return d <= 0 ? "aujourd'hui" : d === 1 ? "hier" : "il y a " + d + " j";
     }
     function gsStatsSparkline(pts) {
@@ -23896,7 +23902,11 @@
         var periodMap = {};
         recs.forEach(function (r) { periodMap[calKey(new Date(r.date))] = true; });
         var first = log.length ? log[0].date : now;
-        var periodDays = Math.max(1, Math.ceil((Math.min(end, now + 1) - 1 - (start || first)) / STATS_DAY));
+        // Jours de la période, en jours CIVILS : le passage à l'heure d'été/d'hiver ne doit pas faire compter un jour de plus (octobre = 31, pas 32).
+        // Les périodes glissantes (7, 28, 90 jours) restent des durées de 24 h.
+        var pFrom = start || first, pTo = Math.min(end, now + 1) - 1, rolling = /^[1-9]\d*$/.test(String(range.spec || ""));
+        var pSpan = rolling ? pTo - pFrom : pTo - pFrom + (new Date(pFrom).getTimezoneOffset() - new Date(pTo).getTimezoneOffset()) * 60000;
+        var periodDays = Math.max(1, Math.ceil(pSpan / STATS_DAY));
         // chapitres, exercices
         var chap = {}, byEx = {}, allEx = {};
         rows.forEach(function (r) { var o = allEx[r.exKey] || (allEx[r.exKey] = { last: 0 }); if (r.date > o.last) o.last = r.date; });
@@ -24500,7 +24510,7 @@
             var s0 = stSection(box, "Chiffres clés"); s0.appendChild(tiles);
             if (range.compare) {
                 var cc = document.createElement("div"); cc.className = "st-caption st-compare";
-                cc.textContent = hasPrev ? "Comparé à " + range.compare.label : (range.compare.none || "Aucune séance en " + range.compare.label) + " : pas de comparaison possible.";
+                cc.textContent = hasPrev ? (/^aux /.test(range.compare.label) ? "Comparé " : "Comparé à ") + range.compare.label : (range.compare.none || "Aucune séance en " + range.compare.label) + " : pas de comparaison possible.";
                 s0.appendChild(cc);
             }
             var sn = document.createElement("div"); sn.className = "st-since";
@@ -24523,26 +24533,40 @@
             }
             if (st.sessions && !(isShort && spec !== "3")) {
                 var sb = stSection(box, "Temps de pratique dans le temps");
-                var bk = statsBuckets(log, range, now, floor);
-                var memKey = spec + "|" + bk.mode + "|" + floor;
-                var pickBox = document.createElement("div"); pickBox.className = "st-pick"; pickBox.hidden = true;
-                function pickIndex(t) { for (var q = 0; q < bk.items.length; q++) if (bk.items[q].t === t) return q; return -1; }
-                var chart = statsBarChart(bk, {
-                    viewW: sb.clientWidth || box.clientWidth || 560,
-                    scrollLeft: statsScrollMem && statsScrollMem.key === memKey ? statsScrollMem.left : null,
-                    onScroll: function (left) { statsScrollMem = { key: memKey, left: left }; },
-                    onPick: function (item, i) {
-                        if (statsPickSel && statsPickSel.t === item.t && statsPickSel.mode === bk.mode) { statsPickSel = null; chart.select(-1); renderPick(pickBox, null, bk); return; }
-                        statsPickSel = { spec: spec, mode: bk.mode, t: item.t };
-                        chart.select(i); renderPick(pickBox, item, bk);
-                        pickBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
-                    }
-                });
-                pickBox._chart = chart;
-                sb.appendChild(chart); sb.appendChild(pickBox);
-                chart.init();
-                if (statsPickSel && statsPickSel.spec === spec && statsPickSel.mode === bk.mode && pickIndex(statsPickSel.t) >= 0) { var qi = pickIndex(statsPickSel.t); chart.select(qi); renderPick(pickBox, bk.items[qi], bk); }
-                else statsPickSel = null;
+                var buildTimeChart = function () {
+                    var bk = statsBuckets(log, range, now, floor);
+                    var memKey = spec + "|" + bk.mode + "|" + floor;
+                    var pickBox = document.createElement("div"); pickBox.className = "st-pick"; pickBox.hidden = true;
+                    var pickIndex = function (t) { for (var q = 0; q < bk.items.length; q++) if (bk.items[q].t === t) return q; return -1; };
+                    var chart = statsBarChart(bk, {
+                        viewW: sb.clientWidth || box.clientWidth || 560,
+                        scrollLeft: statsScrollMem && statsScrollMem.key === memKey ? statsScrollMem.left : null,
+                        onScroll: function (left) { statsScrollMem = { key: memKey, left: left }; },
+                        onPick: function (item, i) {
+                            if (statsPickSel && statsPickSel.t === item.t && statsPickSel.mode === bk.mode) { statsPickSel = null; chart.select(-1); renderPick(pickBox, null, bk); return; }
+                            statsPickSel = { spec: spec, mode: bk.mode, t: item.t };
+                            chart.select(i); renderPick(pickBox, item, bk);
+                            pickBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                        }
+                    });
+                    pickBox._chart = chart;
+                    sb.appendChild(chart); sb.appendChild(pickBox);
+                    chart.init();
+                    if (statsPickSel && statsPickSel.spec === spec && statsPickSel.mode === bk.mode && pickIndex(statsPickSel.t) >= 0) { var qi = pickIndex(statsPickSel.t); chart.select(qi); renderPick(pickBox, bk.items[qi], bk); }
+                    else statsPickSel = null;
+                };
+                // Le graphique a besoin de la largeur de la page (barres, défilement calé à droite) : à l'ouverture de la fenêtre, cet écran est construit avant
+                // d'être posé dans la page (largeur 0, position de défilement sans effet : le tracé restait calé à gauche, flèches éteintes). On attend alors
+                // qu'il soit posé ; aux affichages suivants (période, onglet) la page est déjà là et le graphique se construit tout de suite.
+                if (sb.clientWidth) buildTimeChart();
+                else {
+                    var chartTries = 0;
+                    requestAnimationFrame(function chartWhenLaidOut() {
+                        if (sb.parentNode !== box) return; // l'écran a été refait entre-temps
+                        if ((!sb.isConnected || !sb.clientWidth) && chartTries++ < 30) { requestAnimationFrame(chartWhenLaidOut); return; }
+                        buildTimeChart();
+                    });
+                }
             }
             if (warnCount) {
                 var al = document.createElement("div"); al.className = "st-teaser";

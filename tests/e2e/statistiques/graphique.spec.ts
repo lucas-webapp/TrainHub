@@ -89,7 +89,7 @@ test.describe('Statistiques : graphique du temps de pratique @statistiques', () 
     const defile = contenu(page).locator('.st-scroller');
     const avant = contenu(page).getByRole('button', { name: 'Dates plus anciennes' }), apres = contenu(page).getByRole('button', { name: 'Dates plus récentes' });
     await expect.poll(() => defile.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
-    // (à l'ouverture de la fenêtre le tracé n'est pas encore calé à droite : voir ST-03 plus bas ; un second affichage, ici en changeant de période, le cale)
+    // (ST-03, corrigé en v285 : à l'ouverture le tracé est déjà calé à droite, voir le test plus bas ; ici on le revérifie après un changement de période)
     await choisirPeriode(page, '7 jours');
     await choisirPeriode(page, '28 jours');
     await expect.poll(() => defile.evaluate((e) => e.scrollLeft + e.clientWidth >= e.scrollWidth - 2)).toBe(true);
@@ -127,7 +127,6 @@ test.describe('Statistiques : graphique du temps de pratique @statistiques', () 
   });
 
   test('à l\'ouverture de la fenêtre, le graphique montre les dates les plus récentes (pas le début du journal)', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'ST-03 : à l\'ouverture, avec un historique plus long que la fenêtre, le graphique est calé à gauche (les plus anciennes dates, scrollLeft = 0) et les deux flèches ‹ › sont éteintes (état calculé avant la mise en page) ; il ne se cale à droite qu\'après un second affichage (changement de période ou d\'onglet).');
     await ouvrirStats(page, ouvrirAppli, [seance(ilYa(1), 10), seance(ilYa(120), 20)]);
     await ouvrirFenetre(page);
     const defile = contenu(page).locator('.st-scroller');

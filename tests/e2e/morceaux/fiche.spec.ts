@@ -155,7 +155,6 @@ test.describe('Morceaux : la fiche, l\'identité @morceaux', () => {
 
 test.describe('Morceaux : la fiche, l\'en-tête (bug)', () => {
   test('le titre de l\'en-tête vers un nom déjà pris parle d\'un « morceau », comme les champs de la fiche @morceaux', async ({ ouvrirAppli }) => {
-    test.fail(true, 'MZ-01 : la boîte « Ce nom existe déjà » de l\'en-tête d\'un morceau dit « Un exercice « … » existe déjà ici. » (les champs de la fiche et l\'ajout disent « Un morceau »)');
     const page = await ouvrirAppli({ etat: base() });
     await ouvrirMorceaux(page);
     await deplier(page, 'Beatles - Something');
@@ -286,7 +285,7 @@ test.describe('Morceaux : la fiche, les caractéristiques @morceaux', () => {
     await expect(menuPropriete(page).getByRole('button', { name: '＋ Nouveau style…' })).toBeVisible();
     await page.keyboard.press('Escape');
     await ouvrirPropriete(f, 'Technique');
-    await expect(menuPropriete(page)).toContainText(/Aucune? technique pour l'instant\./);   // le genre : voir MZ-02 (valeurs.spec.ts)
+    await expect(menuPropriete(page)).toContainText('Aucune technique pour l\'instant.');   // le genre : MZ-02 corrigé en v285
     await expect(menuPropriete(page).getByRole('button', { name: /^＋ Nouvelle technique…$/ })).toBeVisible();
   });
 

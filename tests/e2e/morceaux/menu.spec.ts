@@ -171,7 +171,6 @@ test.describe('Morceaux : le menu d\'un morceau @morceaux', () => {
   });
 
   test('« Renommer… » d\'un morceau parle d\'un « morceau », pas d\'un « exercice »', async ({ ouvrirAppli }) => {
-    test.fail(true, 'MZ-01 : la boîte « Renommer… » d\'un morceau s\'intitule « Renommer l\'exercice » (et le nom déjà pris « Un exercice … existe déjà ici ») ; la fiche et l\'ajout disent « morceau »');
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirMorceaux(page);
     await actionExercice(page, ligneDepart(page, 'Muse - Hysteria'), 'Renommer…');

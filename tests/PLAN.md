@@ -6,6 +6,7 @@ bloquée → test en échec ; projet sans `demo-` refusé) ; testeur : rapport `
 **L'utilisateur a autorisé (23/11) l'enchaînement automatique de la phase 5, sans qu'il le redise** ; il fera des `/clear` : tout l'état doit rester ICI et dans
 `CLAUDE-TRAINHUB.md` (« Suite à faire »). Après un module : Chromium vert, `@smoke` + `@critique` verts sur les 7 projets, PLAN à jour, push sur `main` ET
 `structure-dossiers`, CI verte, point de 3 lignes à l'utilisateur.
+**Bugs corrigés en v285 (27/11/2026, sur demande de l'utilisateur)** : ST-01 à ST-04, MZ-01, MZ-02, SY-01, SY-03 (leurs tests ne sont plus en `test.fail` ; voir `tests/reports/bugs.md`).
 Avancement : 9 modules sur 16 faits (`demarrage`, `bibliotheque`, `fiche`, `libre`, `metronome`, `synchro`, `mobile`, `morceaux`, `statistiques`), 1 en cours (`session`, ◐ après le lot 2).
 Ce fichier est la mémoire de ce chantier : le sous-agent `testeur-e2e` y lit l'état de chaque module ; après un `/clear`, c'est ici qu'on reprend
 (« Reprends la phase 5 » → § 3, premier module qui n'est pas ☑).

@@ -159,7 +159,6 @@ test.describe('Synchro : conflit à la première connexion @synchro', () => {
   });
 
   test('la seconde confirmation s\'écrit correctement au singulier : pas « les 1 exercice » (une seule fiche sur l\'appareil)', async ({ ouvrirAppli, ouvrirAppareil }, testInfo) => {
-    test.fail(true, 'SY-01 : la seconde fenêtre dit « remplacés par les 1 exercice de cet appareil » (article pluriel devant un singulier)');
     const { email } = await compteRempli(ouvrirAppli, testInfo.project.name, 'e2e-grammaire');
     const b = await ouvrirAppareil({ etat: etatDate(lesTitres('Seul sur B'), PLUS_TARD()) });
     await lancerConnexion(b, email);

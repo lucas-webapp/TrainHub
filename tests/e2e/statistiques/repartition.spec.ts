@@ -140,7 +140,6 @@ test.describe('Statistiques : onglet Répartition @statistiques', () => {
     });
 
     test('une séance d\'hier soir est dite « hier » (et non « aujourd\'hui ») le lendemain matin', async ({ page, ouvrirAppli }) => {
-      test.fail(true, 'ST-04 : « il y a N jours » compte des blocs de 24 h écoulées, pas des jours civils : une séance d\'hier 18 h vue à 10 h est dite « aujourd\'hui » (et celle d\'il y a 40 jours « il y a 39 j »), alors que la fiche d\'un exercice dit « hier ».');
       await ouvrirStats(page, ouvrirAppli, [{ quand: ilYa(1, '18:00'), pas: [{ ex: 'Gamme majeure', min: 20 }] }], { favoris: ['Gamme majeure'] });
       await ouvrirFenetre(page);
       await aller(page, 'Répartition');

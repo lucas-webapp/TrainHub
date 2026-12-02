@@ -111,7 +111,6 @@ test.describe('Synchro : captures et fichiers dans Firestore @synchro', () => {
   });
 
   test('l\'info-bulle d\'un fichier qui est dans le compte ne prétend plus qu\'il est « stocké seulement sur cet appareil »', async ({ ouvrirAppli, browserName }, testInfo) => {
-    test.fail(true, 'SY-03 : l\'info-bulle de la pastille du fichier dit toujours « Fichier stocké seulement sur cet appareil (non synchronisé) », même quand le fichier est dans le compte');
     sansBlobIndexedDB(test, browserName);
     const page = await ouvrirAppli({ etat: etatFiche(['Gamme']) });
     await connecter(page, adresse(testInfo.project.name, 'e2e-infobulle'));
