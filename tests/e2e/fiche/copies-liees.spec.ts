@@ -79,7 +79,6 @@ test.describe('Fiche : copies liées @fiche', () => {
   });
 
   test('dé commun : allumé sur un exercice, il apparaît aussitôt (« Régler », « Tirer ») sur la copie liée, sans recharger', async ({ ouvrirAppli }) => {
-    test.fail(true, "FI-01 : (copies liées dépliées toutes les deux) le dé allumé sur un exercice lié est bien enregistré sur la copie, mais la fiche de la copie ne le montre qu'après un rechargement.");
     const page = await ouvrirAppli({ etat: deuxCopies() });
     await ouvrirTechnique(page);
     const [original, copie] = await pairesDe(page);
@@ -91,7 +90,6 @@ test.describe('Fiche : copies liées @fiche', () => {
   });
 
   test('note fixe commune : écrite sur un exercice, elle apparaît aussitôt sur la copie liée (sans recharger)', async ({ ouvrirAppli }) => {
-    test.fail(true, "FI-01 : (copies liées dépliées toutes les deux) la note fixe écrite sur un exercice lié est bien enregistrée sur la copie, mais la fiche de la copie ne la montre qu'après un rechargement (zone toujours masquée, « ＋ Note fixe » proposé).");
     const page = await ouvrirAppli({ etat: deuxCopies() });
     await ouvrirTechnique(page);
     const [original, copie] = await pairesDe(page);

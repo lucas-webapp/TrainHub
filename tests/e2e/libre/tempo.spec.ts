@@ -66,7 +66,6 @@ test.describe('Libre : tempo noté @libre', () => {
   });
 
   test('un tempo hors limites (500) n\'est pas laissé dans le champ pour être perdu en silence à l\'enregistrement', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'LI-01 : « Tempo atteint » garde 500 affiché (le champ va de 30 à 300) puis l\'enregistrement l\'écarte sans rien dire (bpm = null)');
     await ouvrirLibre(page, ouvrirAppli);
     await demarrerSur(page, 'Alpha');
     await ecouler(page, min(1) + sec(5));

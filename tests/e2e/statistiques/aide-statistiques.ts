@@ -131,8 +131,12 @@ export async function choisirPeriode(page: Page, libelle: string) {
   await expect(periode(page).locator('option:checked')).toHaveText(libelle);
 }
 export async function aller(page: Page, onglet: 'Aperçu' | 'Temps' | 'Répartition' | 'Exercices') {
-  await ongletStats(page, onglet).click();
-  await expect(ongletStats(page, onglet)).toHaveAttribute('aria-selected', 'true');
+  // Juste après l'ouverture de la fenêtre l'écran peut encore bouger d'une image (graphique construit après la mise en page) : un clic tombé pendant ce
+  // mouvement est rejoué (cliquer un onglet déjà choisi ne change rien) ; la vérification, elle, reste la même.
+  await expect(async () => {
+    await ongletStats(page, onglet).click();
+    await expect(ongletStats(page, onglet)).toHaveAttribute('aria-selected', 'true', { timeout: 2000 });
+  }).toPass({ timeout: 10_000 });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

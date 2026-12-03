@@ -154,7 +154,6 @@ test.describe('Sélection multiple @bibliotheque', () => {
   });
 
   test('la barre d\'actions ne recouvre pas les derniers exercices : en bas de la liste, on peut les atteindre', async ({ ouvrirAppli }) => {
-    test.fail(true, 'BI-03 : la barre « N exercices sélectionnés » (fixe, en bas) recouvre le dernier exercice et le champ « Ajouter un exercice… » même au bas du défilement.');
     const titres = Array.from({ length: 14 }, (_, i) => `Exo ${String(i + 1).padStart(2, '0')}`);
     const page = await ouvrirAppli({ etat: etatBibliotheque([{ nom: 'Basse', chapitres: [{ nom: 'Technique', exercices: titres }] }]) });
     await ouvrirChapitre(page, 'Technique');

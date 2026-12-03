@@ -76,6 +76,8 @@ test.describe('Hors ligne : SDK Firebase indisponible @critique @demarrage', () 
     await expect(pilule.locator('.cc-libelle')).toBeVisible();
     await expect(pilule.locator('.cc-libelle')).toHaveText('Se connecter');
     expect(await pilule.locator('.cc-libelle').evaluate((el) => getComputedStyle(el, '::after').content)).toContain('(indisponible)');
+    // D-01 (corrigé en v286) : le libellé complet « Se connecter (indisponible) » n'est plus coupé par des points de suspension.
+    expect(await pilule.locator('.cc-libelle').evaluate((el) => el.scrollWidth <= el.clientWidth), 'libellé non coupé').toBe(true);
     // Au survol, l'info-bulle (attribut title) donne la raison.
     await pilule.hover();
     await expect(pilule).toHaveAttribute('title', EXPLICATION);

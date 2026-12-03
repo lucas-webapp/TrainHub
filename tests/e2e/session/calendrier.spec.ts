@@ -47,7 +47,6 @@ test.describe('Session : calendrier et programmation @session', () => {
   });
 
   test('le compteur de l\'onglet « À venir » se met à jour dès qu\'on programme une session', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'SE-01 : le compteur de « À venir » reste à 0 après la programmation (il ne suit qu\'au rechargement) ; la liste, elle, est juste');
     await page.clock.setFixedTime(new Date('2026-11-25T10:00:00+01:00'));
     await ouvrirAppli({ etat: grille() });
     await ouvrirCalendrier(page);

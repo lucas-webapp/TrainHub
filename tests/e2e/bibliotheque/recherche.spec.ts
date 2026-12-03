@@ -56,7 +56,6 @@ test.describe('Recherche (loupe) @bibliotheque', () => {
   });
 
   test('la loupe trouve « Arpèges » en tapant « arpeges » (sans accent), comme la recherche rapide', async ({ ouvrirAppli }) => {
-    test.fail(true, 'BI-02 : la loupe est sensible aux accents (« arpeges » ne trouve pas « Arpèges »), alors que la recherche rapide ne l\'est pas.');
     const page = await ouvrirAppli({ etat: etat() });
     await loupe(page).click();
     await champ(page).fill('arpeges');

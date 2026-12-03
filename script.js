@@ -2456,8 +2456,10 @@
         if (!ex || !ex.linkId || syncingLinks) return;
         syncingLinks = true;
         try {
-            var sig = sharedSig(ex);
-            linkedOthers(ex).forEach(function (m) { if (sharedSig(m.ex) !== sig) copySharedFields(ex, m.ex); });
+            var sig = sharedSig(ex), changed = [];
+            linkedOthers(ex).forEach(function (m) { if (sharedSig(m.ex) !== sig) { copySharedFields(ex, m.ex); changed.push(m.ex); } });
+            // Les copies liées DÉPLIÉES en même temps (exercices créés en rafale) doivent montrer tout de suite la note fixe et le dé reçus (FI-01)
+            if (changed.length) document.dispatchEvent(new CustomEvent("trainhub-linked-sync", { detail: { exs: changed } }));
         } finally { syncingLinks = false; }
     }
     // Après un envoi vers le cloud : l'état « envoyé » d'un fichier ou d'une image doit se voir chez tous les exercices qui l'ont.
@@ -3440,8 +3442,16 @@
 
     // La barre d'actions (sélection d'exercices OU de sessions) et la mise en évidence des lignes sélectionnées.
     var selBarEl = null;
+    // La barre est posée par-dessus la page (fixe, en bas) : la page garde une marge égale à sa hauteur (--sel-bar-h, suivie à la taille de la barre,
+    // qui passe sur 1 à 3 lignes selon la largeur) pour que le dernier exercice et le champ d'ajout puissent toujours être atteints.
+    var selBarRo = null;
+    function selBarMetrics() {
+        var root = document.documentElement;
+        if (!selBarEl) { root.classList.remove("sel-bar-on"); root.style.removeProperty("--sel-bar-h"); return; }
+        root.classList.add("sel-bar-on"); root.style.setProperty("--sel-bar-h", selBarEl.offsetHeight + "px");
+    }
     function selBarRender(cfg) {
-        if (!cfg) { if (selBarEl) { selBarEl.remove(); selBarEl = null; } return; }
+        if (!cfg) { if (selBarEl) { selBarEl.remove(); selBarEl = null; } if (selBarRo) { selBarRo.disconnect(); selBarRo = null; } selBarMetrics(); return; }
         if (!selBarEl) { selBarEl = document.createElement("div"); selBarEl.className = "sel-bar"; selBarEl.setAttribute("role", "toolbar"); selBarEl.setAttribute("aria-label", "Actions sur la sélection"); document.body.appendChild(selBarEl); }
         selBarEl.innerHTML = "";
         var lb = document.createElement("span"); lb.className = "sel-bar-count"; lb.textContent = cfg.label; selBarEl.appendChild(lb);
@@ -3458,6 +3468,8 @@
         var x = document.createElement("button"); x.type = "button"; x.className = "sel-bar-btn sel-bar-ghost sel-bar-x"; x.textContent = "✕"; x.title = "Désélectionner (Échap)"; x.setAttribute("aria-label", "Désélectionner");
         x.addEventListener("click", cfg.clear);
         selBarEl.appendChild(x);
+        selBarMetrics();
+        if (!selBarRo && typeof ResizeObserver !== "undefined") { selBarRo = new ResizeObserver(selBarMetrics); selBarRo.observe(selBarEl); }
     }
     function exSelRefreshUI() {
         if (!$folderContainer) return;
@@ -6630,19 +6642,21 @@
 
     function renderFilteredResults(inst) {
         var query = searchQuery.trim().toLowerCase();
+        // Sans tenir compte des accents ni de la casse, comme la recherche rapide : « arpeges » trouve « Arpèges » (BI-02)
+        var fold = function (t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }, fq = fold(query);
         function matchFn(ex) {
             // Les archivés restent hors de la recherche classique : on les retrouve dans leur
             // propre chapitre virtuel "Archivés" (comme les favoris), voir renderVirtualChapterView.
             if (ex.archived) return false;
             if (!query) return true;
-            if (ex.title.toLowerCase().indexOf(query) !== -1) return true;
+            if (fold(ex.title).indexOf(fq) !== -1) return true;
             if (songMatchesQuery(ex, query)) return true; // morceau : aussi par style, technique, état
             // La recherche trouve aussi un exercice par le nom d'un lien ou d'une pièce jointe
             // (ex. "Youtube bassless"), ou par le contenu de ses notes — pas seulement par son titre.
-            if (ex.links.some(function (l) { return (l.label || "").toLowerCase().indexOf(query) !== -1; })) return true;
-            if (ex.files.some(function (f) { return (f.name || "").toLowerCase().indexOf(query) !== -1; })) return true;
-            if ((ex.images || []).some(function (im) { return (im.name || "").toLowerCase().indexOf(query) !== -1; })) return true; // nom d'une capture
-            if ((ex.notes || "").toLowerCase().indexOf(query) !== -1 || (ex.fixedNotes || "").toLowerCase().indexOf(query) !== -1) return true;
+            if (ex.links.some(function (l) { return fold(l.label).indexOf(fq) !== -1; })) return true;
+            if (ex.files.some(function (f) { return fold(f.name).indexOf(fq) !== -1; })) return true;
+            if ((ex.images || []).some(function (im) { return fold(im.name).indexOf(fq) !== -1; })) return true; // nom d'une capture
+            if (fold(ex.notes).indexOf(fq) !== -1 || fold(ex.fixedNotes).indexOf(fq) !== -1) return true;
             return false;
         }
         var results = collectExercises(inst, matchFn);
@@ -7174,8 +7188,19 @@
             setOpen(!(ta.value.trim() === "" && canHide()));
             noteAddRow.appendChild(btn);
             noteAddSyncs.push(function () { return btn.style.display !== "none"; });
+            return setOpen;
         }
-        bindEmptyNoteReveal([fixedLabel, fixedTa], fixedTa, "＋ Note fixe", function () { return true; });
+        var fixedOpen = bindEmptyNoteReveal([fixedLabel, fixedTa], fixedTa, "＋ Note fixe", function () { return true; });
+        // Note fixe écrite sur une copie liée : elle apparaît ici sans recharger (sauf si on est en train d'y écrire)
+        function onLinkedSync(e) {
+            if (!document.body.contains(fixedTa)) { document.removeEventListener("trainhub-linked-sync", onLinkedSync); return; }
+            if (e.detail.exs.indexOf(ex) === -1 || document.activeElement === fixedTa) return;
+            var v = ex.fixedNotes || "";
+            if (fixedTa.value === v) return;
+            fixedTa.value = v; autoGrowNotes(fixedTa);
+            fixedOpen(v.trim() !== ""); refreshNoteAddRow();
+        }
+        document.addEventListener("trainhub-linked-sync", onLinkedSync);
         toolsLeft.appendChild(noteAddRow); // sous la ligne du métronome (voir « Notes vides masquées », v273)
 
         var notesLabel = document.createElement("div");
@@ -7497,9 +7522,11 @@
     function buildLastPlayedLine(ex) {
         var el = document.createElement("div");
         el.className = "ex-last-played";
-        var t = lastPlayedText(ex);
-        el.textContent = t;
-        if (!t) el.hidden = true;
+        function paint() { var t = lastPlayedText(ex); el.textContent = t; el.hidden = !t; }
+        paint();
+        // Objectif tempo allumé ou éteint : la mention « Dernier tempo atteint » apparaît ou disparaît tout de suite (FI-02)
+        function onGoal() { if (!document.body.contains(el)) { document.removeEventListener("trainhub-tempogoal", onGoal); return; } paint(); }
+        document.addEventListener("trainhub-tempogoal", onGoal);
         return el;
     }
 
@@ -10743,7 +10770,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v285"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v286"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -11586,11 +11613,15 @@
     // flottante) et retient ce choix. Le métronome qui jouait continue de jouer après le changement.
     function switchMetronomeDock(toDock) {
         var wasPlaying = metroPlaying;
-        if (closeDockedMetronome) closeDockedMetronome();
-        else if (closeActiveModal && activeModalKind === "metronome-panel") closeActiveModal();
+        // Le métronome qui joue continue de jouer pendant le changement (comme pour un préréglage, voir loadMetronomePreset) : le chrono repart de son temps, pas de zéro (ME-01).
+        metroKeepPlayingOnClose = wasPlaying;
+        try {
+            if (closeDockedMetronome) closeDockedMetronome();
+            else if (closeActiveModal && activeModalKind === "metronome-panel") closeActiveModal();
+        } finally { metroKeepPlayingOnClose = false; }
         setMetroDockPref(toDock ? "1" : "0");
         openMetronomePanel();
-        if (wasPlaying && metroPanelApi) metroPanelApi.toggle();
+        if (wasPlaying && metroPanelApi && !metroPlaying) metroPanelApi.toggle();
     }
 
     // ---------- métronome prédéfini (exercices et sessions) ----------
@@ -18926,6 +18957,12 @@
             diceChooseView(exDiceDrawn[ex.id], res, function (l) { exDiceMemFor(ex).viewDie = l.die; showScaleInViewer(l.view); });
         });
         paint();
+        // Dé allumé, réglé ou retiré sur une copie liée : cette ligne se met à jour tout de suite (FI-01)
+        function onLinkedSync(e) {
+            if (!document.body.contains(row)) { document.removeEventListener("trainhub-linked-sync", onLinkedSync); return; }
+            if (e.detail.exs.indexOf(ex) !== -1) paint();
+        }
+        document.addEventListener("trainhub-linked-sync", onLinkedSync);
         return row;
     }
     // Affiche une gamme tirée dans l'outil Gammes (manche ou clavier).
@@ -22516,6 +22553,8 @@
                 it.origMax = st.bpmMax || 0;
                 if (st.bpmHow) bi.title = { "tenu": "Tempo tenu au moins 15 s d'affilée", "-15s": "Tempo en vigueur 15 s avant l'arrêt", "-5%": "Montée rapide : 95 % du dernier tempo atteint" }[st.bpmHow] || "";
                 it.mi = mi; it.si = si; it.bi = bi;
+                // Tempo hors de 30 à 300 : ramené dans la plage à la sortie du champ (sinon la valeur affichée était écartée en silence à l'enregistrement, LI-01)
+                bi.addEventListener("change", function () { var n = parseInt(bi.value, 10); if (!isNaN(n) && (n < 30 || n > 300)) { bi.value = String(Math.min(300, Math.max(30, n))); refresh(); } });
                 [mi, si, bi].forEach(function (i) { i.addEventListener("input", refresh); bindScrubInput(i, 0, i === bi ? 300 : (i === si ? 59 : 600), { emptyStart: i === bi ? 80 : 0 }); });
                 var dur = document.createElement("span"); dur.className = "gs-rec-dur";
                 dur.appendChild(mi); dur.appendChild(document.createTextNode("′")); dur.appendChild(si); dur.appendChild(document.createTextNode("″"));
@@ -23734,7 +23773,12 @@
             redoB.addEventListener("click", function () { redo(); });
             historyListeners.push(refreshAll);
             renderPickBar(); renderGrid(); renderDetail(); refreshUndo();
-            return function onClose() { historyListeners = historyListeners.filter(function (fn) { return fn !== refreshAll; }); };
+            var planAtOpen = JSON.stringify(state.settings.sessionPlan);
+            return function onClose() {
+                historyListeners = historyListeners.filter(function (fn) { return fn !== refreshAll; });
+                // La liste des sessions, dessous, a un compteur « À venir » : si le planning a changé dans le calendrier, on la redessine (SE-01).
+                if (guidedSessionViewActive && gsScreen === "list" && JSON.stringify(state.settings.sessionPlan) !== planAtOpen) render();
+            };
         });
     }
 

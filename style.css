@@ -2966,6 +2966,12 @@ body.ex-selecting .ex-sel-box { display: inline-flex; }
 .sel-bar-ghost { background: transparent; color: var(--text-muted); }
 body.ex-selecting .toast, body.sess-selecting .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 560px) { .sel-bar { left: 8px; right: 8px; transform: none; max-width: none; } }
+/* v286 : hors ligne, la pilule du compte porte « Se connecter (indisponible) » : sa largeur maximale (200 px, dans compte-cloud.js, partagé) la coupait (D-01). */
+.cc-hote .cc-pilule.cc-indisponible { max-width: 240px; }
+/* v286 : la barre est fixe par-dessus la page : marge égale à sa hauteur, pour atteindre le dernier exercice et le champ d'ajout (BI-03). */
+html.sel-bar-on #folder-container { padding-bottom: calc(var(--sel-bar-h, 0px) + 14px); }
+html.sel-bar-on { scroll-padding-bottom: calc(var(--sel-bar-h, 0px) + 28px); }
+html.sel-bar-on.audio-docked { scroll-padding-bottom: calc(var(--sel-bar-h, 0px) + var(--audio-dock-h, 0px) + 28px); }
 
 /* ---------- recherche rapide (Ctrl+F) ---------- */
 .search-quick-btn { flex: none; font-size: var(--fs-sm); padding: 6px 10px; white-space: nowrap; }
@@ -3297,7 +3303,9 @@ button.settings-action { display: flex; align-items: center; justify-content: sp
     .settings-tabs { flex: none; flex-direction: row; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
     .settings-tabs::-webkit-scrollbar { display: none; }
     .settings-tab[data-tab="Avancé"] { margin-top: 0; margin-left: 6px; }
-    button.settings-tab { flex: none; height: 38px; }
+    /* v286 : onglets plus serrés au téléphone (la bande défile, mais les trois premiers doivent tenir à l'écran même avec une police plus large) */
+    .settings-tabs { gap: 4px; }
+    button.settings-tab { flex: none; height: 38px; padding: 0 9px; gap: 8px; }
     .settings-field { flex-wrap: wrap; }
     .settings-seg { flex-wrap: wrap; }
 }

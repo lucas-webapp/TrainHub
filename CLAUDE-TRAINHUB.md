@@ -18,8 +18,8 @@ dans le dépôt `trainhub`, et on lance soi-même `bash scripts/setup-tests.sh` 
   7) pousser sur `main` ET `structure-dossiers`, attendre la CI verte ; 8) point de 3 lignes à l'utilisateur ; 9) module suivant. Les bugs trouvés ne sont **jamais corrigés** :
   ils vont dans `tests/reports/bugs.md`. Ne jamais affaiblir une vérification pour passer. Compte rendu final (couverture par module, bugs par gravité, à vérifier sur
   Safari / iPhone, leçons pour TabHub) quand tous les modules sont ☑.
-- **Corrections demandées par l'utilisateur après les tests e2e** : **lot 1 livré en v285 (27/11/2026)** = 8 bugs de `tests/reports/bugs.md` (ST-01 à ST-04, MZ-01, MZ-02, SY-01, SY-03 : libellés et calculs, tout dans `script.js`) ; leurs tests ne sont plus en `test.fail`. **Restent ouverts** (non corrigés, à la demande de l'utilisateur seulement) : les autres bugs de `bugs.md`, dont SY-02 et SY-04 (moteur de synchro : on n'y touche pas sans accord explicite). Pas de commit ni de push faits par la session qui a corrigé : l'utilisateur s'en charge.
-- Dernière livraison : **v285** (le 27 nov. 2026 ; v284 = fenêtre de connexion moins insistante, voir README ; le détail v266 → v283 est dans « Reprise » plus bas). Aucune autre demande en attente : `/reprise` doit demander à l'utilisateur ce qui vient ensuite, sans rien commencer.
+- **Corrections demandées par l'utilisateur après les tests e2e** : **lot 2 livré en v286** (FI-01, FI-02, SE-01, ME-01, LI-01, BI-02, BI-03, D-01 + onglets des Paramètres au téléphone ; **BI-01 laissé ouvert** : voir `tests/reports/bugs.md`) ; **lot 1 livré en v285 (27/11/2026)** = 8 bugs de `tests/reports/bugs.md` (ST-01 à ST-04, MZ-01, MZ-02, SY-01, SY-03 : libellés et calculs, tout dans `script.js`) ; leurs tests ne sont plus en `test.fail`. **Restent ouverts** (non corrigés, à la demande de l'utilisateur seulement) : BI-01, BI-04, FI-03, ME-02, ME-03, MO-01 à MO-08, ST-05, ST-06, SY-02 et SY-04 (moteur de synchro : on n'y touche pas sans accord explicite). Pas de commit ni de push faits par la session qui a corrigé : l'utilisateur s'en charge.
+- Dernière livraison : **v286** (v285 = lot 1, le 27 nov. 2026 ; v284 = fenêtre de connexion moins insistante, voir README ; le détail v266 → v283 est dans « Reprise » plus bas). Aucune autre demande en attente : `/reprise` doit demander à l'utilisateur ce qui vient ensuite, sans rien commencer.
 - **À confirmer par l'utilisateur sur Safari** (rien n'est vérifiable ici) : (a) le bord bas coloré du gros bouton Jouer/Arrêter du métronome (v272) ; (b) le bug « plus de son » du 7 nov. (voir « Sujets en cours »).
 - Idées déjà proposées, à ne remettre sur la table que si la conversation s'y prête : voir « Idées proposées, pas encore faites » plus bas.
 - **Règle** : à la fin de chaque demande, réécrire cette section (la suite annoncée par l'utilisateur, ou « Rien de prévu »), dans le même commit que la version.
@@ -46,7 +46,7 @@ dans le dépôt `trainhub`, et on lance soi-même `bash scripts/setup-tests.sh` 
    `Claude-Session: https://claude.ai/code/session_…` (reprendre l'URL donnée par le rappel d'attribution de la session en cours).
 6. `git push -q origin main`, puis `git push -q origin HEAD:structure-dossiers`, puis vérifier avec `git ls-remote origin main structure-dossiers`
    que les deux pointent sur le même commit. (Le message « This repository moved » de GitHub est sans conséquence.)
-7. Réécrire la section « Suite à faire » (en haut de ce fichier). Dernière version livrée : **v285**. La suivante sera v286.
+7. Réécrire la section « Suite à faire » (en haut de ce fichier). Dernière version livrée : **v286**. La suivante sera v287.
 
 ## À ne pas toucher
 - **Le moteur de synchronisation cloud** (Firestore : envoi différé, écoute, reprise). Les nouveaux champs voyagent avec l'état sans le modifier.

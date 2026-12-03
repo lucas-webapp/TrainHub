@@ -204,8 +204,8 @@ test.describe('Statistiques : graphique du temps de pratique @statistiques', () 
     test('toucher une zone sans séance dit « Aucune séance »', async ({ page, ouvrirAppli }) => {
       await ouvrirStats(page, ouvrirAppli, DONNEES);
       await ouvrirFenetre(page);
-      const r = (await graphique(page).boundingBox())!;
-      await page.mouse.click(r.x + 44 * 2 + 22, r.y + 60);   // 3ᵉ colonne (colonnes de 44 px) = il y a 3 jours : aucune séance ce jour-là
+      await expect(barres(page).first()).toBeVisible();   // le graphique est construit à l'image qui suit l'ouverture de la fenêtre
+      await graphique(page).click({ position: { x: 44 * 2 + 22, y: 60 } });   // 3ᵉ colonne (colonnes de 44 px) = il y a 3 jours : aucune séance ce jour-là (position relative au tracé, calculée au moment du clic)
       await expect(detailBarre(page).locator('.st-pick-sum')).toHaveText('Aucune séance');
     });
 

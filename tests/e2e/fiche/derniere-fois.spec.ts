@@ -62,7 +62,6 @@ test.describe('Fiche : « Dernière fois jouée » @fiche', () => {
   });
 
   test('basculer l\'objectif tempo met la légende à jour tout de suite (sans recharger)', async ({ page: p, ouvrirAppli }) => {
-    test.fail(true, 'FI-02 : éteindre ou allumer « Objectif tempo » ne met pas la légende « Dernière fois jouée » à jour : « Dernier tempo atteint » reste (ou manque) jusqu\'au rechargement de la page.');
     await p.clock.setFixedTime(MAINTENANT);
     const page = await ouvrirAppli({ etat: etatFiche(['Gamme']), reglages: journal('2026-11', [seance(2, ['Gamme', 90])]) });
     await ouvrirTechnique(page);

@@ -109,7 +109,6 @@ test.describe('Métronome : ouvrir, fermer, épingler @metronome', () => {
   });
 
   test('épingler pendant la lecture ne remet pas le chrono à zéro', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'ME-01 : épingler (ou détacher) le métronome en cours de lecture remet le chrono à 00:00 alors que la lecture continue (le temps déjà joué est perdu)');
     await ouvrirMetro(ouvrirAppli);
     await ouvrir(page);
     await jouer(page).click();
@@ -117,7 +116,8 @@ test.describe('Métronome : ouvrir, fermer, épingler @metronome', () => {
     await punaise(page).click();
     await expect(volet(page)).toBeVisible();
     await enLecture(page);
-    // Attendu : le chrono continue à partir de ≥ 3 s ; observé : il repart de 00:00.
+    // Le chrono continue à partir de ≥ 3 s (v286, ME-01). On attend d'abord qu'il soit AFFICHÉ (le volet est posé en `visibility: hidden` pendant une image, d'où un texte lu vide sur iPad), puis on le lit une seule fois.
+    await expect(chrono(page)).toBeVisible();
     expect(Number((await chrono(page).innerText()).split(':')[1])).toBeGreaterThanOrEqual(3);
   });
 
