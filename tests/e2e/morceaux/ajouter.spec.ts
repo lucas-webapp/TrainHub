@@ -5,7 +5,7 @@ import { test, expect } from '../support/fixtures';
 import { ligne } from '../bibliotheque/aide-bibliotheque';
 import {
   ajouterMorceau, attendreMorceau, attendreMorceaux, boite, boutonAjouter, champArtiste, champTitreAjout, champsArtiste, champsTitre, chapitreEnregistre, choisirVue, dossierCalcule, dossiersCalcules,
-  etatMorceaux, message, morceauEnregistre, nomsDossiers, options, ouvrirDossierCalcule, ouvrirMorceaux, titresEnregistres, titresMorceaux, ligneDepart, titreEntete, effectif,
+  etatMorceaux, message, morceauEnregistre, nomsDossiers, nomsArtistesListe, options, ouvrirDossierCalcule, ouvrirMorceaux, titresEnregistres, titresMorceaux, ligneDepart, titreEntete, effectif,
 } from './aide-morceaux';
 
 test.describe('Morceaux : ajouter @morceaux', () => {
@@ -131,7 +131,7 @@ test.describe('Morceaux : ajouter @morceaux', () => {
     await expect(page.locator('#breadcrumb .crumb-current')).toHaveText('Beatles');
     await expect(page.locator('#folder-container .exercise-title')).toHaveCount(3);
     await ouvrirMorceaux(page);
-    expect(await nomsDossiers(page)).toEqual(['Beatles']);
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles']);   // v287 : l'artiste est un bloc de la liste
   });
 
   test('un artiste déjà connu garde sa graphie : « beatles » devient « Beatles », « beyoncé » reste « Beyoncé » même tapé « beyonce »', async ({ ouvrirAppli }) => {

@@ -4,7 +4,7 @@
 // suivent l'ajout d'un morceau. Les préférences d'affichage (rangement, tri, artistes repliés) ne voyagent pas avec les données : elles restent sur l'appareil.
 import { test, expect } from '../support/fixtures';
 import {
-  ajouterMorceau, annuler, boutonVue, champsArtiste, champsTitre, chapitreEnregistre, choisirVue, effectifsDossiers, etatMorceaux, lireEtat, nomsDossiers, ouvrirDossierCalcule, ouvrirMorceaux,
+  ajouterMorceau, annuler, boutonVue, champsArtiste, champsTitre, chapitreEnregistre, choisirVue, effectifsDossiers, etatMorceaux, lireEtat, nomsDossiers, nomsArtistesListe, ouvrirDossierCalcule, ouvrirMorceaux,
   prefsAffichage, retablir, ouvrirChapitre, titresEnregistres, titresMorceaux, effectif, attendreMorceau,
 } from './aide-morceaux';
 
@@ -21,7 +21,7 @@ test.describe('Morceaux : persistance et remise en forme @morceaux', () => {
     ];
     const page = await ouvrirAppli({ etat });
     await ouvrirMorceaux(page);
-    expect(await nomsDossiers(page)).toEqual(['Beatles']);   // l'artiste vient du titre
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles']);   // l'artiste vient du titre
     await choisirVue(page, 'Styles');
     // Rock (existant, « rock » réuni), puis Jazz et Folk ajoutés dans l'ordre où ils apparaissent ; chaque morceau a ses styles sans doublon.
     expect(await effectifsDossiers(page)).toEqual([['Rock', 1], ['Jazz', 1], ['Folk', 1], ['Sans style', 1]]);
@@ -125,12 +125,12 @@ test.describe('Morceaux : persistance et remise en forme @morceaux', () => {
     await ouvrirMorceaux(page);
     await expect(boutonVue(page, 'Artistes')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('combobox', { name: 'Tri des morceaux' })).toHaveValue('az');
-    expect(await nomsDossiers(page)).toEqual(['Beatles']);
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles']);
   });
 
   test('des préférences illisibles (JSON abîmé) ne bloquent pas le chapitre', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etatMorceaux(['Beatles - Help', 'Beatles - Michelle']), reglages: { 'trainhub.songsUi.v1': '{pas du json' } });
     await ouvrirMorceaux(page);
-    expect(await nomsDossiers(page)).toEqual(['Beatles']);
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles']);
   });
 });

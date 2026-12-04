@@ -5,7 +5,7 @@
 // Le choix du rangement, du tri et des artistes repliés est gardé par chapitre sur l'appareil (`trainhub.songsUi.v1`).
 import { test, expect } from '../support/fixtures';
 import {
-  attendreMorceaux, blocsArtiste, boutonVue, choisirVue, dossierCalcule, dossiersColonne, effectif, effectifsDossiers, enteteArtiste, entreeArchives, etatMorceaux, etiquetteSection, messageVide, nomsDossiers,
+  attendreMorceaux, blocsArtiste, boutonVue, choisirVue, dossierCalcule, dossiersColonne, effectif, effectifsDossiers, enteteArtiste, entreeArchives, etatMorceaux, etiquetteSection, messageVide, nomsDossiers, nomsArtistesListe,
   ouvrirDossierCalcule, ouvrirMorceaux, prefsAffichage, titresMorceaux, auTelephone, ligneDepart,
 } from './aide-morceaux';
 
@@ -22,23 +22,25 @@ const morceaux = () => [
 const etat = () => etatMorceaux(morceaux(), { vocab: { styles: ['Rock', 'Funk', 'Jazz'], techniques: ['Slap', 'Médiator'] } });
 
 test.describe('Morceaux : rangements et dossiers calculés @morceaux', () => {
-  test('vue Artistes (celle du départ) : un dossier « Beatles » (3), les autres morceaux à plat sous « Autres morceaux », triés A → Z sans « The » ; l\'archivé n\'y est pas @critique', async ({ ouvrirAppli, garde }) => {
+  test('vue Artistes (celle du départ) : UNE liste « Morceaux » triée A → Z sans « The » ; l\'artiste « Beatles » (3 morceaux) y est un bloc repliable à la place de son premier morceau, les autres à plat ; l\'archivé n\'y est pas @critique', async ({ ouvrirAppli, garde }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirMorceaux(page);
     await expect(boutonVue(page, 'Artistes')).toHaveAttribute('aria-pressed', 'true');
     for (const v of ['Styles', 'Techniques', 'Travail', 'Tous'] as const) await expect(boutonVue(page, v)).toHaveAttribute('aria-pressed', 'false');
-    expect(await effectifsDossiers(page)).toEqual([['Beatles', 3]]);
-    await expect(etiquetteSection(page)).toHaveText('Autres morceaux');
-    await attendreMorceaux(page, ['The Doors - Roadhouse Blues', 'Impro en mi', 'Muse - Hysteria', 'Stevie Wonder - Superstition']);   // « The Doors » se range à D
+    expect(await effectifsDossiers(page)).toEqual([]);   // v287 : plus de dossiers d'artiste en tête de page
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles']);
+    await expect(enteteArtiste(page, 'Beatles').locator('.song-artist-count')).toHaveText('3 morceaux');
+    await expect(etiquetteSection(page)).toHaveText('Morceaux');
+    await attendreMorceaux(page, ['Beatles - Help', 'Beatles - Michelle', 'Beatles - Yesterday', 'The Doors - Roadhouse Blues', 'Impro en mi', 'Muse - Hysteria', 'Stevie Wonder - Superstition']);   // « The Doors » se range à D ; le bloc Beatles est à la place de son premier morceau
     await expect(effectif(page)).toHaveText('7 morceaux');   // Toto - Africa est archivé
-    await expect(page.locator('#folder-container .exercise-title')).toHaveCount(4);
+    await expect(page.locator('#folder-container .exercise-title')).toHaveCount(7);
     expect(garde.bloquees).toEqual([]);
   });
 
   test('sans aucun dossier d\'artiste, la section des morceaux libres s\'appelle « Morceaux »', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etatMorceaux(['Beatles - Help', 'Muse - Hysteria']) });
     await ouvrirMorceaux(page);
-    expect(await nomsDossiers(page)).toEqual([]);
+    expect(await nomsArtistesListe(page)).toEqual([]);
     await expect(etiquetteSection(page)).toHaveText('Morceaux');
     await attendreMorceaux(page, ['Beatles - Help', 'Muse - Hysteria']);
   });
@@ -52,7 +54,7 @@ test.describe('Morceaux : rangements et dossiers calculés @morceaux', () => {
     await attendreMorceaux(page, ['Beatles - Help', 'Beatles - Michelle', 'Beatles - Yesterday']);
     await page.locator('#breadcrumb .crumb', { hasText: 'Morceaux' }).click();
     await expect(page.locator('#breadcrumb .crumb-current')).toHaveText('Morceaux');
-    expect(await nomsDossiers(page)).toEqual(['Beatles']);
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles']);
   });
 
   test('vue Styles : un dossier par style dans l\'ordre du chapitre (même vide), puis « Sans style » ; un morceau à deux styles est dans les deux @critique', async ({ ouvrirAppli }) => {

@@ -4,7 +4,7 @@
 // Le bouton « ＋ Nouveau style » (idem technique, état) ajoute une valeur au vocabulaire du chapitre, sans doublon à la casse près.
 import { test, expect } from '../support/fixtures';
 import {
-  boite, choisirVue, chapitreEnregistre, confirmer, dossierCalcule, effectifsDossiers, entreesMenu, ligneDepart, menuDossier, message, morceauEnregistre, nomsDossiers, ouvrirDossierCalcule,
+  boite, choisirVue, chapitreEnregistre, confirmer, dossierCalcule, effectifsDossiers, entreesMenu, ligneDepart, menuDossier, message, morceauEnregistre, nomsDossiers, nomsArtistesListe, ouvrirDossierCalcule,
   ouvrirMorceaux, repondre, etatMorceaux, titresEnregistres, dossiersColonne, auTelephone,
 } from './aide-morceaux';
 import type { Page } from '@playwright/test';
@@ -220,13 +220,13 @@ test.describe('Morceaux : gérer les valeurs @morceaux', () => {
     await repondre(page, 'The Beatles');
     await expect.poll(() => titresEnregistres(page)).toEqual(['The Beatles - Help', 'The Beatles - Michelle', 'Muse - Hysteria', 'Muse - Uprising', 'Toto - Africa']);
     expect((await morceauEnregistre(page, 'The Beatles - Help'))).toMatchObject({ artist: 'The Beatles', songName: 'Help' });
-    await expect.poll(() => nomsDossiers(page)).toEqual(['The Beatles', 'Muse']);   // « The » ne compte pas dans le tri
+    await expect.poll(() => nomsArtistesListe(page)).toEqual(['The Beatles', 'Muse']);   // « The » ne compte pas dans le tri
     // Vers un artiste existant, avec une autre casse : « the beatles » prend la graphie de « The Beatles ».
     await menuDossier(page, 'Muse');
     await action(page, 'Renommer…').click();
     await repondre(page, 'the beatles');
     await expect.poll(() => titresEnregistres(page)).toEqual(['The Beatles - Help', 'The Beatles - Michelle', 'The Beatles - Hysteria', 'The Beatles - Uprising', 'Toto - Africa']);
-    await expect.poll(() => nomsDossiers(page)).toEqual(['The Beatles']);
+    await expect.poll(() => nomsArtistesListe(page)).toEqual(['The Beatles']);
   });
 
   test('« ＋ Nouveau style » ajoute un dossier vide à la fin du vocabulaire ; un nom déjà connu (casse, accents) ne crée pas de doublon', async ({ ouvrirAppli }) => {

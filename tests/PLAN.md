@@ -9,6 +9,8 @@ bloquée → test en échec ; projet sans `demo-` refusé) ; testeur : rapport `
 **Bugs corrigés en v285 (27/11/2026, sur demande de l'utilisateur)** : ST-01 à ST-04, MZ-01, MZ-02, SY-01, SY-03 (leurs tests ne sont plus en `test.fail` ; voir `tests/reports/bugs.md`).
 **Lot 2 corrigé en v286** : BI-02, BI-03, FI-01, FI-02, SE-01, ME-01, LI-01, D-01 (BI-01 laissé ouvert : comportement à arbitrer).
 *Lot 2 vérifié (03/12/2026)* : modules touchés sur 7 projets, 2 passages (5 077 puis 5 078 réussis ; seul échec : `metronome/journal-son.spec.ts:119`, intermittence WebKit du « Son de secours » déjà présente en v285) ; `test:e2e:envoi` vert ; 34 bancs 1 387 PASS / 0 FAIL ; `compte_cloud_test` 49 / 0.
+*Lot 3 livré en v287 (03/12/2026)* : icônes de rangement dans la barre latérale + vue Artistes en liste ; D-01 corrigé pour de bon ; tests `tests/e2e/morceaux/rangement-lateral.spec.ts` (6 tests), 16 tests existants adaptés, banc `morceaux` adapté.
+*Lot 3 / v287 vérifié (04/12/2026)* : morceaux+demarrage+mobile+bibliotheque+fiche, 7 projets, 2 passages verts (2 212 réussis) ; `test:e2e:envoi` : Chromium 730 réussis, 6 autres projets 1 488 réussis, 2 échecs intermittents rejoués verts (`fiche/metronome-objectif.spec.ts:87` Firefox 6/6, `statistiques/graphique.spec.ts:86` iPhone 8/8) ; 34 bancs 1 387 PASS / 0 FAIL ; `compte_cloud_test` 49 / 0.
 Avancement : 9 modules sur 16 faits (`demarrage`, `bibliotheque`, `fiche`, `libre`, `metronome`, `synchro`, `mobile`, `morceaux`, `statistiques`), 1 en cours (`session`, ◐ après le lot 2).
 Ce fichier est la mémoire de ce chantier : le sous-agent `testeur-e2e` y lit l'état de chaque module ; après un `/clear`, c'est ici qu'on reprend
 (« Reprends la phase 5 » → § 3, premier module qui n'est pas ☑).

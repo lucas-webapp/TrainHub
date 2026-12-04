@@ -66,6 +66,9 @@ async function transformer(page, { l1 = null, l2 = null } = {}) {
     if (l2) await page.locator('.songs-convert-row select').nth(1).selectOption(l2);
 }
 const dossiers = page => page.locator('.songs-wrap .song-folder-row .folder-name').allInnerTexts();
+// v287 : en vue Artistes, les artistes à 2 morceaux ou plus sont des blocs de la liste (plus des dossiers en tête de page)
+const blocs = page => page.locator('.songs-wrap .song-artist-block .song-artist-name').allInnerTexts();
+const ouvrirArtiste = async (page, nom) => { await page.locator('.song-artist-open[aria-label="Ouvrir le dossier de ' + nom + '"]').click(); };
 const titres = page => page.locator('.songs-wrap .exercise .exercise-title').evaluateAll(els => els.map(e => e.value));
 const vue = async (page, v) => { await page.locator(`.songs-view-btn[data-view="${v}"]`).click(); await page.waitForTimeout(250); };
 
@@ -147,12 +150,12 @@ const comptesArbre = page => page.locator('.song-tree-node .tree-count').allInne
         await ouvrirChapitre(page, 'Morceaux');
         check(await page.locator('.songs-view-btn').count() === 5, 'B. cinq rangements sous le titre : ' + (await page.locator('.songs-view-btn').allInnerTexts()).join(' / '));
         check(await page.locator('.songs-view-btn.on').getAttribute('data-view') === 'artist', 'B. ouverture sur « Artistes »');
-        check((await dossiers(page)).join('|') === 'Red Hot Chili Peppers', 'B. Artistes : un dossier seulement pour l\'artiste qui a 2 morceaux ou plus : ' + (await dossiers(page)).join('|'));
-        check((await titres(page)).join('|') === 'The Beatles - Come Together|Bob Marley - Exodus|Jaco Pastorius - Portrait of Tracy|Seven Nation Army', 'B. les autres morceaux restent à plat, « Artiste - Titre », A→Z (« The » ignoré) : ' + (await titres(page)).join('|'));
+        check((await blocs(page)).join('|') === 'Red Hot Chili Peppers' && (await dossiers(page)).length === 0, 'B. (v287) Artistes : un bloc dans la liste, pas de dossier en tête, seulement pour l\'artiste qui a 2 morceaux ou plus : ' + (await blocs(page)).join('|'));
+        check((await titres(page)).filter(t => !t.startsWith('Red Hot Chili Peppers - ')).join('|') === 'The Beatles - Come Together|Bob Marley - Exodus|Jaco Pastorius - Portrait of Tracy|Seven Nation Army' && (await titres(page)).length === 7, 'B. (v287) dans la liste, les autres morceaux restent à plat, « Artiste - Titre », A→Z (« The » ignoré) : ' + (await titres(page)).join('|'));
         check(/7 morceaux/.test(await page.locator('.songs-bar .ex-view-count').innerText()), 'B. le nombre de morceaux est indiqué');
         check((await enfantsArbre(page)).join('|') === 'Red Hot Chili Peppers', 'B. la barre latérale montre le même dossier sous « Morceaux »');
         // dans le dossier d'un artiste : toujours « Artiste - Titre »
-        await page.locator('.song-folder-row', { hasText: 'Red Hot Chili Peppers' }).click(); await page.waitForTimeout(250);
+        await ouvrirArtiste(page, 'Red Hot Chili Peppers'); await page.waitForTimeout(250);
         check((await page.locator('.crumb').allInnerTexts()).join('|') === 'Morceaux|Red Hot Chili Peppers', 'B. fil d\'Ariane : Morceaux › Red Hot Chili Peppers');
         const t3 = await titres(page);
         check(t3.length === 3 && t3.every(t => t.startsWith('Red Hot Chili Peppers - ')), 'B. dans le dossier de l\'artiste, la barre garde le format « Artiste - Titre » : ' + t3.join('|'));
@@ -164,7 +167,7 @@ const comptesArbre = page => page.locator('.song-tree-node .tree-count').allInne
         // v270 : le morceau ajouté s'ouvre aussitôt, dans le dossier où il est rangé (ici, celui des Beatles qui vient de se créer)
         check((await page.locator('.crumb').allInnerTexts()).join('|') === 'Morceaux|The Beatles' && await page.locator('.song-block').count() === 1, 'B. (v270) le morceau ajouté s\'ouvre aussitôt dans son dossier : ' + (await page.locator('.crumb').allInnerTexts()).join('|'));
         await page.locator('.crumb', { hasText: 'Morceaux' }).first().click(); await page.waitForTimeout(250);
-        check((await dossiers(page)).join('|') === 'The Beatles|Red Hot Chili Peppers', 'B. le 2e morceau d\'un artiste crée son dossier tout seul : ' + (await dossiers(page)).join('|'));
+        check((await blocs(page)).join('|') === 'The Beatles|Red Hot Chili Peppers', 'B. le 2e morceau d\'un artiste crée son bloc tout seul : ' + (await blocs(page)).join('|'));
         const ch1 = await chapitre(page, 'Morceaux'); await attendreSauvegarde(page);
         const help = (await chapitre(page, 'Morceaux')).exercises.find(e => e.songName === 'Help!');
         check(help && help.artist === 'The Beatles' && help.title === 'The Beatles - Help!', 'B. l\'artiste reprend la graphie existante (« the beatles » → « The Beatles ») : ' + (help && help.title));
@@ -283,7 +286,7 @@ const comptesArbre = page => page.locator('.song-tree-node .tree-count').allInne
         check((await titres(page)).includes('Stevie Wonder - Superstition'), 'D. « Artiste - Titre » collé dans la case Artiste : séparé tout seul');
         // dans un dossier d'artiste : l'artiste est déjà rempli
         await vue(page, 'artist');
-        await page.locator('.song-folder-row', { hasText: 'Herbie Hancock' }).click(); await page.waitForTimeout(250);
+        await ouvrirArtiste(page, 'Herbie Hancock'); await page.waitForTimeout(250); // v287 : bloc de la liste, « Ouvrir › »
         check(await page.locator('.add-song-artist').inputValue() === 'Herbie Hancock', 'D. dans le dossier d\'un artiste, la case Artiste est déjà remplie');
         // titre déjà pris
         await page.fill('.add-song-title', 'Chameleon'); await page.press('.add-song-title', 'Enter'); await page.waitForTimeout(400);
@@ -347,7 +350,7 @@ const comptesArbre = page => page.locator('.song-tree-node .tree-count').allInne
         check((await dossiers(page)).includes('Soul') && (await page.locator('.song-folder-row', { hasText: 'Soul' }).locator('.song-folder-count').innerText()) === '0', 'E. « ＋ Nouveau style » crée un dossier vide');
         // renommer un artiste
         await vue(page, 'artist');
-        await page.locator('.song-folder-row', { hasText: 'Red Hot Chili Peppers' }).click({ button: 'right' });
+        await page.locator('.song-artist-head', { hasText: 'Red Hot Chili Peppers' }).click({ button: 'right' }); // v287 : le bandeau d'artiste porte le menu
         check(await page.locator('.ctx-item', { hasText: 'Monter' }).count() === 0 && await page.locator('.ctx-item', { hasText: 'Supprimer' }).count() === 0, 'E. un dossier d\'artiste : seulement « Renommer » (il est calculé)');
         await page.locator('.ctx-item', { hasText: 'Renommer' }).click();
         await page.waitForSelector('.app-dialog input');
@@ -593,7 +596,7 @@ const comptesArbre = page => page.locator('.song-tree-node .tree-count').allInne
         await a.page.locator('.songs-wrap .song-folder-row', { hasText: 'Reggae' }).first().click(); await a.page.waitForTimeout(400);
         check(await a.page.locator('.song-artist-block').count() === 0 && await a.page.locator('.songs-wrap .exercise').count() === 1, 'L. un seul morceau d\'un artiste : pas de bloc');
         await ouvrirChapitre(a.page, 'Morceaux'); await vue(a.page, 'artist');
-        await a.page.locator('.songs-wrap .song-folder-row', { hasText: 'Red Hot' }).first().click(); await a.page.waitForTimeout(400);
+        await a.page.locator('.song-artist-open[aria-label^="Ouvrir le dossier de Red Hot"]').first().click(); await a.page.waitForTimeout(400);
         check(await a.page.locator('.song-artist-block').count() === 0 && await a.page.locator('.songs-wrap .exercise').count() === 3, 'L. dans un dossier d\'artiste, pas de bloc en plus (3 morceaux à plat)');
         check(a.erreurs.length === 0, 'L. aucune erreur JavaScript ' + JSON.stringify(a.erreurs));
         await a.ctx.close();

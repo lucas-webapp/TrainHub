@@ -4,7 +4,7 @@
 // un morceau et un exercice de même titre ne sont pas des doublons. Le Ménage ne supprime ni ne fusionne jamais un exercice. Les détails des règles de variantes sont tenus par le banc `menage` (PLAN § 7) : ici, les parcours.
 import { test, expect } from '../support/fixtures';
 import type { Page } from '@playwright/test';
-import { boutonMenage, chapitreEnregistre, etatMorceaux, message, morceauEnregistre, ouvrirMorceaux, titresEnregistres, nomsDossiers, effectif } from './aide-morceaux';
+import { boutonMenage, chapitreEnregistre, etatMorceaux, message, morceauEnregistre, ouvrirMorceaux, titresEnregistres, nomsDossiers, nomsArtistesListe, effectif } from './aide-morceaux';
 
 const panneau = (page: Page) => page.locator('.songs-cleanup-panel');
 const groupes = (page: Page) => panneau(page).locator('.songs-cleanup-group[data-kind="artist"]');
@@ -83,7 +83,7 @@ test.describe('Morceaux : Ménage @morceaux', () => {
   test('fusionner un sigle : « RHCP » rejoint « Red Hot Chili Peppers », ses morceaux sont rangés dans le même dossier d\'artiste', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirMorceaux(page);
-    await expect.poll(() => nomsDossiers(page)).toEqual(['Beatles', 'Red Hot Chili Peppers']);   // « RHCP », « The Beatles » et les deux « Led Zep… » n'ont qu'un morceau : à plat
+    await expect.poll(() => nomsArtistesListe(page)).toEqual(['Beatles', 'Red Hot Chili Peppers']);   // « RHCP », « The Beatles » et les deux « Led Zep… » n'ont qu'un morceau : à plat
     await ouvrirMenage(page);
     await groupes(page).filter({ hasText: 'RHCP' }).locator('.songs-cleanup-go').click();
     await panneau(page).locator('.songs-cleanup-close').click();

@@ -3,7 +3,7 @@
 // ancien) ; le choix est gardé par chapitre sur l'appareil ; toucher à un morceau le fait remonter dans « Modifiés récemment ».
 import { test, expect } from '../support/fixtures';
 import {
-  attendreMorceau, attendreMorceaux, choisirVue, deplier, dossiersColonne, etatMorceaux, ligneDepart, listeTri, nomsDossiers, ouvrirMorceaux, ouvrirPropriete, prefsAffichage, valeurMenu, boutonPropriete,
+  attendreMorceau, attendreMorceaux, choisirVue, deplier, dossiersColonne, etatMorceaux, ligneDepart, listeTri, nomsDossiers, nomsArtistesListe, ouvrirMorceaux, ouvrirPropriete, prefsAffichage, valeurMenu, boutonPropriete,
 } from './aide-morceaux';
 
 const T0 = 1_760_000_000_000;   // un instant de départ fixe : les dates de création et de modification sont posées à la main
@@ -69,13 +69,13 @@ test.describe('Morceaux : tri @morceaux', () => {
       { titre: 'The Cure - Lullaby', cree: T0 + 500, maj: T0 + 500 }, { titre: 'The Cure - Friday I\'m in Love', cree: T0 + 600, maj: T0 + 600 },
     ]) });
     await ouvrirMorceaux(page);
-    expect(await nomsDossiers(page)).toEqual(['Beatles', 'The Cure', 'Muse']);   // A → Z : B, C (« The » ne compte pas), M
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles', 'The Cure', 'Muse']);   // A → Z : B, C (« The » ne compte pas), M
     await choisirTri(page, 'Modifiés récemment');
-    await expect.poll(() => nomsDossiers(page)).toEqual(['Beatles', 'Muse', 'The Cure']);   // 8000, 4000, 600
+    await expect.poll(() => nomsArtistesListe(page)).toEqual(['Beatles', 'Muse', 'The Cure']);   // 8000, 4000, 600
     await choisirTri(page, 'Ajoutés récemment');
-    await expect.poll(() => nomsDossiers(page)).toEqual(['Muse', 'Beatles', 'The Cure']);   // 4000, 2000, 600
+    await expect.poll(() => nomsArtistesListe(page)).toEqual(['Muse', 'Beatles', 'The Cure']);   // 4000, 2000, 600
     await choisirTri(page, 'Ajoutés en premier');
-    await expect.poll(() => nomsDossiers(page)).toEqual(['The Cure', 'Beatles', 'Muse']);   // 500, 1000, 3000
+    await expect.poll(() => nomsArtistesListe(page)).toEqual(['The Cure', 'Beatles', 'Muse']);   // 500, 1000, 3000
     await expect(dossiersColonne(page)).toHaveText(['The Cure', 'Beatles', 'Muse']);   // la colonne latérale suit le même ordre
   });
 

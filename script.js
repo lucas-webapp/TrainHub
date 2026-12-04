@@ -5033,6 +5033,7 @@
         // Pas de champ "Nouveau sous-dossier" en permanence dans l'arborescence : uniquement via
         // clic droit / appui long (ou Ctrl+Maj+N) sur le dossier, pour garder la barre latérale
         // épurée.
+        if (songKids && expanded) wrap.appendChild(renderSongTreeViews(inst, folder)); // v287 : le rangement (artistes, styles…) se change aussi d'ici, sous le titre du chapitre
         if (expanded && hasChildren) {
             var childWrap = document.createElement("div");
             childWrap.className = "tree-children";
@@ -6352,7 +6353,7 @@
         }
         // Dans un dossier de style / technique / travail : les morceaux d'un même artiste (dès 2 dans ce dossier) sont regroupés sous le nom de l'artiste, repliable ;
         // les autres restent à plat, le tout dans l'ordre du tri choisi (le bloc prend la place de son premier morceau).
-        function songCardsByArtist(ch2, g, list, into) {
+        function songCardsByArtist(ch2, g, list, into, withOpen) {
             var counts = {};
             list.forEach(function (ex) { if (ex.artist) { var k = songNorm(ex.artist); counts[k] = (counts[k] || 0) + 1; } });
             var done = {};
@@ -6380,7 +6381,16 @@
                     paint();
                 });
                 paint();
-                blk.appendChild(head); blk.appendChild(inner); into.appendChild(blk);
+                var top = document.createElement("div"); top.className = "song-artist-top"; top.appendChild(head);
+                if (withOpen) { // vue Artistes : le dossier de l'artiste (page à lui, ajout d'un morceau avec l'artiste prérempli) s'ouvre d'ici
+                    var openB = document.createElement("button"); openB.type = "button"; openB.className = "song-artist-open"; openB.textContent = "Ouvrir ›";
+                    openB.title = "Ouvrir le dossier de " + ex.artist; openB.setAttribute("aria-label", "Ouvrir le dossier de " + ex.artist);
+                    openB.addEventListener("click", function () { setNavPath(inst, [ch2.id, songGroupId("artist", ex.artist)]); render(); });
+                    top.appendChild(openB);
+                    // clic droit / appui long sur le bandeau : le même menu que sur le dossier de l'artiste (Renommer l'artiste), comme avant dans la rangée de dossiers
+                    bindContextGesture(head, function (x, y) { songFolderMenu(x, y, inst, ch2, { id: songGroupId("artist", ex.artist), name: ex.artist, dim: "artist", value: ex.artist, songs: members }); }, { selfButton: true });
+                }
+                blk.appendChild(top); blk.appendChild(inner); into.appendChild(blk);
             });
         }
         if (group) {
@@ -6404,7 +6414,7 @@
             wrap.appendChild(allBox);
             wrap.appendChild(renderAddSongForm(inst, ch, {}));
         } else {
-            if (data.folders.length) {
+            if (data.folders.length && pr.view !== "artist") {
                 var fl = document.createElement("div"); fl.className = "folders-wrap";
                 data.folders.forEach(function (g) { fl.appendChild(renderSongFolderRow(inst, ch, g)); });
                 wrap.appendChild(fl);
@@ -6415,17 +6425,31 @@
                 wrap.appendChild(addv);
                 if (!data.songs.length) { var h1 = document.createElement("div"); h1.className = "gs-empty"; h1.textContent = "Aucun morceau pour l'instant : ajoute le premier ci-dessous (artiste, puis titre)."; wrap.appendChild(h1); }
                 else if (!ch.vocab[d.vocab].length) { var h2e = document.createElement("div"); h2e.className = "gs-empty"; h2e.textContent = d.g.no + " " + d.one + " pour l'instant : crée-en " + d.g.un + " avec le bouton ci-dessus, ou classe un morceau depuis sa fiche."; wrap.appendChild(h2e); }
-            } else if (data.loose.length) { // artistes : les morceaux dont l'artiste n'en a qu'un (ou sans artiste) restent à plat sous les dossiers
-                var ll = document.createElement("div"); ll.className = "section-label"; ll.textContent = data.folders.length ? "Autres morceaux" : "Morceaux"; wrap.appendChild(ll);
+            } else if (data.songs.length) { // artistes (v287) : UNE liste, comme dans un style : l'artiste à 2 morceaux ou plus est un bloc repliable à la place de son premier morceau, les autres restent à plat
+                var ll = document.createElement("div"); ll.className = "section-label"; ll.textContent = "Morceaux"; wrap.appendChild(ll);
                 var looseBox = document.createElement("div"); looseBox.className = "exercises-wrap";
-                songCards(data.loose, looseBox);
+                songCardsByArtist(ch, { id: songGroupId("artist", "") }, data.songs, looseBox, true);
                 wrap.appendChild(looseBox);
-            } else if (!data.folders.length) {
+            } else {
                 var h3 = document.createElement("div"); h3.className = "gs-empty"; h3.textContent = "Aucun morceau pour l'instant : ajoute le premier ci-dessous (artiste, puis titre)."; wrap.appendChild(h3);
             }
             wrap.appendChild(renderAddSongForm(inst, ch, {}));
         }
         $folderContainer.appendChild(wrap);
+    }
+    // Rangement des morceaux depuis la barre latérale (v287) : une icône par rangement, sous le titre du chapitre. Même réglage mémorisé que la barre de la page
+    // (songsPrefsSet) : les deux restent d'accord.
+    function renderSongTreeViews(inst, ch) {
+        var pr = songsPrefs(ch);
+        var bar = document.createElement("div"); bar.className = "song-tree-views"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Ranger les morceaux par");
+        SONG_DIMS.forEach(function (d) {
+            var b = document.createElement("button"); b.type = "button"; b.className = "song-tree-view-btn" + (pr.view === d.key ? " on" : ""); b.dataset.view = d.key;
+            b.setAttribute("aria-pressed", pr.view === d.key ? "true" : "false"); b.title = "Ranger par " + d.label.toLowerCase() + " — " + d.hint; b.setAttribute("aria-label", "Ranger par " + d.label.toLowerCase());
+            b.innerHTML = d.icon;
+            b.addEventListener("click", function (e) { e.stopPropagation(); songsPrefsSet(ch, { view: d.key }); setNavPath(inst, [ch.id]); songStay = null; render(); });
+            bar.appendChild(b);
+        });
+        return bar;
     }
     // Rangée « sous-dossiers » du chapitre dans la barre latérale.
     function renderSongTreeRow(inst, ch, g, currentPath, rootColor) {
@@ -10770,7 +10794,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v286"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v287"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }

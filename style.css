@@ -1918,6 +1918,13 @@ button.songs-view-btn { display: inline-flex; align-items: center; gap: 6px; hei
 button.songs-view-btn .icon { width: 17px; height: 17px; flex: none; }
 button.songs-view-btn:hover { color: var(--text-main); }
 button.songs-view-btn.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* v287 : rangement des morceaux dans la barre latérale, sous le titre du chapitre : une icône par rangement (cibles de 32 px, 36 px au doigt) */
+.song-tree-views { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 6px 22px; }
+button.song-tree-view-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; background: transparent; color: var(--text-muted); border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; }
+button.song-tree-view-btn .icon { width: 17px; height: 17px; flex: none; }
+button.song-tree-view-btn:hover { color: var(--text-main); }
+button.song-tree-view-btn.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+@media (pointer: coarse) { button.song-tree-view-btn { width: 36px; height: 36px; } }
 .songs-views-pick { padding: 4px 0 6px 8px; }
 .songs-views-pick button.songs-view-btn { height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
 .songs-bar-tail { display: flex; align-items: center; gap: 10px; margin-left: auto; }
@@ -1930,6 +1937,10 @@ button.songs-view-btn.on { color: var(--accent); border-color: color-mix(in srgb
 /* Artiste regroupé (2 morceaux ou plus) dans un dossier de style / technique / travail */
 .song-artist-block { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 6px; padding: 0 0 2px 10px; border-left: 3px solid var(--chapter-accent, var(--accent)); }
 button.song-artist-head { display: flex; align-items: baseline; gap: 8px; width: 100%; height: auto; padding: 4px 6px; border: 0; background: transparent; color: var(--text-main); text-align: left; cursor: pointer; font: inherit; }
+.song-artist-top { display: flex; align-items: center; gap: 6px; }
+.song-artist-top button.song-artist-head { flex: 1 1 auto; width: auto; min-width: 0; }
+button.song-artist-open { flex: none; height: 30px; padding: 0 10px; font-size: var(--fs-xs); font-weight: 700; color: var(--accent); background: transparent; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
+button.song-artist-open:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 button.song-artist-head:hover { background: rgba(var(--ov), .06); }
 .song-artist-chev { flex: none; width: 1em; color: var(--text-muted); }
 .song-artist-name { font-weight: 700; font-size: var(--fs-base); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2966,8 +2977,10 @@ body.ex-selecting .ex-sel-box { display: inline-flex; }
 .sel-bar-ghost { background: transparent; color: var(--text-muted); }
 body.ex-selecting .toast, body.sess-selecting .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 560px) { .sel-bar { left: 8px; right: 8px; transform: none; max-width: none; } }
-/* v286 : hors ligne, la pilule du compte porte « Se connecter (indisponible) » : sa largeur maximale (200 px, dans compte-cloud.js, partagé) la coupait (D-01). */
-.cc-hote .cc-pilule.cc-indisponible { max-width: 240px; }
+/* D-01 (v287, v286 ne suffisait pas) : hors ligne, la pilule du compte porte « Se connecter (indisponible) » ; compte-cloud.js (partagé) la plafonne à 200 px et coupe le libellé
+   (points de suspension). Quelle que soit la police, la pilule indisponible prend la largeur de son libellé, sans coupure. Au téléphone le libellé est masqué (règle de compte-cloud.js). */
+.cc-hote .cc-pilule.cc-indisponible { max-width: none; }
+.cc-hote .cc-pilule.cc-indisponible .cc-libelle { flex: none; min-width: auto; overflow: visible; text-overflow: clip; }
 /* v286 : la barre est fixe par-dessus la page : marge égale à sa hauteur, pour atteindre le dernier exercice et le champ d'ajout (BI-03). */
 html.sel-bar-on #folder-container { padding-bottom: calc(var(--sel-bar-h, 0px) + 14px); }
 html.sel-bar-on { scroll-padding-bottom: calc(var(--sel-bar-h, 0px) + 28px); }

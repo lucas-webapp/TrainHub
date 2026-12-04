@@ -4,7 +4,7 @@
 import { test, expect } from '../support/fixtures';
 import {
   attendreMorceau, boutonAjouter, boutonPropriete, champArtiste, champTitreAjout, choisirVue, chapitreEnregistre, dossierCalcule, etatMorceaux, ligneDepart, menuDossier, morceauEnregistre,
-  nomsDossiers, ouvrirMenu, ouvrirMorceaux, ouvrirPropriete, rangee, valeurMenu, menuPropriete, deplier, effectif, repondre, menuContextuel, choisirAction, auTelephone,
+  nomsDossiers, nomsArtistesListe, boutonOuvrirArtiste, ouvrirMenu, ouvrirMorceaux, ouvrirPropriete, rangee, valeurMenu, menuPropriete, deplier, effectif, repondre, menuContextuel, choisirAction, auTelephone,
 } from './aide-morceaux';
 import { dansLEcran, sansDefilementHorizontal } from '../mobile/aide-mobile';
 
@@ -23,7 +23,7 @@ test.describe('Morceaux : au téléphone @morceaux @mobile', () => {
     await dansLEcran(page, page.getByRole('combobox', { name: 'Tri des morceaux' }), 'liste de tri');
     await dansLEcran(page, page.getByRole('button', { name: 'Ménage…' }), 'bouton Ménage');
     await expect(effectif(page)).toBeVisible();
-    expect(await nomsDossiers(page)).toEqual(['Beatles']);
+    expect(await nomsArtistesListe(page)).toEqual(['Beatles']);
   });
 
   test('ajouter un morceau au toucher : artiste, titre, « + » ; la fiche s\'ouvre et tient dans l\'écran', async ({ ouvrirAppli, page }) => {
@@ -86,7 +86,7 @@ test.describe('Morceaux : au téléphone @morceaux @mobile', () => {
   test('un dossier d\'artiste s\'ouvre au toucher : fil d\'Ariane, morceaux, ajout avec l\'artiste prérempli', async ({ ouvrirAppli, page }) => {
     await ouvrirAppli({ accueil: 'jamais', etat: etat() });
     await ouvrirMorceaux(page);
-    await dossierCalcule(page, 'Beatles').click();
+    await boutonOuvrirArtiste(page, 'Beatles').click();   // v287 : le bloc « Beatles » de la liste porte « Ouvrir › »
     await expect(page.locator('#breadcrumb .crumb')).toHaveText(['Morceaux', 'Beatles']);
     await expect(champArtiste(page)).toHaveValue('Beatles');
     await champTitreAjout(page).fill('Yesterday');

@@ -8,6 +8,7 @@
 //   Fiche : champs « Artiste » et « Titre » puis trois boutons-menus « Style », « Technique », « Travail ». Menu d'un morceau : pas de « Dupliquer » ni de liaison.
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '../support/fixtures';
+import { appuiLongSurBouton } from '../statistiques/aide-statistiques';
 import { idExerciceDepart, lireEtat, ligneDepart, ouvrirChapitre, ouvrirMenu as ouvrirMenuBase, menuContextuel, choisirAction, auTelephone, message, confirmer, rangee, annuler, retablir, entreeArchives, entreeFavoris, ligne } from '../bibliotheque/aide-bibliotheque';
 
 export { idExerciceDepart, lireEtat, ligneDepart, ouvrirChapitre, menuContextuel, choisirAction, auTelephone, message, confirmer, rangee, annuler, retablir, entreeArchives, entreeFavoris, ligne };
@@ -148,8 +149,13 @@ export async function effectifsDossiers(page: Page): Promise<Array<[string, numb
   return page.locator('#folder-container .song-folder-row').evaluateAll((rows) => rows.map((r) => [r.querySelector('.folder-name')!.textContent!.trim(), Number(r.querySelector('.song-folder-count')!.textContent)] as [string, number]));
 }
 export const dossierCalcule = (page: Page, nom: string) => page.locator('#folder-container .song-folder-row').filter({ has: page.locator('.folder-name', { hasText: new RegExp(`^${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+/** Noms des artistes à plusieurs morceaux dans la liste de la vue Artistes (v287 : blocs repliables, plus de dossiers en tête de page), dans l'ordre affiché. */
+export const nomsArtistesListe = (page: Page) => page.locator('#folder-container .song-artist-block .song-artist-name').allTextContents();
+export const boutonOuvrirArtiste = (page: Page, nom: string) => page.getByRole('button', { name: `Ouvrir le dossier de ${nom}`, exact: true });
 export async function ouvrirDossierCalcule(page: Page, nom: string) {
-  await dossierCalcule(page, nom).click();
+  // Vue Artistes (v287) : l'artiste est un bloc de la liste, son dossier s'ouvre par « Ouvrir › » ; les autres vues gardent leurs rangées de dossiers.
+  if (await boutonOuvrirArtiste(page, nom).count()) await boutonOuvrirArtiste(page, nom).click();
+  else await dossierCalcule(page, nom).click();
   await expect(page.locator('#breadcrumb .crumb-current')).toHaveText(nom);
 }
 /** Titres des morceaux affichés dans la zone principale, dans l'ordre de l'écran. */
@@ -220,7 +226,10 @@ export async function repondre(page: Page, texte: string, bouton: string | RegEx
 }
 /** Menu d'un « dossier calculé » (clic droit, appui long au téléphone) : renvoie le menu. */
 export async function menuDossier(page: Page, nom: string) {
-  await ouvrirMenu(page, dossierCalcule(page, nom));
+  // Vue Artistes (v287) : l'artiste est un bandeau de la liste, il porte le même menu que l'ancienne rangée de dossier.
+  const cible = (await dossierCalcule(page, nom).count()) ? dossierCalcule(page, nom) : enteteArtiste(page, nom);
+  if (!(await dossierCalcule(page, nom).count()) && auTelephone(page)) { await appuiLongSurBouton(page, cible); await expect(page.locator('.ctx-menu')).toBeVisible(); }   // le bandeau d'artiste EST un bouton
+  else await ouvrirMenu(page, cible);
   return page.locator('.ctx-menu');
 }
 export const entreesMenu = (page: Page) => page.locator('.ctx-menu .ctx-item').allTextContents();
