@@ -1,52 +1,47 @@
-# Rapport — module `statistiques` — 27/11/2026 (exploration et écriture le 26/11)
+# Rapport — module `outils` — 09/12/2026 (exploration et écriture du 04 au 09/12)
 
 ## Résumé
-- Testé : toute la fenêtre « Statistiques » (ouverture, onglets Aperçu / Temps / Répartition / Exercices, 11 périodes et jour précis, comparaisons, début des statistiques, graphique, carte de régularité, réel contre prévu, camemberts, alertes, courbe de tempo et retrait d'un point, « séances à attribuer à un chapitre », noms à jour, menu d'un exercice, séances réellement enregistrées, téléphone).
-- Résultat : **193 tests, 1 295 exécutions sur les 7 projets : 1 263 réussies + 32 échecs voulus (bugs ST-01 à ST-06) + 0 ignorée, 0 échoué** — deux passages complets identiques, consécutifs (≈ 16 min chacun, 1 295 réussies sur 1 295 attendues). Aucun `test.fixme`.
-- Suite conseillée : arbitrer ST-03 (gênant) puis les cinq mineurs ; passer au module `outils`.
+- Testé : les outils de musique — Gammes et arpèges (liste, tonique, 61 gammes et arpèges, manche basse / basse 5 cordes / guitare, clavier de piano), Harmonie (degrés, triades / tétrades / extensions, fenêtre « Affichage », progressions de la bibliothèque, création / copie / modification / suppression de ses grilles, lecteur de grille), Aides (cercle des quintes), dé de gammes et dé d'harmonie (tirage sans remise, réglages, préréglages, historique), téléphone.
+- Résultat : **152 tests (11 fichiers), 1 006 exécutions sur les 7 projets, 0 échoué, 0 ignoré.** Passage 2 : 1 006 réussies sur 1 006 ; passage 1 : 1 005 + 1 échec intermittent sur Chromium (« Annuler » de la création d'une progression, 1 fois sur ≈ 2 000 ; 40 rejeux sur 40 réussis ; le test rejoue désormais le clic, sans rien retirer de la vérification). `npm run test:e2e:envoi` : Chromium 877 réussis (2 ignorés d'autres modules), 6 autres projets 1 960 réussis (64 ignorés d'autres modules), 0 échec. Un seul bug : **OU-01** (mineur, à arbitrer).
+- Suite conseillée : arbitrer OU-01 ; passer au module `audio` (accordeur, enregistreur, lecteur audio) ; confirmer sur Safari / iPhone les points listés plus bas.
 
 ## Environnement
-- Émulateurs `demo-trainhub` (Auth 9199, Firestore 8180) et serveur de test (8937) lancés par moi ; à arrêter à la fin. Session `playwright-cli` `trainhub` fermée.
-- Production : la fixture commune fait échouer tout test qui enverrait une requête vers un domaine Firebase de production ; aucun test n'a échoué pour cela. `playwright-cli requests` (appli ouverte avec un journal amorcé) : seule la police Google (`fonts.googleapis.com`, coupée) ; aucune requête vers un domaine Firebase.
-- Par projet : chromium, firefox, edge 183 exécutions (179 réussies + 4 échecs voulus) ; webkit, tablette 183 (178 + 5) ; mobile-android 190 (185 + 5) ; mobile-iphone 190 (185 + 5).
-- Tests : 64 `@critique`, 3 `@ordinateur` (ordre des onglets ×2, clic à côté de la fenêtre), 10 `@mobile` (tout `telephone.spec.ts`) ; le reste tourne partout.
-- Le temps est figé avec `page.clock.setFixedTime` au jeudi 26/11/2026 10:00 (Paris) ; les séances sont posées dans `trainhub.log.AAAA-MM` par `journalStats` (aide). Quatre tests de `depuis-seances` passent par les vrais écrans « Libre » et « Session guidée » avec l'horloge pilotée comme les modules `libre` et `session`.
+- Émulateurs `demo-trainhub` (Auth 9199, Firestore 8180) et serveur de test (8937) lancés par moi, arrêtés à la fin. Session `playwright-cli` fermée. Sortie audio factice (PulseAudio) active pour les tests e2e, arrêtée pour les bancs.
+- Production : la fixture commune fait échouer tout test qui enverrait une requête vers un domaine Firebase de production ; aucun test n'a échoué pour cela.
+- Par projet : chromium, firefox, webkit, edge, tablette 142 exécutions ; mobile-android, mobile-iphone 148 (10 tests `@mobile` en plus, 4 `@ordinateur` en moins). Tags : `@outils` partout, 74 `@critique` sur ordinateur (81 sur téléphone), 1 `@a11y`, `@ordinateur` (4 : clic à côté, voile, déplacement de la fenêtre, fermeture du dé), `@mobile` (10 : le menu « Outils de musique » et tout `telephone.spec.ts`).
+- Les longues boucles (toutes les gammes dans plusieurs tonalités) sont marquées `test.slow()` (délai ×3) : WebKit les faisait dépasser 45 s ; aucune vérification n'a été retirée.
 
 ## Ce que l'exploration a appris (comportements à connaître)
-- Les statistiques sont UNE fenêtre ouverte par l'icône de l'écran « Session guidée » (ou depuis l'Historique / le Calendrier). **Il n'y a ni série de jours d'affilée, ni objectif de temps, ni export** : rien de tel n'est testé.
-- Tout vient du journal : titres, chapitres et dossiers y sont figés à la date de la séance ; les statistiques affichent les noms actuels. Une séance supprimée du journal ou d'un autre espace n'est pas comptée.
-- Les jours d'avant la première séance (ou d'avant la date « Statistiques comptées à partir du ») ne comptent pas : « Jours pratiqués » vaut « n / jours depuis le début du journal » (ex. « 3 / 10 » pour 28 jours demandés).
-- Le graphique montre TOUT l'historique compté (défilant) ; la période choisie est soulignée, le reste estompé ; la moyenne en pointillé se calcule sur la période comptée, pas sur la période demandée.
-- « 3 derniers jours » est une période courte (détail par chapitre, pas de carte de régularité) mais garde le graphique.
-- « Aujourd'hui » se compare à hier À LA MÊME HEURE ; une séance d'hier soir n'entre pas dans la comparaison.
-- Un exercice à objectif tempo n'a jamais d'alerte de durée ; un BPM noté sur un exercice sans objectif est ignoré. Seuils : bloqué = 5 séances à ±1 BPM du dernier, en recul = moins de 90 % du record (3 séances), court / long = moins de 70 % / plus de 130 % du prévu (3 séances), dominant = plus de 40 % du temps (4 exercices au moins), « plus travaillé » = 21 jours.
-- La vue (« Tempo progressif » / « Durées »), l'onglet actif, les cartes ouvertes et le tri sont gardés tant que la page n'est pas rechargée ; la période revient à 28 jours à chaque ouverture.
+- Chaque outil est une fenêtre flottante posée sur un **voile** : un clic à côté ou Échap la ferme, on ne peut en ouvrir qu'un à la fois (le voile couvre la barre). Au téléphone : menu « Outils de musique » (Gammes, Harmonie, Aides, Accordeur), fenêtre plein écran.
+- Réglages **par appareil** : `trainhub.scalesPrefs.v1` (Gammes + son dé), `trainhub.harmonyPrefs.v1` (Harmonie : tonique, gamme, taille, tempo, lecteur, affichage, niveau du dé) ; l'instrument de l'Harmonie est retenu **par espace** (`instByWs`). Les progressions perso voyagent avec les données du compte (`settings.harmProgs` de l'état).
+- Le tirage des dés est **sans remise par dimension** : un sac par dé (`trainhub.diceBag.v1`). 12 tirages = les 12 tonalités ; 4 tirages = les 4 gammes de base ; mais deux tirages entiers (tonalité + gamme) peuvent se répéter. Au dé d'harmonie les consignes puisent dans un sac qui dépend de la grille tirée (6 ou 7 consignes selon qu'il s'agit d'une gamme harmonisée) : pas d'exigence « 7 de suite ». Nombre de tirages possibles = tonalités × grilles × types d'accords × consignes (vérifié aux 4 niveaux : 1 092, 2 880, 2 880, 11 520).
+- « Derniers tirages » garde les tirages **précédents** (le dernier est affiché au-dessus), 12 au plus. Un accord ajouté à une progression s'insère **après la case sélectionnée**. Une copie d'une grille de la bibliothèque garde son niveau (« Niveau 2 · Perso »).
+- Genre annoncé dans le résumé : « Triade » (3 notes), « Tétrade » (4), « Arpège » (5), « Pentatonique », sinon « Gamme ».
+- Théorie vérifiée par calcul indépendant : aucun écart sur les 61 gammes / arpèges (notes, orthographe à une lettre par degré), les cases de chaque corde sur les trois manches, le piano, les accords de 21 gammes harmonisées en triades et en tétrades (symboles, numéraux, notes), le cercle des quintes (angles, relatives, armures).
+- Note, pas un bug : l'écriture d'une double altération diffère selon l'endroit (« B𝄫 » pour une note, « ♭♭7 » pour un intervalle, « 𝄫VII » pour un numéral) ; et un même tirage peut écrire sa tonique « D♯ » (gamme) et « E♭ » (mode) : c'est la règle « tonique la moins altérée » appliquée gamme par gamme (sujet « graphie des enharmoniques » resté ouvert, voir `CLAUDE-TRAINHUB.md`).
 
-## Bugs (détail dans `tests/reports/bugs.md`)
-**ST-03 (gênant) — le graphique s'ouvre sur les plus anciennes dates** — Étapes : 1. un journal de plus de ≈ 35 jours ; 2. Session guidée › Statistiques. Attendu : les dates récentes en vue, flèche › éteinte. Observé : le tracé est calé à gauche (scrollLeft 0), les deux flèches ‹ › sont éteintes ; il ne se cale à droite qu'après un changement de période ou d'onglet. Appareil : tous (Chromium et Firefox mesurés). Test : `graphique.spec.ts` (`test.fail`). Avis : bug de l'appli (la position et l'état des flèches sont calculés avant la mise en page de la fenêtre).
+## Vérifications de fin
+- 7 projets, deux passages : 1 005 puis 1 006 réussies sur 1 006 (voir résumé). `npm run test:e2e:envoi` : 0 échec.
+- 34 bancs historiques, sans PulseAudio : 1 386 PASS / 1 FAIL au premier passage — banc `son` (« l'élément audio est remplacé par un neuf »). Rejoué trois fois : 75 / 0, 75 / 0, puis 74 / 1 sur une autre vérification de timing (« une page gelée 3,6 s est notée dans le journal »). Ni l'appli ni les bancs n'ont changé depuis la v288 : intermittence de timing de ce banc (déjà vue le 23/11), sans lien avec le module `outils`. `compte_cloud_test.js` : 49 / 0.
 
-**ST-01 (mineur) — « Comparé à aux 3 jours d'avant »** — Période « 3 derniers jours » : le « à » est en double. Test : `apercu.spec.ts` (`test.fail`). Avis : bug de texte.
+## Bug (détail dans `tests/reports/bugs.md`)
+**OU-01 (mineur, à arbitrer) — la liste des degrés est une « listbox » sans flèches** — Étapes : 1. ouvrir Harmonie (vue Degrés) ; 2. mettre le focus sur un accord (Tab) ; 3. appuyer sur →. Attendu : l'accord suivant est choisi (motif ARIA d'une listbox). Observé : rien ne se passe (Tab + Entrée ou le clic fonctionnent). Appareil : tous (Chromium observé). Test : `harmonie-degres.spec.ts` (`test.fail`, 7 projets). Avis : bug d'accessibilité de l'appli, sans gravité.
 
-**ST-02 (mineur) — « Mois dernier » = 32 jours en octobre** — « Jours pratiqués » affiche « 1 / 32 » : le passage à l'heure d'hiver ajoute une heure, l'arrondi au jour supérieur ajoute un jour. Test : `apercu.spec.ts` (`test.fail`). Avis : bug de calcul (fuseau à heure d'été).
-
-**ST-04 (mineur) — « il y a N j » en blocs de 24 h** — « Mes favoris » et « Exercices sous-utilisés » : une séance d'hier 18 h est dite « aujourd'hui » à 10 h le lendemain ; 40 jours deviennent « 39 j ». La fiche, elle, dit « hier ». Test : `repartition.spec.ts` (`test.fail`). Avis : bug de l'appli.
-
-**ST-05 (mineur) — cible d'appui long trop petite au téléphone** — zone d'un point de la courbe de tempo ≈ 17,6 px (< 24 px). Test : `telephone.spec.ts` (`test.fail`). Avis : à arbitrer (la zone a déjà été élargie volontairement).
-
-**ST-06 (mineur, à confirmer sur Safari) — flèche › allumée à 1 px du bout** — WebKit de bureau et iPad seulement (pas iPhone) : après ‹ puis ›, le défilement s'arrête à 2327 pour un maximum de 2328. Test : `graphique.spec.ts` (`test.fail` sur `webkit` et `tablette`). Avis : arrondi propre au moteur, sans conséquence visible ; à confirmer sur Safari.
-
-**Intermittence vue puis traitée (pas un bug de l'appli)** : lors du 1ᵉʳ passage complet, un test de `graphique.spec.ts` (clic sur « ✕ » du détail d'une barre) a échoué 1 fois sur ≈ 1 300 sur Firefox. Examen en rafale : 40 essais sur 40 réussis (3 en parallèle) ; cause probable = le détail s'affiche avec un défilement animé (`scrollIntoView` en douceur) et le clic partait pendant l'animation sous la charge. Correction du TEST : on attend la fin du défilement (`defilementFini`, 8 images de suite à la même position, sans pause fixe) avant de cliquer. Aucune vérification retirée. Deux passages complets suivants : 0 échec. Autre ajustement de test sous WebKit : le défilement animé des flèches ‹ › est attendu jusqu'à son terme avant un second appui (sinon le 2ᵉ appui part du milieu) ; le contrôle « flèche › éteinte au bout » est conservé, strict, dans un test à part (ST-06).
+## Tests ignorés
+Aucun (`test.fixme` : aucun). WebKit sous Linux ne limite rien dans ce module.
 
 ## À vérifier sur un vrai Safari / iPhone
-- ST-06 (flèche › à 1 px) ; ST-03 sur Safari (même mécanisme probable).
-- Appui long sur un point de la courbe ou sur une carte d'exercice : simulé par événements « pointeur » tactiles, pas un vrai doigt.
-- Aucun test ignoré : WebKit sous Linux ne limite rien de ce module.
+- Le son du lecteur de grille (échantillons de piano, clic, swing) : on vérifie l'état affiché (Lecture / Arrêter, accord en cours, temps, fin de grille), jamais le signal.
+- Le défilement du manche au doigt et le glisser de la fenêtre (simulés par la souris ou le tap).
+- Le rendu des symboles musicaux ♭ ♯ 𝄫 ø ° dans la police de Safari / iOS (on lit le texte, pas l'image).
+- OU-01 avec le clavier de Safari (réglage « Navigation au clavier »).
 
 ## Non couvert
-- Cases du calendrier de l'Historique et « Non enregistrées » (module `session`).
-- Envoi des réglages de statistiques (`statsRules`) vers Firestore (module `synchro`).
-- Fuseaux sans heure d'été (tous les tests : Europe/Paris) ; plusieurs milliers de séances (`robustesse`).
+- Accordeur (module `audio`) ; son du lecteur (module `metronome` pour le journal du son).
+- Dés : « Affecter à des exercices… », renommer / déplacer / supprimer un préréglage (clic droit), onglets de préréglages, « Copier » le tirage (presse-papiers), sous-réglages « Progressions possibles », « Consignes possibles », « Aide affichée », « Consignes pour » (autres instruments) du dé d'harmonie, « Réglage » du dé d'un exercice (module `fiche`).
+- Harmonie : sélection d'une portion par glisser ou Maj + clic (le test passe par deux touchers), taille et poignées de la fenêtre.
+- Instruments autres que la basse pour les consignes ; piano en grille de progression au lecteur.
 
-## Tests ajoutés (tests/e2e/statistiques/)
-- `ouvrir.spec.ts` 10 · `apercu.spec.ts` 33 · `graphique.spec.ts` 19 · `jours-courts.spec.ts` 7 · `temps.spec.ts` 10 · `repartition.spec.ts` 19 · `exercices.spec.ts` 31 · `courbe-tempo.spec.ts` 17 · `a-ranger.spec.ts` 20 · `noms-et-menu.spec.ts` 9 · `depuis-seances.spec.ts` 6 · `onglets.spec.ts` 2 (`@ordinateur`) · `telephone.spec.ts` 10 (`@mobile`) (total 193). Aide : `aide-statistiques.ts` (`journalStats`, `etatStats`, `ouvrirStats`, `paris`, `ilYa`, locators).
-- Rejouer les `@critique` : `firebase emulators:exec --project demo-trainhub --only auth,firestore "playwright test tests/e2e/statistiques --grep @critique"` (ou, émulateurs et serveur déjà lancés : `npx playwright test tests/e2e/statistiques --grep @critique`).
+## Tests ajoutés (tests/e2e/outils/)
+- (ordinateur / téléphone) `ouvrir.spec.ts` 14 / 12 · `gammes.spec.ts` 11 · `manche.spec.ts` 16 · `cercle-quintes.spec.ts` 8 · `harmonie-degres.spec.ts` 17 · `harmonie-affichage.spec.ts` 15 · `progressions.spec.ts` 18 · `lecteur.spec.ts` 13 · `de-gammes.spec.ts` 18 / 17 · `de-harmonie.spec.ts` 12 · `telephone.spec.ts` 0 / 9 (`@mobile`) — 152 tests distincts. Aide : `aide-outils.ts` (oracle de théorie `GAMMES`, `hauteur`, `intervalleDe`, `qualiteAccord`, `numeral` ; lecteurs `lireManche`, `lireClavier`, `lireDegres`, `lireResume`).
+- Rejouer les `@critique` : `npx playwright test tests/e2e/outils --grep @critique` (émulateurs lancés).
