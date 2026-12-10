@@ -45,7 +45,6 @@ test.describe('Exercices @bibliotheque', () => {
   });
 
   test('après Entrée, le champ « Ajouter un exercice… » garde le focus : on peut taper les exercices suivants au clavier, sans reprendre la souris', async ({ ouvrirAppli }) => {
-    test.fail(true, 'BI-01 : après Entrée, le focus passe au <body> (champ perdu) : la 2e saisie au clavier est perdue. À arbitrer (mineur).');
     const page = await ouvrirAppli({ etat: etatBibliotheque([{ nom: 'Basse', chapitres: [{ nom: 'Technique' }] }]) });
     await ouvrirChapitre(page, 'Technique');
     await champAjout(page).click();

@@ -4639,12 +4639,18 @@
     resetHistory();
 
     var lastRenderMs = 0;
+    // Position de défilement de la page conservée quand on redessine LA MÊME page (ouvrir ou fermer un exercice, cocher, renommer…) : le conteneur est vidé puis
+    // reconstruit, et sur téléphone la page, un instant plus courte que l'écran, ramenait la vue tout en haut (BI-05). Changer de dossier, de chapitre, d'espace
+    // ou de recherche repart en haut comme avant.
+    var renderLastSig = null;
     function render() {
         var renderT0 = performance.now();
+        var keepY = window.pageYOffset || 0;
         flushPendingTextSaves();
         var inst = getActiveInstrument();
         songsSync(inst);
         var path = inst ? getNavPath(inst) : [];
+        var viewSig = [state.activeInstrumentId, path.join("/"), searchQuery, guidedSessionViewActive ? gsScreen : ""].join("|");
         var rootChapter = inst && path.length ? findById(inst.categories, path[0]) : null;
         var accent = path[0] === FAVORITES_ID ? "#ffd60a" : path[0] === ARCHIVED_ID ? "#9ca3af" : ((rootChapter && rootChapter.color) || "#00e676");
         document.documentElement.style.setProperty("--chapter-accent", accent);
@@ -4659,6 +4665,8 @@
         autoGrowAllNotes();
         autoSizeAllExerciseTitles();
         exSelRefreshUI();
+        if (viewSig === renderLastSig && keepY > 0 && (window.pageYOffset || 0) !== keepY) { try { window.scrollTo(0, keepY); } catch (e) {} }
+        renderLastSig = viewSig;
         lastRenderMs = performance.now() - renderT0;
     }
 
@@ -6693,6 +6701,8 @@
         var input = document.createElement("input");
         input.type = "text";
         input.placeholder = "Ajouter un exercice…";
+        var addKey = String(folder.id || folder.name || "");
+        input.setAttribute("data-folder-key", addKey);
         function commit() {
             var title = input.value.trim();
             if (!title) return;
@@ -6712,6 +6722,9 @@
                 input.value = "";
                 save();
                 render();
+                // Ajout en rafale (BI-01) : le champ garde le focus après Entrée, ordinateur ET téléphone (le clavier reste ouvert) ; render() a reconstruit le champ, on retrouve le nouveau
+                var again = document.querySelector('.add-exercise-row input[data-folder-key="' + addKey + '"]');
+                if (again) { try { again.focus({ preventScroll: true }); } catch (e) { again.focus(); } }
             });
         }
         var btn = iconButton("+", "Ajouter l'exercice", commit);
@@ -10794,7 +10807,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v288"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v289"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }

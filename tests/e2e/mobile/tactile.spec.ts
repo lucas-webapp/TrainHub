@@ -142,6 +142,9 @@ test.describe('Défilement et glisser au doigt @mobile', () => {
     const etat = etatBibliotheque([{ nom: 'Basse', chapitres: [{ nom: 'Technique', exercices: ['Un', 'Deux', 'Trois', 'Quatre', 'Cinq'] }] }]);
     await ouvrirTel(ouvrirAppli, etat);
     await attendreTitres(page, ['Un', 'Deux', 'Trois', 'Quatre', 'Cinq']);
+    // `glisserAuDoigt` centre d'abord la poignée à l'écran (défilement de préparation, 50 px sur iPhone) ; avant la v289 l'appli remettait la page en haut à chaque redessin (BI-05), ce qui
+    // cachait ce défilement. On le fait ici, AVANT de mesurer : la vérification ne porte que sur le glisser lui-même.
+    await ligneDepart(page, 'Quatre').locator('.exercise-drag-handle').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const y0 = await page.evaluate(() => window.scrollY);
     await glisserAuDoigt(page, ligneDepart(page, 'Quatre').locator('.exercise-drag-handle'), rangee(ligneDepart(page, 'Deux')), 'haut');
     await attendreTitres(page, ['Un', 'Quatre', 'Deux', 'Trois', 'Cinq']);
