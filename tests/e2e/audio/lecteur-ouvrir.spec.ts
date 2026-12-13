@@ -120,7 +120,7 @@ test.describe('Audio : ouvrir, fermer, épingler le lecteur @audio', () => {
   });
 
   test('la liste retenue : après fermeture et rechargement, les onglets fixes sont retrouvés', async ({ page, ouvrirAppli, baseURL }) => {
-    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'orig_apres.mp3' }], { reglages: {} });
+    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'piano:C2.mp3' }], { reglages: {} });
     await expect(A.onglets(page)).toHaveCount(2);
     await expect(A.ongletActif(page)).toContainText('Un');
     await A.fermer(page).click();

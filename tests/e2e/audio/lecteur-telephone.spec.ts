@@ -6,7 +6,7 @@ import * as A from './aide-audio';
 
 test.describe('Audio : lecteur au téléphone @audio @mobile', () => {
   test('le lecteur tient dans l\'écran, la page ne glisse pas de côté, et Lecture / Pause / vitesse se commandent du doigt @critique', async ({ page, ouvrirAppli, baseURL }) => {
-    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'orig_apres.mp3' }]);
+    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'piano:C2.mp3' }]);
     const vue = page.viewportSize()!;
     const r = (await A.flottant(page).boundingBox())!;
     expect(r.x).toBeGreaterThanOrEqual(0);
@@ -53,7 +53,7 @@ test.describe('Audio : lecteur au téléphone @audio @mobile', () => {
   test('les commandes du lecteur font au moins 24 px de côté (cibles tactiles)', async ({ page, ouvrirAppli, baseURL }) => {
     // AU-01 (mineur) : les boutons − / + de la vitesse (20 × 20 px) et le ✕ de chaque onglet (20 × 20 px) sont sous les 24 px recommandés (WCAG 2.2, 2.5.8) ; même défaut que MO-04 ailleurs dans l'appli.
     test.fail(true, 'AU-01 : boutons − / + de la vitesse (20 px) et ✕ des onglets (20 px) plus petits que 24 px au téléphone.');
-    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'orig_apres.mp3' }]);
+    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'piano:C2.mp3' }]);
     const petits: string[] = [];
     const cibles = { lecture: A.lecture(page), recommencer: A.recommencer(page), reculer: A.reculer(page), avancer: A.avancer(page), arreter: A.arreter(page), boucle: A.boucle(page), enchainer: A.enchainer(page), muet: A.muet(page),
       ralentir: A.ralentir(page), accelerer: A.accelerer(page), punaise: A.punaise(page), fermer: A.fermer(page), croixOnglet: A.boite(page).locator('.audio-tab-x').first() };

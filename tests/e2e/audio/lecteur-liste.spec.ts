@@ -4,7 +4,7 @@
 import { test, expect } from '../support/fixtures';
 import * as A from './aide-audio';
 
-const deux = [{ nom: 'Un' }, { nom: 'Deux', fichier: 'orig_apres.mp3' }];
+const deux = [{ nom: 'Un' }, { nom: 'Deux', fichier: 'piano:C2.mp3' }];
 const srcContient = (page: import('@playwright/test').Page, motif: string) => A.media(page).then((m) => m.src.includes(motif));
 
 test.describe('Audio : liste de lecture du lecteur @audio', () => {
@@ -19,7 +19,7 @@ test.describe('Audio : liste de lecture du lecteur @audio', () => {
     await expect(A.titreLecteur(page)).toHaveText('Deux');
     await expect(A.onglets(page).nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(A.onglets(page).nth(0)).toHaveAttribute('aria-selected', 'false');
-    await expect.poll(() => srcContient(page, 'orig_apres')).toBe(true);
+    await expect.poll(() => srcContient(page, 'C2.mp3')).toBe(true);
     await A.enPause(page);   // on n'écoutait pas : l'autre morceau n'est pas lancé
     await expect(A.horloge(page)).toHaveText('0:00');
     await A.onglets(page).nth(0).click();
@@ -58,7 +58,7 @@ test.describe('Audio : liste de lecture du lecteur @audio', () => {
     await A.onglets(page).nth(1).click();
     await expect(A.titreLecteur(page)).toHaveText('Deux');
     await A.enLecture(page);
-    await expect.poll(async () => (await A.media(page)).src).toContain('orig_apres');
+    await expect.poll(async () => (await A.media(page)).src).toContain('C2.mp3');
     await expect(A.onglets(page).nth(1)).toHaveClass(/\bplaying\b/);
     await expect(A.onglets(page).nth(0)).not.toHaveClass(/\bplaying\b/);
     await A.onglets(page).nth(0).click();
@@ -95,7 +95,7 @@ test.describe('Audio : liste de lecture du lecteur @audio', () => {
     await A.lecture(page).click();
     await expect(A.titreLecteur(page)).toHaveText('Deux');
     await A.enLecture(page);
-    await expect.poll(async () => (await A.media(page)).src).toContain('orig_apres');
+    await expect.poll(async () => (await A.media(page)).src).toContain('C2.mp3');
     // Le dernier morceau de la liste n'enchaîne sur rien.
     await A.placer(page, (await A.media(page)).duree - 0.7);
     await expect.poll(async () => (await A.media(page)).ended).toBe(true);
@@ -103,7 +103,7 @@ test.describe('Audio : liste de lecture du lecteur @audio', () => {
   });
 
   test('retirer un onglet (✕) : un autre morceau que celui qu\'on écoute disparaît sans couper le son ; le morceau courant cède la place au suivant ; le dernier ferme le lecteur @critique', async ({ page, ouvrirAppli, baseURL }) => {
-    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'orig_apres.mp3' }, { nom: 'Trois', fichier: 'out_boucle.mp3' }]);
+    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'piano:C2.mp3' }, { nom: 'Trois', fichier: 'piano:A2.mp3' }]);
     await A.lecture(page).click();
     await A.enLecture(page);
     // Retirer le 3e (pas celui qu'on écoute) : le son continue.
@@ -117,7 +117,7 @@ test.describe('Audio : liste de lecture du lecteur @audio', () => {
     await expect(A.titreLecteur(page)).toHaveText('Deux');
     await expect(A.tousOnglets(page)).toHaveCount(1);
     await A.enLecture(page);
-    await expect.poll(async () => (await A.media(page)).src).toContain('orig_apres');
+    await expect.poll(async () => (await A.media(page)).src).toContain('C2.mp3');
     // Plus qu'un : la barre d'onglets disparaît ; retirer le dernier ferme le lecteur.
     await expect(A.boite(page).locator('.audio-tabs')).toBeHidden();
     await page.getByRole('button', { name: 'Retirer « Deux » de la liste', includeHidden: true }).evaluate((b: HTMLElement) => b.click());
@@ -129,7 +129,7 @@ test.describe('Audio : liste de lecture du lecteur @audio', () => {
   test('un son cliqué dans la fiche ouvre un onglet « aperçu » que le clic suivant remplace ; clic droit › « Ajouter à la liste de lecture » en fait un onglet fixe, retenu @critique @ordinateur', async ({ page, ouvrirAppli, baseURL }) => {
     await A.servirLesSons(page);
     await A.espionnerSon(page);
-    await ouvrirAppli({ accueil: 'jamais', etat: A.etatAvecLiens(baseURL!, [{ nom: 'Premier' }, { nom: 'Second', fichier: 'orig_apres.mp3' }]) });
+    await ouvrirAppli({ accueil: 'jamais', etat: A.etatAvecLiens(baseURL!, [{ nom: 'Premier' }, { nom: 'Second', fichier: 'piano:C2.mp3' }]) });
     await A.ouvrirTechnique(page);
     const f = A.fiche(page, 'Gamme');
     await A.ouvrirOnglet(f, 'Liens et fichiers');

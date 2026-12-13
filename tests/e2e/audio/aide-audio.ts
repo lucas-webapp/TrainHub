@@ -39,7 +39,7 @@ export const NOTE_PIANO = 'http://127.0.0.1:8937/audio/piano/C2.mp3';   // 22 s
 
 /** Un exercice dont la fiche porte des LIENS vers des sons (adresses servies par le serveur de test), sans passer par la saisie : `{ nom, fichier }` → chip « nom ». */
 export function etatAvecLiens(baseURL: string, liens: PisteLien[], titre = 'Gamme') {
-  return etatFiche([{ titre, extra: { links: liens.map((l, i) => ({ id: `l${i}`, label: l.nom, url: l.url ?? new URL(`/tests/playwright/media/${l.fichier ?? 'backing_test.mp3'}`, baseURL).href })) } }]);
+  return etatFiche([{ titre, extra: { links: liens.map((l, i) => ({ id: `l${i}`, label: l.nom, url: urlDePiste(baseURL, l) })) } }]);
 }
 /** Liste de lecture retenue (`trainhub.audioList.v1`) faite de liens : à passer dans `reglages` de `ouvrirAppli`. `baseURL` = celui du projet (jamais écrit en dur). */
 /** ENV-AU-01 / ENV-AU-04 : le WebKit de Playwright pour Linux (GStreamer) annonce une durée de 0 à `loadedmetadata` (la vraie n'arrive qu'à `canplay`, sans nouvel événement `durationchange`), et un déplacement dans un fichier servi
@@ -48,9 +48,11 @@ export function etatAvecLiens(baseURL: string, liens: PisteLien[], titre = 'Gamm
 export function sansDeplacementWebKit(test: { fixme: (condition: boolean, description: string) => void }, browserName: string) {
   test.fixme(browserName === 'webkit' && process.platform === 'linux', 'ENV-AU-01 : WebKit sous Linux : durée à 0 au chargement et déplacement dans le morceau peu fiable (serveur de test sans Range) ; à rejouer sur Safari / iPhone.');
 }
+/** Adresse d'un son de test : `fichier` est un nom du dossier `tests/playwright/media` (SEULS `backing_test.mp3` et `long_11min.mp3` sont dans le dépôt : les autres fichiers de ce dossier sont des sorties des bancs, ignorées par git, absentes en CI) ou « piano:C2.mp3 » pour une note de `audio/piano/`. */
+export const urlDePiste = (baseURL: string, p: { fichier?: string; url?: string }) => p.url ?? new URL(p.fichier?.startsWith('piano:') ? `/audio/piano/${p.fichier.slice(6)}` : `/tests/playwright/media/${p.fichier ?? 'backing_test.mp3'}`, baseURL).href;
 export type PisteLien = { nom: string; fichier?: string; url?: string; rate?: number | null };
 export function listeDeLiens(baseURL: string, pistes: PisteLien[], index = 0) {
-  const tracks = pistes.map((p) => ({ kind: 'link', url: p.url ?? new URL(`/tests/playwright/media/${p.fichier ?? 'backing_test.mp3'}`, baseURL).href, name: p.nom, rate: p.rate ?? null }));
+  const tracks = pistes.map((p) => ({ kind: 'link', url: urlDePiste(baseURL, p), name: p.nom, rate: p.rate ?? null }));
   return { 'trainhub.audioList.v1': JSON.stringify({ index, tracks }) };
 }
 

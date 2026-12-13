@@ -29,6 +29,9 @@
 - 34 bancs historiques sans PulseAudio : **1 387 PASS / 0 FAIL**, aucune « COUVERTURE INCOMPLÈTE ». `compte_cloud_test.js` : **49 PASS / 0 FAIL**.
 - Aucune requête de production ; aucun fichier de l'appli, `compte-cloud.js`, `docs/fichiers-partages.md`, `tests/compte_cloud_test.js`, `tests/_harness.js` touché ; ni commit ni push.
 
+## Correctif CI (13/12/2026)
+la CI « Tests e2e » était rouge sur `lecteur-liste` (4 tests) et `lecteur-reglages` (vitesse par morceau) : le 2ᵉ morceau de test était `orig_apres.mp3` / `out_boucle.mp3`, **sorties des bancs ignorées par git** (`tests/playwright/.gitignore` : `media/*`), donc absentes en CI (durée 0 → « le morceau est chargé » échoue) mais présentes dans la VM. Remplacés par des notes de piano suivies par git (`audio/piano/C2.mp3`, `A2.mp3`, écrites `piano:C2.mp3` dans `aide-audio.ts`). Vérifié en retirant les fichiers ignorés + `CI=true --workers=2 --retries=0`. Règle : un test e2e ne dépend que de fichiers SUIVIS par git (`git ls-files`). `accordeur.spec.ts:135` n'était pas un échec (✘ = échec voulu AU-04). `metronome/continuite.spec.ts:48` et `morceaux/menu.spec.ts:18` (mobile-android) : non reproduits en conditions CI locales (0 échec sur 4 projets, 2 workers) : lenteur / clic perdu de la CI, non liés à l'audio.
+
 ## Bugs (détail dans `tests/reports/bugs.md`)
 **AU-01 (mineur) — commandes de 20 px au téléphone** — Étapes : 1. au téléphone, ouvrir le lecteur avec deux morceaux ; 2. mesurer les boutons − / + de la vitesse et le ✕ d'un onglet. Attendu : au moins 24 px (WCAG 2.2, 2.5.8). Observé : 20 × 20 px (les autres commandes : 28 à 50 px). Appareils : Pixel 7, iPhone 15. Test : `lecteur-telephone.spec.ts` « les commandes du lecteur font au moins 24 px de côté » (`test.fail`). Avis : bug de l'appli (même famille que MO-04).
 

@@ -92,7 +92,7 @@ test.describe('Audio : volume, vitesse et boucle du lecteur @audio', () => {
   });
 
   test('la vitesse est propre à chaque morceau : retenue dans la liste, gardée quand on change d\'onglet, la dernière choisie sert de départ au suivant', async ({ page, ouvrirAppli, baseURL }) => {
-    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'orig_apres.mp3' }]);
+    await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'piano:C2.mp3' }]);
     await A.vitesse(page).fill('60');
     await expect.poll(async () => (await A.listeRetenue(page))?.tracks[0].rate).toBe(0.6);
     await A.onglets(page).nth(1).click();
