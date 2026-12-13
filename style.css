@@ -385,6 +385,11 @@ button.session-btn-highlight:hover { background: color-mix(in srgb, var(--c-sage
 }
 .result-path:hover { color: var(--chapter-ink); background: rgba(var(--ov), .05); }
 
+/* v290 : « N ouverts · Tout replier » au-dessus d'une liste (visible tant qu'au moins un exercice ou morceau est ouvert) */
+.ex-open-bar { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+button.ex-collapse-all { height: 32px; padding: 0 12px; font-size: var(--fs-xs); font-weight: 700; color: var(--chapter-ink, var(--chapter-accent)); background: color-mix(in srgb, var(--chapter-accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--chapter-accent) 45%, var(--border)); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
+button.ex-collapse-all:hover { background: color-mix(in srgb, var(--chapter-accent) 18%, transparent); }
+@media (pointer: coarse) { button.ex-collapse-all { height: 36px; } }
 /* ---------- exercise row ---------- */
 .exercise {
     background: var(--card-bg-2);
@@ -397,7 +402,8 @@ button.session-btn-highlight:hover { background: color-mix(in srgb, var(--c-sage
    liseré + fond légèrement teintés de la couleur du chapitre courant. */
 .exercise:not(.collapsed) {
     border-color: color-mix(in srgb, var(--chapter-accent) 55%, var(--border));
-    background: color-mix(in srgb, var(--chapter-accent) 6%, var(--card-bg-2));
+    /* v290 : repère net d'un exercice / morceau OUVERT : barre d'accent de 4 px sur le côté (dessinée dans le fond : aucun décalage de la mise en page) + fond un peu plus teinté */
+    background: linear-gradient(var(--chapter-accent), var(--chapter-accent)) left / 4px 100% no-repeat, color-mix(in srgb, var(--chapter-accent) 10%, var(--card-bg-2));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--chapter-accent) 25%, transparent);
 }
 .exercise-row {

@@ -4643,9 +4643,15 @@
     // reconstruit, et sur téléphone la page, un instant plus courte que l'écran, ramenait la vue tout en haut (BI-05). Changer de dossier, de chapitre, d'espace
     // ou de recherche repart en haut comme avant.
     var renderLastSig = null;
+    // « N ouverts · Tout replier » apparaît ou disparaît quand on ouvre ou ferme un exercice : il décale alors toute la liste. On mesure la position (dans le document) du premier exercice
+    // avant et après le redessin, et on décale le défilement d'autant : ce qu'on regarde ne bouge pas à l'écran.
+    function openBarState() {
+        var bar = $folderContainer && $folderContainer.querySelector(".ex-open-bar"), first = $folderContainer && $folderContainer.querySelector(".exercise");
+        return { has: !!bar, top: first ? first.getBoundingClientRect().top + (window.pageYOffset || 0) : null };
+    }
     function render() {
         var renderT0 = performance.now();
-        var keepY = window.pageYOffset || 0;
+        var keepY = window.pageYOffset || 0, bar0 = openBarState();
         flushPendingTextSaves();
         var inst = getActiveInstrument();
         songsSync(inst);
@@ -4665,7 +4671,11 @@
         autoGrowAllNotes();
         autoSizeAllExerciseTitles();
         exSelRefreshUI();
-        if (viewSig === renderLastSig && keepY > 0 && (window.pageYOffset || 0) !== keepY) { try { window.scrollTo(0, keepY); } catch (e) {} }
+        if (viewSig === renderLastSig && keepY > 0) {
+            var bar1 = openBarState(), shift = (bar1.has !== bar0.has && bar0.top !== null && bar1.top !== null) ? bar1.top - bar0.top : 0;
+            var wantY = Math.max(0, Math.round(keepY + shift));
+            if ((window.pageYOffset || 0) !== wantY) { try { window.scrollTo(0, wantY); } catch (e) {} }
+        }
         renderLastSig = viewSig;
         lastRenderMs = performance.now() - renderT0;
     }
@@ -5139,6 +5149,27 @@
         });
     }
 
+    // « N ouverts · Tout replier » (v290) : au-dessus d'une liste d'exercices ou de morceaux, tant qu'au moins un est déplié. Replier = `collapsed = true` partout dans CETTE liste,
+    // sans changer de page (render() garde le défilement) ; le texte en cours de saisie est enregistré d'abord (render() le fait) : rien n'est perdu.
+    function renderOpenBar(list, noun) {
+        var open = list.filter(function (ex) { return ex && !ex.collapsed; });
+        if (!open.length) return null;
+        var n = open.length, what = noun || "exercice", whats = what === "morceau" ? "morceaux" : what + "s";
+        var bar = document.createElement("div"); bar.className = "ex-open-bar";
+        var b = document.createElement("button"); b.type = "button"; b.className = "ex-collapse-all";
+        b.textContent = n + " ouvert" + (n > 1 ? "s" : "") + " · Tout replier";
+        b.title = "Replier " + (n > 1 ? "les " + n + " " + whats + " ouverts" : (what === "morceau" ? "le " : "l'") + what + " ouvert") + " de cette liste";
+        b.setAttribute("aria-label", "Tout replier : " + n + " " + (n > 1 ? whats : what) + " ouvert" + (n > 1 ? "s" : ""));
+        b.addEventListener("click", function () {
+            flushPendingTextSaves();
+            open.forEach(function (ex) { ex.collapsed = true; });
+            save();
+            render();
+        });
+        bar.appendChild(b);
+        return bar;
+    }
+
     function renderResultsList(inst, results, emptyText, grouped) {
         $folderContainer.innerHTML = "";
         if (results.length === 0) {
@@ -5147,6 +5178,8 @@
             return;
         }
         if (grouped) { renderGroupedResults(inst, results); return; }
+        var openBar = renderOpenBar(results.map(function (r) { return r.ex; }));
+        if (openBar) $folderContainer.appendChild(openBar);
         results.forEach(function (r) {
             var wrap = document.createElement("div");
             wrap.className = "result-item";
@@ -5391,6 +5424,8 @@
         var view = loadExView();
         var shown = applyExView(allVisible, view);
         if (allVisible.length > 1) exGroup.appendChild(renderExViewBar(view, shown.length, allVisible.length));
+        var openBarEx = renderOpenBar(shown);
+        if (openBarEx) exGroup.appendChild(openBarEx);
         shown.forEach(function (ex) {
             exercisesWrap.appendChild(renderExercise(currentFolder, ex, true));
         });
@@ -6356,6 +6391,9 @@
         var nSongs = data.songs.length;
         $folderContainer.appendChild(renderSongViewBar(inst, ch, pr, data, nSongs));
         var wrap = document.createElement("div"); wrap.className = "songs-wrap";
+        // « N ouverts · Tout replier » : seulement quand des morceaux sont affichés (dossier calculé, vue Tous, vue Artistes), pour ceux de la page
+        var openBarSongs = renderOpenBar(group ? group.songs : (pr.view === "all" || pr.view === "artist") ? data.songs : [], "morceau");
+        if (openBarSongs) $folderContainer.appendChild(openBarSongs);
         function songCards(list, into) {
             list.forEach(function (ex) { into.appendChild(renderExercise(ch, ex, false)); });
         }
@@ -10807,7 +10845,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v289"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v290"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }

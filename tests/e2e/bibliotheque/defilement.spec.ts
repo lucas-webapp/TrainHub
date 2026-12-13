@@ -43,7 +43,8 @@ test.describe('Bibliothèque : le défilement est conservé à l\'ouverture d\'u
     await page.locator(`#folder-container [data-ex-id="${milieu}"] .exercise-row-spacer`).first().click();
     await expect(page.locator(`#folder-container [data-ex-id="${milieu}"]`)).not.toHaveClass(/collapsed/);
     const apres = await mesure(page, milieu);
-    expect(apres.y).toBe(400);
+    expect(apres.y, 'la page ne remonte pas en haut (elle se décale au plus de la hauteur de « Tout replier », qui apparaît au-dessus de la liste)').toBeGreaterThanOrEqual(400);
+    expect(apres.y).toBeLessThanOrEqual(400 + 60);
     expect(Math.abs(apres.haut - avant.haut)).toBeLessThanOrEqual(3);
     // Autre dossier : on repart en haut (comportement habituel d'une navigation).
     await ouvrirChapitre(page, 'Autre');
