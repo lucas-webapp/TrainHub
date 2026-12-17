@@ -4,6 +4,8 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const MSG = 'Stockage plein, ou navigation privée activée sur cet appareil.';
 type Refus = 'plein' | 'ouverture';
 async function simulerRefus(page: any, mode: Refus) {

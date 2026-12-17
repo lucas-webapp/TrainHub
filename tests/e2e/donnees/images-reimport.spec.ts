@@ -5,6 +5,8 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const ROUGE = D.png('Basse - Gamme - 1.png', [192, 57, 43], 40, 20);
 const BLEU = D.png('Basse - Gamme - 2.png', [30, 90, 200], 30, 30);
 const meta = (id: string, nom: string, taille: number, extra: Record<string, unknown> = {}) => D.meta(id, nom, 'image/png', taille, extra);

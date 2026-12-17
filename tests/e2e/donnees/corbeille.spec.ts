@@ -5,6 +5,8 @@
 // Les parcours « supprimer puis annuler » sont éprouvés par `bibliotheque` ; ici le panneau et ses effets sur les données. Les détails fins sont aussi tenus par le banc historique `corbeille`.
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
+
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
 import { actionExercice } from '../bibliotheque/aide-bibliotheque';
 
 test.describe('Données : le panneau de la corbeille @donnees', () => {
@@ -38,7 +40,7 @@ test.describe('Données : le panneau de la corbeille @donnees', () => {
 
   test('un espace à un exercice et sans session s\'écrit « 1 exercice, 0 session »', async ({ page, ouvrirAppli }) => {
     const instrument = { id: 'esp-p', name: 'Piano', categories: [{ id: 'ch-p', name: 'Gammes', folders: [], exercises: [D.exoCorbeille('Do majeur')] }] };
-    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme'], { trash: [{ id: 't1', type: 'instrument', data: instrument, sessions: [], sessionFolders: [], plan: [], deletedAt: Date.now() }] }) });
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme'], { trash: [{ id: 't1', type: 'instrument', data: instrument, sessions: [], sessionFolders: [], plan: [], deletedAt: D.MIDI }] }) });
     await D.ouvrirCorbeille(page);
     await D.attendreLibelles(page, ['Espace · Piano (1 exercice, 0 session)']);
   });
@@ -61,9 +63,9 @@ test.describe('Données : le panneau de la corbeille @donnees', () => {
     const etat: any = D.etatDonnees(['Gamme']);
     etat.instruments[0].categories[0].folders = [{ id: 'f-rythme', name: 'Rythme', folders: [], exercises: [] }];
     etat.settings = { trash: [
-      D.entreeExercice('Va au dossier', 0, { parentFolderId: 'f-rythme', deletedAt: Date.now() - 2 }),
-      D.entreeExercice('Dossier disparu', 0, { parentFolderId: 'f-inconnu', deletedAt: Date.now() - 3 }),
-      D.entreeExercice('Espace disparu', 0, { instrumentId: 'esp-inconnu', parentFolderId: 'f-inconnu', deletedAt: Date.now() - 4 }),
+      D.entreeExercice('Va au dossier', 0, { parentFolderId: 'f-rythme', deletedAt: D.MIDI - 2 }),
+      D.entreeExercice('Dossier disparu', 0, { parentFolderId: 'f-inconnu', deletedAt: D.MIDI - 3 }),
+      D.entreeExercice('Espace disparu', 0, { instrumentId: 'esp-inconnu', parentFolderId: 'f-inconnu', deletedAt: D.MIDI - 4 }),
     ] };
     await ouvrirAppli({ accueil: 'jamais', etat });
     await D.ouvrirCorbeille(page);
@@ -100,9 +102,9 @@ test.describe('Données : le panneau de la corbeille @donnees', () => {
   });
 
   test('un espace supprimé revient avec ses sessions, ses onglets et son planning À VENIR (pas le passé) et devient l\'espace actif @critique', async ({ page, ouvrirAppli }) => {
-    const demain = new Date(Date.now() + 2 * 86_400_000).toLocaleDateString('sv-SE'), hier = new Date(Date.now() - 2 * 86_400_000).toLocaleDateString('sv-SE');
+    const demain = D.jourParis(D.MIDI + 2 * 86_400_000), hier = D.jourParis(D.MIDI - 2 * 86_400_000);
     const instrument = { id: 'esp-p', name: 'Piano', categories: [{ id: 'ch-p', name: 'Gammes', folders: [], exercises: [D.exoCorbeille('Do majeur')] }] };
-    const entree = { id: 't1', type: 'instrument', data: instrument, deletedAt: Date.now(),
+    const entree = { id: 't1', type: 'instrument', data: instrument, deletedAt: D.MIDI,
       sessions: [{ id: 'sp', name: 'S piano', instrumentId: 'esp-p', steps: [{ id: 'st', exerciseId: 'x-Do majeur', minutes: 5, note: '', hidden: [] }], tabIds: ['of'] }],
       sessionFolders: [{ id: 'of', name: 'Onglet piano', instrumentId: 'esp-p' }],
       plan: [{ id: 'p-futur', date: demain, sessionId: 'sp', instrumentId: 'esp-p' }, { id: 'p-passe', date: hier, sessionId: 'sp', instrumentId: 'esp-p' }] };
@@ -119,9 +121,9 @@ test.describe('Données : le panneau de la corbeille @donnees', () => {
   });
 
   test('une session supprimée revient avec son planning à venir et le dit ; sans son espace elle passe dans l\'espace actif @critique', async ({ page, ouvrirAppli }) => {
-    const demain = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE'), apres = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString('sv-SE'), hier = new Date(Date.now() - 86_400_000).toLocaleDateString('sv-SE');
+    const demain = D.jourParis(D.MIDI + 86_400_000), apres = D.jourParis(D.MIDI + 3 * 86_400_000), hier = D.jourParis(D.MIDI - 86_400_000);
     const session = { id: 's1', name: 'Échauffement', instrumentId: 'esp-disparu', tabIds: ['onglet-disparu'], steps: [{ id: 'st', exerciseId: 'ex-gamme', minutes: 5, note: '', hidden: [] }] };
-    const entree = { id: 't1', type: 'session', data: session, deletedAt: Date.now(), plan: [{ id: 'a', date: demain, sessionId: 's1', instrumentId: 'esp-disparu' }, { id: 'b', date: apres, sessionId: 's1', instrumentId: 'esp-disparu' }, { id: 'c', date: hier, sessionId: 's1', instrumentId: 'esp-disparu' }] };
+    const entree = { id: 't1', type: 'session', data: session, deletedAt: D.MIDI, plan: [{ id: 'a', date: demain, sessionId: 's1', instrumentId: 'esp-disparu' }, { id: 'b', date: apres, sessionId: 's1', instrumentId: 'esp-disparu' }, { id: 'c', date: hier, sessionId: 's1', instrumentId: 'esp-disparu' }] };
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme'], { trash: [entree] }) });
     await D.ouvrirCorbeille(page);
     await D.surveillerMessages(page);
@@ -307,7 +309,7 @@ test.describe('Données : vider les plus anciens @donnees', () => {
 
 test.describe('Données : limite de la corbeille @donnees', () => {
   test('au-delà de 50 éléments, le plus ancien part pour de bon avec son contenu joint @critique', async ({ page, ouvrirAppli }) => {
-    const trash = Array.from({ length: 50 }, (_, i) => D.entreeExercice(`Ex ${i + 1}`, 0, { deletedAt: Date.now() - 1000 * (i + 1) },
+    const trash = Array.from({ length: 50 }, (_, i) => D.entreeExercice(`Ex ${i + 1}`, 0, { deletedAt: D.MIDI - 1000 * (i + 1) },
       i === 49 ? { files: [{ id: 'f-plus-ancien', name: 'a.mp3', type: 'audio/mpeg', size: 4, addedAt: 1 }] } : {}));
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Alpha', 'Bravo'], { trash }) });
     await D.rangerOctets(page, 'f-plus-ancien', [1, 2, 3, 4]);
@@ -325,9 +327,8 @@ test.describe('Données : limite de la corbeille @donnees', () => {
 });
 
 test.describe('Données : rappel « pense à vider la corbeille » @donnees', () => {
-  const aujourdhui = () => new Date().toLocaleDateString('sv-SE');
+  const aujourdhui = () => D.jourParis(D.MIDI);
   const ouvrirApres4s = async (page: any, ouvrirAppli: any, etat: any, reglages: Record<string, string> = {}) => {
-    await page.clock.install({ time: new Date() });
     await ouvrirAppli({ accueil: 'jamais', etat, reglages });
     await page.clock.runFor(4_500);
   };
@@ -352,9 +353,9 @@ test.describe('Données : rappel « pense à vider la corbeille » @donnees', ()
     const instrument = { id: 'esp-p', name: 'Piano', categories: [{ id: 'ch-p', name: 'Gammes', folders: [], exercises: Array.from({ length: 4 }, (_, i) => D.exoCorbeille(`Piano ${i}`)) }] };
     const trash = [
       D.entreeDossier('Gros dossier', Array.from({ length: 15 }, (_, i) => `D${i}`)),
-      { id: 't-esp', type: 'instrument', data: instrument, sessions: [], sessionFolders: [], plan: [], deletedAt: Date.now() },
+      { id: 't-esp', type: 'instrument', data: instrument, sessions: [], sessionFolders: [], plan: [], deletedAt: D.MIDI },
       D.entreeExercice('Seul'),
-      ...Array.from({ length: 5 }, (_, i) => ({ id: `ts${i}`, type: 'session', data: { id: `s${i}`, name: `S${i}`, steps: [] }, plan: [], deletedAt: Date.now() })),
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `ts${i}`, type: 'session', data: { id: `s${i}`, name: `S${i}`, steps: [] }, plan: [], deletedAt: D.MIDI })),
     ];
     await ouvrirApres4s(page, ouvrirAppli, D.etatDonnees(['Gamme'], { trash }));
     await expect(rappel(page, 'La corbeille contient 20 exercices')).toHaveCount(0);   // 15 + 4 + 1 = 20 : pas plus de 20 (les 5 sessions ne comptent pas)
@@ -379,7 +380,6 @@ test.describe('Données : rappel « pense à vider la corbeille » @donnees', ()
   });
 
   test('le rappel ne s\'affiche pas par-dessus une boîte de dialogue ouverte, et ne compte pas pour la journée', async ({ page, ouvrirAppli }) => {
-    await page.clock.install({ time: new Date() });
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme'], { trash: D.corbeillePleine(22) }) });
     // une boîte s'ouvre avant les 4 secondes : Paramètres › Données › Importer avec un mauvais fichier
     await D.choisirPourImport(page, D.fichierJson('x.json', 'pas du json'));

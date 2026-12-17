@@ -12,6 +12,17 @@ const choisir = async (page: Page, id: string, tonique?: number) => {
   await choixProgression(harmonie(page)).selectOption(id);
 };
 
+/** Pose les accords un à un en vérifiant à chaque fois que la grille l'a pris : sous Firefox (CI, 2 workers) un clic part parfois PENDANT le redessin de la fenêtre d'édition et se perd (accord manquant). Un clic perdu est rejoué ;
+ *  on ne reclique jamais tant que la grille n'a pas eu 3 s pour afficher le précédent (pas de doublon). */
+async function poserAccords(page: Page, degres: string[]) {
+  for (const [i, d] of degres.entries()) {
+    await expect(async () => {
+      if ((await symboles(page)).length < i + 1) await edit(page).getByRole('button', { name: d, exact: true }).click({ timeout: 2000 });
+      await expect.poll(async () => (await symboles(page)).length, { timeout: 3000 }).toBe(i + 1);
+    }).toPass({ timeout: 20_000 });
+  }
+}
+
 test.describe('Outils : harmonie, progressions (bibliothèque) @outils', () => {
   test('au premier affichage : « II - V - I majeur (jazz) » en Do, trois cases Dm7 G7 Cmaj7 sur 4 mesures @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
@@ -122,7 +133,7 @@ test.describe('Outils : harmonie, mes progressions @outils', () => {
   async function creer(page: Page, nom: string, degres: string[]) {
     await harmonie(page).getByRole('button', { name: 'Nouvelle', exact: true }).click();
     await edit(page).getByLabel('Nom de la progression').fill(nom);
-    for (const d of degres) await edit(page).getByRole('button', { name: d, exact: true }).click();
+    await poserAccords(page, degres);
     await edit(page).getByRole('button', { name: 'Enregistrer', exact: true }).click();
     await expect(edit(page)).toBeHidden();
   }
@@ -135,7 +146,7 @@ test.describe('Outils : harmonie, mes progressions @outils', () => {
     await expect(edit(page).getByLabel('Nom de la progression')).toHaveValue('Ma progression');
     await expect(info(page)).toHaveText('Création · C majeur · 4/4 · 0 mesure');
     await edit(page).getByLabel('Nom de la progression').fill('Ma grille test');
-    for (const d of ['Imaj7', 'IVmaj7', 'V7', 'Imaj7']) await edit(page).getByRole('button', { name: d, exact: true }).click();
+    await poserAccords(page, ['Imaj7', 'IVmaj7', 'V7', 'Imaj7']);
     await expect.poll(() => symboles(page)).toEqual(['Cmaj7', 'Fmaj7', 'G7', 'Cmaj7']);
     await expect(edit(page)).toContainText('4 mesures en 4/4');
     await edit(page).getByRole('button', { name: 'Enregistrer', exact: true }).click();

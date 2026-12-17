@@ -6,6 +6,8 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const t = (iso: string) => new Date(iso).getTime();
 const avant = (nom: string, titres: string[], at: number, raison = 'Avant import d\'un fichier JSON') => D.secours(D.etatDonnees(titres), raison, 0, titres.length, at);
 
@@ -82,7 +84,7 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
   });
 
   test('on peut restaurer l\'instantané de la restauration : aller-retour sans rien perdre', async ({ page, ouvrirAppli }) => {
-    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], Date.now() - 3_600_000)) });
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], D.MIDI - 3_600_000)) });
     await D.ouvrirSecours(page);
     await D.lignesSecours(page).first().getByRole('button', { name: 'Restaurer' }).click();
     await D.confirmer(page, 'Restaurer');
@@ -95,14 +97,14 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
   });
 
   test('un seul exercice dans l\'instantané : la confirmation l\'écrit au singulier', async ({ page, ouvrirAppli }) => {
-    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Seul'], Date.now() - 1000)) });
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Seul'], D.MIDI - 1000)) });
     await D.ouvrirSecours(page);
     await D.lignesSecours(page).first().getByRole('button', { name: 'Restaurer' }).click();
     await expect(D.boite(page)).toContainText('(1 exercice).');
   });
 
   test('la restauration est enregistrée tout de suite : elle survit à un rechargement', async ({ page, ouvrirAppli }) => {
-    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], Date.now() - 5000)) });
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], D.MIDI - 5000)) });
     await D.ouvrirSecours(page);
     await D.lignesSecours(page).first().getByRole('button', { name: 'Restaurer' }).click();
     await D.confirmer(page, 'Restaurer');
@@ -115,7 +117,7 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
   // DO-05 : `resetHistory()` puis `save()` (qui ajoute un instantané) : l'historique compte deux étapes identiques, « Annuler » reste actif et ne change rien (l'import, lui, n'en ajoute pas).
   test('après une restauration l\'historique repart de zéro : « Annuler » est grisé, comme après un import', async ({ page, ouvrirAppli }) => {
     test.fail(true, 'DO-05 : après « Restaurer », Annuler reste actif alors qu\'il ne ramène à rien (deux étapes identiques) ; après un import il est grisé');
-    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], Date.now() - 5000)) });
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], D.MIDI - 5000)) });
     await D.ouvrirSecours(page);
     await D.lignesSecours(page).first().getByRole('button', { name: 'Restaurer' }).click();
     await D.confirmer(page, 'Restaurer');
@@ -139,7 +141,7 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
   });
 
   test('Échap referme le panneau sans rien changer', async ({ page, ouvrirAppli }) => {
-    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], Date.now() - 5000)) });
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], D.MIDI - 5000)) });
     await D.ouvrirSecours(page);
     await page.keyboard.press('Escape');
     await expect(D.panneauSecours(page)).toHaveCount(0);
@@ -147,7 +149,7 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
   });
 
   test('un clic à côté du panneau le referme sans rien changer @ordinateur', async ({ page, ouvrirAppli }) => {
-    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], Date.now() - 5000)) });
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], D.MIDI - 5000)) });
     await D.ouvrirSecours(page);
     await page.locator('.ctx-backdrop').click({ position: { x: 3, y: 3 } });
     await expect(D.panneauSecours(page)).toHaveCount(0);
@@ -166,7 +168,7 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
   });
 
   test('le panneau tient dans l\'écran du téléphone, « Fermer » reste atteignable @mobile', async ({ page, ouvrirAppli }) => {
-    const liste = Array.from({ length: 12 }, (_, i) => avant(`s${i}`, [`Version ${i + 1}`], Date.now() - (i + 1) * 3_600_000));
+    const liste = Array.from({ length: 12 }, (_, i) => avant(`s${i}`, [`Version ${i + 1}`], D.MIDI - (i + 1) * 3_600_000));
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(...liste) });
     await D.ouvrirSecours(page);
     const b = (await D.panneauSecours(page).boundingBox())!, v = page.viewportSize()!;

@@ -5,9 +5,11 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const PNG = D.png('modele.png', [192, 57, 43], 40, 20).buffer;
 const PNG2 = D.png('autre.png', [30, 90, 200], 30, 30).buffer;
-const aujourdhui = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+const aujourdhui = () => D.jourParis(D.MIDI);   // midi à Paris : même jour en UTC, donc le DO-01 ne joue pas ici (il a son propre test à 00 h 30)
 
 test.describe('Données : exporter une sauvegarde @donnees', () => {
   test('« Exporter » télécharge un fichier JSON daté qui contient les exercices, les réglages et la corbeille @critique', async ({ page, ouvrirAppli }) => {

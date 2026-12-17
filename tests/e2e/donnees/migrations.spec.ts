@@ -4,6 +4,8 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const exo = (id: string, titre: string, extra: Record<string, unknown> = {}) => ({ id, title: titre, notes: '', ...extra });
 const chap = (id: string, nom: string, exercises: unknown[] = [], extra: Record<string, unknown> = {}) => ({ id, name: nom, exercises, ...extra });
 const espace = (id: string, nom: string, categories: unknown[]) => ({ id, name: nom, categories });
@@ -167,8 +169,8 @@ test.describe('Données : réglages d\'un ancien format @donnees', () => {
 });
 
 test.describe('Données : sessions et planning d\'un ancien format @donnees', () => {
-  const demain = () => new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE');
-  const hier = () => new Date(Date.now() - 86_400_000).toLocaleDateString('sv-SE');
+  const demain = () => D.jourParis(D.MIDI + 86_400_000);
+  const hier = () => D.jourParis(D.MIDI - 86_400_000);
   const base = (settings: Record<string, unknown>) => ({ instruments: [espace('a', 'Basse', [chap('c1', 'Technique', [exo('e1', 'Un')])]), espace('b', 'Piano', [chap('c2', 'Gammes', [exo('e2', 'Deux'), exo('e3', 'Trois')])])], activeInstrumentId: 'a', settings });
 
   test('une session sans identifiant, sans nom ou à pas incomplets est complétée sans rien perdre @critique', async ({ page, ouvrirAppli }) => {

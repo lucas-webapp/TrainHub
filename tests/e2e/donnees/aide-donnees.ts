@@ -23,6 +23,12 @@ export type { ExoFiche, FichierFabrique };
 export const CLE_SECOURS = 'trainhub.backups.v1';
 export const CLE_RAPPEL = 'trainhub.trashRemind.v1';
 export const JOUR = 86_400_000;
+/** « Aujourd'hui » de TOUS les tests du module : midi à Paris (même jour en UTC). La CI tourne à n'importe quelle heure, y compris entre 23 h et minuit UTC (déjà « demain » à Paris) :
+ *  aucune date attendue ne doit dépendre de l'heure réelle. L'horloge de la page est posée là (`figerHorloge`, appelée en `beforeEach` de chaque fichier) et les données de départ s'y rapportent. */
+export const MIDI = new Date('2026-12-16T12:00:00+01:00').getTime();
+export const figerHorloge = (page: Page, heure: number | Date = MIDI) => page.clock.install({ time: heure });
+/** Le jour « AAAA-MM-JJ » d'un instant, à Paris (le fuseau des tests, celui de l'appli). */
+export const jourParis = (ts: number) => new Date(ts).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // États de départ
@@ -30,6 +36,8 @@ export const JOUR = 86_400_000;
 /** Un espace « Basse » (id esp-0), un chapitre « Technique », des exercices simples ; `settings` : réglages bruts ajoutés à l'état (corbeille, sessions…). */
 export function etatDonnees(exos: Array<string | ExoFiche>, settings: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
   const e: any = etatFiche(exos);
+  e.updatedAt = MIDI;   // `etatFiche` date de l'heure réelle : ici tout se rapporte à l'horloge figée
+  for (const c of e.instruments[0].categories) for (const x of c.exercises) if (x.updatedAt > MIDI) x.updatedAt = MIDI;
   if (Object.keys(settings).length) e.settings = settings;
   return Object.assign(e, extra);
 }
@@ -37,11 +45,11 @@ export function etatDonnees(exos: Array<string | ExoFiche>, settings: Record<str
 export const exoCorbeille = (titre: string, extra: Record<string, unknown> = {}) => ({ id: `x-${titre}`, title: titre, notes: '', fixedNotes: '', collapsed: true, links: [], files: [], images: [], favorite: false, archived: false, updatedAt: 1, ...extra });
 /** Une entrée de corbeille « exercice » (rangé dans le chapitre ch-0 de l'espace esp-0, ou dans le dossier `dossier`). */
 export const entreeExercice = (titre: string, joursEcoules = 0, extra: Record<string, unknown> = {}, donnees: Record<string, unknown> = {}) =>
-  ({ id: `t-${titre}`, type: 'exercise', data: exoCorbeille(titre, donnees), instrumentId: 'esp-0', parentFolderId: null, deletedAt: Date.now() - joursEcoules * JOUR, ...extra });
+  ({ id: `t-${titre}`, type: 'exercise', data: exoCorbeille(titre, donnees), instrumentId: 'esp-0', parentFolderId: null, deletedAt: MIDI - joursEcoules * JOUR, ...extra });
 export const entreeDossier = (nom: string, exercices: string[], joursEcoules = 0, extra: Record<string, unknown> = {}) =>
-  ({ id: `t-${nom}`, type: 'folder', data: { id: `f-${nom}`, name: nom, folders: [], exercises: exercices.map((t) => exoCorbeille(t)) }, instrumentId: 'esp-0', parentFolderId: null, deletedAt: Date.now() - joursEcoules * JOUR, ...extra });
+  ({ id: `t-${nom}`, type: 'folder', data: { id: `f-${nom}`, name: nom, folders: [], exercises: exercices.map((t) => exoCorbeille(t)) }, instrumentId: 'esp-0', parentFolderId: null, deletedAt: MIDI - joursEcoules * JOUR, ...extra });
 /** n exercices à la corbeille d'un coup (« Ex 1 »…) : sert au rappel et à la limite. */
-export const corbeillePleine = (n: number, joursEcoules = 0) => Array.from({ length: n }, (_, i) => entreeExercice(`Ex ${i + 1}`, joursEcoules, { deletedAt: Date.now() - joursEcoules * JOUR - i }));
+export const corbeillePleine = (n: number, joursEcoules = 0) => Array.from({ length: n }, (_, i) => entreeExercice(`Ex ${i + 1}`, joursEcoules, { deletedAt: MIDI - joursEcoules * JOUR - i }));
 export function seance(id: string, date: number, extra: Record<string, unknown> = {}) {
   return { v: 2, id, instrumentId: 'esp-0', date, endedAt: date + 600_000, totalSec: 600, plannedSec: 600, steps: [], ...extra };
 }
@@ -53,7 +61,7 @@ export const moisJournal = (mois: string, records: unknown[], deleted: string[] 
 // ---------------------------------------------------------------------------------------------------------------------------------
 export const secoursEnregistres = (page: Page): Promise<any[]> => page.evaluate((c) => JSON.parse(localStorage.getItem(c) || '[]'), CLE_SECOURS);
 /** Un instantané de secours tout fait (la clé `trainhub.backups.v1` se pose via `reglages`). */
-export const secours = (etat: unknown, raison: string, joursEcoules = 0, count = 0, at = Date.now() - joursEcoules * JOUR) => ({ at, reason: raison, count, json: JSON.stringify(etat) });
+export const secours = (etat: unknown, raison: string, joursEcoules = 0, count = 0, at = MIDI - joursEcoules * JOUR) => ({ at, reason: raison, count, json: JSON.stringify(etat) });
 export const reglageSecours = (...liste: unknown[]) => ({ [CLE_SECOURS]: JSON.stringify(liste) });
 /** Les mois du journal rangés sur l'appareil : { 'AAAA-MM': { records, deleted, updatedAt } }. */
 export const journalEnregistre = (page: Page): Promise<Record<string, { records: any[]; deleted: string[]; updatedAt: number }>> => page.evaluate(() => {

@@ -4,6 +4,8 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const exporte = (exos: string[], extra: Record<string, unknown> = {}, espace = 'Piano') => { const e: any = D.etatDonnees(exos, {}, extra); e.instruments[0].name = espace; return e; };
 
 test.describe('Données : importer une sauvegarde @donnees', () => {
@@ -51,7 +53,7 @@ test.describe('Données : importer une sauvegarde @donnees', () => {
     expect(s).toHaveLength(1);
     expect(s[0].reason).toBe('Avant import d\'un fichier JSON');
     expect(s[0].count).toBe(2);
-    expect(Math.abs(s[0].at - Date.now())).toBeLessThan(60_000);
+    expect(Math.abs(s[0].at - D.MIDI)).toBeLessThan(60_000);
     expect(JSON.parse(s[0].json).instruments[0].categories[0].exercises.map((e: any) => e.title)).toEqual(['Local 1', 'Local 2']);
     // … et le panneau permet de revenir
     await D.fermerPanneau(page);

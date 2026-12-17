@@ -5,6 +5,8 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const titreEnregistre = async (page: any) => (await D.titresEnregistres(page)).join('|');
 
 test.describe('Données : sauvegarde automatique @donnees', () => {

@@ -4,6 +4,8 @@
 import { test, expect } from '../support/fixtures';
 import * as D from './aide-donnees';
 
+test.beforeEach(async ({ page }) => { await D.figerHorloge(page); });   // jamais l'heure réelle : voir `MIDI`
+
 const MO = 1024 * 1024;
 const exerciceAvec = (titre: string, extra: Record<string, unknown>) => ({ titre, extra });
 
