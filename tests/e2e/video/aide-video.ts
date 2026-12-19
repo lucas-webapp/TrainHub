@@ -73,6 +73,7 @@ function apiFausse(origineLecteur: string, reglages: ReglagesFaux): string {
     playVideo: function () { log(this._st.id, 'play'); this._f.contentWindow.postMessage({ ytcmd: 'playVideo' }, '*'); },
     pauseVideo: function () { log(this._st.id, 'pause'); this._f.contentWindow.postMessage({ ytcmd: 'pauseVideo' }, '*'); },
     getPlayerState: function () { return this._st.state; },
+    getVideoData: function () { var s = this._st; return { video_id: s.pub ? 'PUB_' + s.id : s.id }; }, // s.pub (via S.regler) = une publicité passe à la place de la vidéo
     getCurrentTime: function () { return this._st.now(); },
     getDuration: function () { return this._st.ready ? this._st.duration : 0; },
     getVolume: function () { return this._st.volume; },

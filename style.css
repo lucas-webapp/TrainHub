@@ -4884,8 +4884,9 @@ button.dice-ex-btn:focus-visible { outline: 2px solid var(--accent); outline-off
     .gs-yt-side-value { padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--rc) 18%, transparent); font-size: 12px; line-height: 1.5; }
 }
 
-/* Couche du double-clic « plein écran » : sur le milieu de l'image seulement, active pendant la lecture. */
-.gs-yt-dbl { position: absolute; z-index: 2; left: 0; right: 0; top: max(40px, 14%); bottom: max(56px, 16%); pointer-events: none; }
+/* Couche du double-clic « plein écran » : sur le milieu de l'image seulement, active pendant la lecture. v293 : elle laisse libre le bord droit (right: max(170px, 28%)),
+   où YouTube place « Ignorer » pendant une publicité ; en plus, le script la coupe tout à fait quand il reconnaît une pub (voir refreshDbl). */
+.gs-yt-dbl { position: absolute; z-index: 2; left: 0; right: max(170px, 28%); top: max(40px, 14%); bottom: max(56px, 16%); pointer-events: none; }
 .gs-yt-dbl.gs-yt-dbl-on { pointer-events: auto; }
 
 /* ===== v218 : statistiques — graphique qui défile, détail d'une barre, début des statistiques, camemberts vifs ===== */

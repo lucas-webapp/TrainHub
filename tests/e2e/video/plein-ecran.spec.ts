@@ -202,6 +202,31 @@ test.describe('Vidéo : double-clic sur la vidéo (souris) @video @ordinateur', 
     await expect(couche).not.toHaveClass(/gs-yt-dbl-on/);
   });
 
+  // v293 : « je ne peux pas ignorer les publicités ». Le bouton « Ignorer » de YouTube est en bas à droite de l'image ; la couche transparente du double-clic ne doit jamais
+  // le recouvrir. Deux garde-fous indépendants : le bord droit reste libre en permanence, et la couche s'éteint tout à fait quand le lecteur annonce l'identifiant d'une PUB.
+  // (Le faux lecteur imite cela par `pub: true`, voir getVideoData dans aide-video.ts : une vraie publicité n'est pas testable ici, à vérifier sur le navigateur.)
+  test('la couche du double-clic ne recouvre jamais le bord droit, où YouTube met « Ignorer » ; et elle s\'éteint pendant une publicité', async ({ page, ouvrirAppli, baseURL }) => {
+    await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
+    await V.lecteurPret(page);
+    await jouer(page);
+    const couche = V.coucheDouble(V.carte(page));
+    await expect(couche).toHaveClass(/gs-yt-dbl-on/);
+    const cadreBox = (await V.carte(page).locator('.gs-yt-frame').boundingBox())!;
+    const coucheBox = (await couche.boundingBox())!;
+    // 1) Géométrie : au moins 150 px libres à droite de la couche, quelle que soit la largeur de la vidéo.
+    expect(cadreBox.x + cadreBox.width - (coucheBox.x + coucheBox.width)).toBeGreaterThanOrEqual(150);
+    // 2) L'endroit habituel du bouton « Ignorer » (bas droite, au-dessus des commandes) n'est pas capté par la couche.
+    const pointIgnorer = { x: cadreBox.x + cadreBox.width - 70, y: cadreBox.y + cadreBox.height - 75 };
+    const surCouche = () => page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.gs-yt-dbl'), pointIgnorer);
+    expect(await surCouche()).toBe(false);
+    // 3) Pendant une publicité (identifiant annoncé ≠ celui de la carte), la couche est éteinte même si l'état est « lecture » ; elle revient à la fin de la pub.
+    await V.reglerJoueur(page, V.ID, { pub: true });
+    await expect(couche).not.toHaveClass(/gs-yt-dbl-on/);
+    expect((await V.joueur(page, V.ID))!.state).toBe(1);
+    await V.reglerJoueur(page, V.ID, { pub: false });
+    await expect(couche).toHaveClass(/gs-yt-dbl-on/);
+  });
+
   test('un simple clic sur la vidéo en lecture la met en pause (après un court délai, pour ne pas confondre avec un double-clic)', async ({ page, ouvrirAppli, baseURL }) => {
     await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
     await V.lecteurPret(page);

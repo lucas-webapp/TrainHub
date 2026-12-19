@@ -10897,7 +10897,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v292"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v293"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -25585,7 +25585,15 @@
             });
             frame.appendChild(dblLayer);
         }
-        function refreshDbl() { if (dblLayer) dblLayer.classList.toggle("gs-yt-dbl-on", ytState === 1); }
+        // Publicité en cours : le lecteur annonce alors l'identifiant de la PUB, pas celui de la vidéo de la carte. Dans ce cas la couche reste éteinte, pour que le clic
+        // atteigne YouTube (bouton « Ignorer », lien de l'annonceur). Si le lecteur ne sait pas répondre, on ne conclut rien : le bord droit libre de la couche suffit alors.
+        function enPub() {
+            try {
+                var d = ytPlayer && ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
+                return !!(d && d.video_id && d.video_id !== info.id);
+            } catch (er) { return false; }
+        }
+        function refreshDbl() { if (dblLayer) dblLayer.classList.toggle("gs-yt-dbl-on", ytState === 1 && !enPub()); }
 
         // Barre de temps + volume, à droite de la vidéo (sous elle sur écran étroit). Pour caler deux
         // vidéos l'une sur l'autre (tablature + morceau sans basse). Prudence vis-à-vis du lecteur :
@@ -25690,6 +25698,7 @@
         var tickTimer = null;
         function tick() {
             if (!card.isConnected) { clearInterval(tickTimer); tickTimer = null; return; } // carte retirée de la page
+            if (dblLayer && ytPlayer && !document.hidden) refreshDbl(); // une pub peut commencer ou finir sans changement d'état visible
             if (!ytPlayer || !ytBarsEnabled() || document.hidden) return;
             try {
                 var dur = durationOf();
