@@ -172,7 +172,6 @@ test.describe('Recherche et lecteur audio au téléphone @mobile', () => {
 // MO-07 (gênant) : le panneau flottant du lecteur audio (bas de l'écran) passe PAR-DESSUS les menus ouverts par un appui long : les entrées qui tombent sous lui ne se touchent plus
 // (mesuré sur iPhone : « Plus d'actions », « Supprimer… » recouverts ; le menu n'est pas décalé au-dessus du lecteur).
 test('le lecteur audio affiché, le menu d\'un exercice reste entièrement touchable (aucune entrée recouverte par le lecteur) @mobile', async ({ ouvrirAppli, page }) => {
-  test.fail(true, 'MO-07 : le panneau du lecteur audio recouvre des entrées du menu d\'un exercice (appui long) au bas de l\'écran.');
   await ouvrirTel(ouvrirAppli, bibliothequeCourte());
   await boutonHaut(page, 'Lecteur audio').tap();
   await expect(page.locator('.audio-panel')).toBeVisible();

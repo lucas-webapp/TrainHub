@@ -55,7 +55,7 @@ test.describe('Audio : « Modifier le son » @audio', () => {
     await A.enregistrerSon(ed).click();
     await expect(A.editeur(page)).toHaveCount(0);
     await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Backing » : « backing_test (modifié) » · 0:03.0' })).toBeVisible();
-    await expect.poll(async () => (await A.exo(page, 'Backing')).files.map((x: any) => x.name)).toEqual(['backing_test.mp3', 'backing_test (modifié)']);
+    await expect.poll(async () => (await A.exo(page, 'Backing')).files.map((x: any) => x.name)).toEqual(['backing_test.mp3', 'backing_test (modifié).mp3']);   // AU-02 (v291) : extension gardée
     const [orig, neuf] = (await A.exo(page, 'Backing')).files;
     expect(orig.size).toBe(A.piste().buffer.length);   // l'original n'est pas touché
     expect(neuf.type).toBe('audio/mpeg');
@@ -112,6 +112,7 @@ test.describe('Audio : « Modifier le son » @audio', () => {
   test('« Remplacer fichier » : une confirmation, puis l\'original disparaît de la fiche et le nouveau garde son nom @critique', async ({ page, ouvrirAppli }) => {
     const f = await A.ouvrirLecteurAvecFichier(page, ouvrirAppli);
     const ed = await A.ouvrirEditeur(page);
+    const idAvant = (await A.exo(page, 'Backing')).files[0].id;
     await ed.getByLabel('Où ranger le son modifié').selectOption('replace');
     await expect(ed.getByRole('textbox', { name: 'Nom du nouveau fichier' })).toHaveValue('backing_test');   // le nom proposé est celui de l'original, sans « (modifié) »
     await A.selectionner(ed, '0:03.000', '0:08.000');
@@ -129,9 +130,10 @@ test.describe('Audio : « Modifier le son » @audio', () => {
     await expect(page.locator('.toast').filter({ hasText: 'Original remplacé dans « Backing » : « backing_test » · 0:05.0' })).toBeVisible();
     const fichiers = (await A.exo(page, 'Backing')).files;
     expect(fichiers).toHaveLength(1);
-    expect(fichiers[0].name).toBe('backing_test');
+    expect(fichiers[0].name).toBe('backing_test.mp3');   // AU-02 (v291) : « Remplacer fichier » ne fait plus perdre « .mp3 »
     expect(fichiers[0].type).toBe('audio/mpeg');
-    await expect(f.getByRole('button', { name: /^backing_test\.mp3/ })).toHaveCount(0);
+    expect(fichiers[0].id, 'c\'est un NOUVEAU fichier : l\'original a disparu').not.toBe(idAvant);   // (depuis la v291 le nouveau garde le nom « backing_test.mp3 » : on ne peut plus le distinguer par son nom)
+    await expect(f.getByRole('button', { name: /^backing_test\.mp3/ })).toHaveCount(1);
     await expect(A.boite(page)).toHaveCount(0);   // le morceau du lecteur n'était qu'un aperçu : plus rien à jouer, le lecteur se referme
   });
 
@@ -146,9 +148,9 @@ test.describe('Audio : « Modifier le son » @audio', () => {
     await A.enregistrerSon(ed).click();
     await page.getByRole('dialog', { name: 'Remplacer l\'original ?' }).getByRole('button', { name: 'Remplacer' }).click();
     await expect(A.editeur(page)).toHaveCount(0);
-    await expect(A.titreLecteur(page)).toHaveText('backing_test');
+    await expect(A.titreLecteur(page)).toHaveText('backing_test.mp3');   // AU-02 (v291)
     await expect(A.ongletActif(page)).not.toHaveClass(/\bpreview\b/);
-    await expect.poll(async () => (await A.listeRetenue(page))?.tracks.map((t) => t.meta.name)).toEqual(['backing_test']);
+    await expect.poll(async () => (await A.listeRetenue(page))?.tracks.map((t) => t.meta.name)).toEqual(['backing_test.mp3']);   // AU-02 (v291)
     await A.attendreChargement(page);
     await expect.poll(async () => (await A.media(page)).duree).toBeGreaterThan(4.9);
     expect((await A.media(page)).duree).toBeLessThan(5.3);
@@ -167,7 +169,7 @@ test.describe('Audio : « Modifier le son » @audio', () => {
     await A.enregistrerSon(ed).click();
     await expect(A.editeur(page)).toHaveCount(0);
     await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Autre » (autre exercice) : « backing_test (modifié) » · 0:03.0' })).toBeVisible();
-    expect((await A.exo(page, 'Autre')).files.map((x: any) => x.name)).toEqual(['backing_test (modifié)']);
+    expect((await A.exo(page, 'Autre')).files.map((x: any) => x.name)).toEqual(['backing_test (modifié).mp3']);   // AU-02 (v291)
     expect((await A.exo(page, 'Backing')).files.map((x: any) => x.name)).toEqual(['backing_test.mp3']);
   });
 
@@ -193,7 +195,7 @@ test.describe('Audio : « Modifier le son » @audio', () => {
     await A.enregistrerSon(ed).click();
     await expect(A.editeur(page)).toHaveCount(0);
     await expect.poll(async () => (await A.exo(page, 'Backing')).files.length).toBe(3);
-    const tailles = Object.fromEntries((await A.exo(page, 'Backing')).files.map((x: any) => [x.name, x.size]));
+    const tailles = Object.fromEntries((await A.exo(page, 'Backing')).files.map((x: any) => [x.name.replace(/\.mp3$/, ''), x.size]));
     expect(tailles.haute).toBeGreaterThan(tailles.basse * 1.8);   // 320 / 128 ≈ 2,5
   });
 
@@ -325,7 +327,6 @@ test.describe('Audio : « Modifier le son » @audio', () => {
     // AU-02 (mineur) : le son issu de « Modifier le son » est rangé sous un nom SANS extension (« backing_test (modifié) », alors que l'original est « backing_test.mp3 ») ; « Remplacer fichier » fait perdre
     // « .mp3 » à l'original, l'enregistreur aussi (« Enregistrement 13 déc. 14:50 »). Conséquence mesurée sur Chromium : « Enregistrer le fichier… » télécharge « backing_test (modifié) » sans « .mp3 », que le système
     // ne saura pas ouvrir (Firefox, lui, ajoute l'extension d'après le type). On vérifie donc le NOM ENREGISTRÉ, identique sur tous les navigateurs.
-    test.fail(true, 'AU-02 : le nom enregistré d\'un son modifié (ou d\'une prise) n\'a pas d\'extension : « backing_test (modifié) » au lieu de « backing_test (modifié).mp3 ».');
     const f = await A.ouvrirLecteurAvecFichier(page, ouvrirAppli);
     const ed = await A.ouvrirEditeur(page);
     await A.selectionner(ed, '0:03.000', '0:06.000');

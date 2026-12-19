@@ -47,7 +47,6 @@ test.describe('Barre de sélection au téléphone @mobile', () => {
   // MO-06 (gênant) : au téléphone le lecteur audio est un panneau flottant en bas (`.audio-panel.panel-floating`), pas un bandeau « docké » : la règle qui remonte la barre de sélection au-dessus du lecteur
   // (`html.audio-docked`) ne s'applique pas. La barre (≈ 124 px) et le lecteur (≈ 97 px) se recouvrent : l'un cache les commandes de l'autre.
   test('le lecteur audio affiché, la barre de sélection se pose au-dessus de lui sans le recouvrir', async ({ ouvrirAppli, page }) => {
-    test.fail(true, 'MO-06 : la barre de sélection (bas de l\'écran) recouvre le panneau flottant du lecteur audio.');
     await ouvrirTel(ouvrirAppli, quatre());
     await commencerSelection(page, 'Un');
     await boutonHaut(page, 'Lecteur audio').tap();

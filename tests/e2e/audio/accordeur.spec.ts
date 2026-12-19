@@ -49,6 +49,22 @@ test.describe('Audio : accordeur @audio', () => {
     await expect(A.affichageAccordeur(page)).toHaveClass(/\btuner-in-tune\b/);
   });
 
+  // AU-03 (corrigé en v291) : le texte « ±0 cents · 440.0 Hz » n'était réécrit que lorsque le nombre de cents ENTIER changeait : d'une note juste à une autre note juste, nom et octave changeaient mais la fréquence restait celle d'avant.
+  test('d\'une note juste à une autre note juste, la fréquence affichée suit la note (un la 440 puis un la 880, puis un mi)', async ({ page, ouvrirAppli }) => {
+    await A.espionnerSon(page, { micro: 'tonalite', hz: 440 });
+    await ouvrirAppli(depart);
+    await ouvrir(page);
+    await expect(A.mesureAccordeur(page)).toHaveText('±0 cents · 440.0 Hz');
+    await A.jouerNote(page, 880);
+    await expect(A.noteAccordeur(page)).toHaveText('A');
+    await expect(A.octaveAccordeur(page)).toHaveText('5');
+    await expect(A.mesureAccordeur(page)).toHaveText(/^±0 cents · 88[01]\.\d Hz$/);   // la fréquence est estimée : 880,2 Hz mesurés
+    await A.silence(page);   // (comme dans le test « silence » : le détecteur de WebKit ne passe pas de 880 Hz à 330 Hz sans silence entre les deux)
+    await A.jouerNote(page, 329.63);   // mi
+    await expect(A.noteAccordeur(page)).toHaveText('E');
+    await expect(A.mesureAccordeur(page)).toHaveText(/^±0 cents · 329\.[5-7] Hz$/);
+  });
+
   test('un son trop haut ou trop bas : l\'écart en cents est signé, le côté « ♯ » ou « ♭ » s\'allume, et on n\'est plus « juste »', async ({ page, ouvrirAppli }) => {
     await A.espionnerSon(page, { micro: 'tonalite', hz: 450 });   // la + 39 cents
     await ouvrirAppli(depart);
@@ -135,7 +151,6 @@ test.describe('Audio : accordeur @audio', () => {
   test('sans `navigator.mediaDevices` (navigateur sans micro, page en http non sécurisé) : l\'accordeur s\'ouvre quand même et annonce l\'erreur au lieu de ne rien faire', async ({ page, ouvrirAppli }) => {
     // AU-04 (mineur) : `openTunerPanel` appelle `navigator.mediaDevices.getUserMedia` sans vérifier qu'il existe : le bouton « Accordeur » ne fait RIEN (erreur « Cannot read properties of undefined (reading 'getUserMedia') » dans la console,
     // aucune fenêtre, aucun message), alors que l'enregistreur, lui, répond « Cet appareil ou ce navigateur ne permet pas d'enregistrer le son. ».
-    test.fail(true, 'AU-04 : sans navigator.mediaDevices, le bouton Accordeur ne fait rien (TypeError) au lieu d\'expliquer.');
     await A.espionnerSon(page, { micro: 'absent' });
     const erreurs: string[] = [];
     page.on('pageerror', (e) => erreurs.push(e.message));

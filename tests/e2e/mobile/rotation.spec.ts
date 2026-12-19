@@ -106,7 +106,6 @@ test.describe('Métronome et rotation @mobile', () => {
 
   // MO-05 (gênant) : épinglé, le métronome occupe ≈ 58 % de l'écran couché et son gros bouton Jouer est écrasé à 18 px de haut (530 px de large) : la commande principale devient une fine barre.
   test('épinglé et téléphone couché, le bouton Jouer garde une cible d\'au moins 32 px de haut', async ({ ouvrirAppli, page }, testInfo) => {
-    test.fail(true, 'MO-05 : le volet épinglé du métronome écrase le bouton Jouer à 18 px de haut en paysage.');
     await ouvrirTel(ouvrirAppli, etatMetro(['Gamme']), { reglages: DEJA_EPINGLE });
     const { paysage } = tailles(page, testInfo.project.name);
     await ouvrirEpingle(page);

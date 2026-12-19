@@ -132,7 +132,6 @@ test.describe('Données : mémoire absente, illisible ou refusée @donnees', () 
 
   // DO-07 : `saveLocal()` n'écrit qu'un `console.error` quand le navigateur refuse (stockage plein, navigation privée) ; l'écran ne dit rien, l'utilisateur continue de travailler sur des données qui ne sont plus gardées.
   test('quand le navigateur refuse d\'enregistrer (stockage plein), l\'appli le dit @critique', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'DO-07 : si localStorage est plein, `saveLocal` écrit seulement dans la console : aucun message, les modifications suivantes sont perdues au rechargement sans que l\'utilisateur le sache');
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme']) });
     await D.ouvrirTechnique(page);
     await page.evaluate(() => {

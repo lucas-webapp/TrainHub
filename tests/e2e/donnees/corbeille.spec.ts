@@ -237,7 +237,6 @@ test.describe('Données : supprimer pour de bon @donnees', () => {
 
   // DO-06 : accord du pluriel dans les deux confirmations de vidage quand il n'y a qu'un élément.
   test('la confirmation de « Vider la corbeille » s\'accorde quand il n\'y a qu\'un élément', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'DO-06 : « Les 1 élément seront supprimés définitivement » (pluriel pour un seul élément)');
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme'], { trash: [D.entreeExercice('A')] }) });
     await D.ouvrirCorbeille(page);
     await D.panneauCorbeille(page).getByRole('button', { name: 'Vider la corbeille' }).click();
@@ -298,12 +297,11 @@ test.describe('Données : vider les plus anciens @donnees', () => {
 
   // DO-06 (suite) : la confirmation d'un seul élément ancien dit « 1 élément … ne pourront ».
   test('la confirmation d\'un seul élément ancien s\'accorde au singulier', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'DO-06 : « 1 élément mis à la corbeille il y a plus de 7 jours ne pourront plus être récupérés » (verbe au pluriel pour un seul élément)');
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme'], { trash: [D.entreeExercice('Récent', 2), D.entreeExercice('Vieux', 40)] }) });
     await ouvrirChoix(page);
     await D.boutonBoite(page, /De plus de 7 jours/).click();
     await expect(D.boite(page)).not.toContainText('1 élément mis à la corbeille il y a plus de 7 jours ne pourront');
-    await expect(D.boite(page)).toContainText(/ne pourra plus être récupéré\b/);
+    await expect(D.boite(page)).toContainText(/ne pourra plus être récupéré\./);   // (l'ancien « \b » après « é » ne pouvait jamais correspondre : é n'est pas un caractère de mot)
   });
 });
 

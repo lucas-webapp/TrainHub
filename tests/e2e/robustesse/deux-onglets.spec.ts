@@ -51,7 +51,6 @@ test.describe('Robustesse : deux onglets @robustesse', () => {
   });
 
   test('sans compte : un onglet ne doit pas effacer ce que l\'autre vient d\'enregistrer', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'RO-02 : sans compte, l\'onglet B (ouvert avant l\'ajout fait dans A) enregistre SON état de page entier et efface l\'ajout de A, sans prévenir ; aucun rechargement sur changement de la mémoire locale');
     await ouvrirAppli({ accueil: 'jamais', exercices: [{ titre: 'Alpha' }] });
     const b = await ouvrirSecondOnglet(page, false);
     await ajouterExercice(page, 'Ajout de A');

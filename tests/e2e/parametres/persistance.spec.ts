@@ -164,7 +164,6 @@ test.describe('Paramètres : réglages retenus @parametres', () => {
 
 test.describe('Paramètres : annuler (Ctrl + Z) avec le panneau ouvert @parametres @ordinateur', () => {
   test('annuler un réglage de l\'état met la page à jour ET le panneau affiche la valeur rétablie', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'PA-01 : après Ctrl+Z le panneau Paramètres garde l\'ancien choix coché alors que le réglage est revenu en arrière');
     await ouvrirAppli({ etat: P.etatChapitres(2) });
     await P.ouvrirReglages(page, 'Affichage');
     await P.choix(page, "Densité de l'interface", 'Compacte').click();
@@ -176,7 +175,6 @@ test.describe('Paramètres : annuler (Ctrl + Z) avec le panneau ouvert @parametr
   });
 
   test('annuler une préférence (liste déroulante) : la liste affiche la valeur rétablie', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'PA-01 : après Ctrl+Z le panneau Paramètres garde l\'ancien choix coché alors que le réglage est revenu en arrière');
     await ouvrirAppli({ etat: P.etatChapitres(2) });
     await P.ouvrirReglages(page, 'Sessions');
     await P.liste(page, 'Durée par défaut').selectOption('30');

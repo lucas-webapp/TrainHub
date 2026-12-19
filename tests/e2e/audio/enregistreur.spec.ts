@@ -64,7 +64,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     expect(chapitre.exercises).toHaveLength(1);
     expect(chapitre.exercises[0].title).toBe('Ma prise');
     expect(chapitre.exercises[0].files).toHaveLength(1);
-    expect(chapitre.exercises[0].files[0]).toMatchObject({ name: 'Ma prise' });
+    expect(chapitre.exercises[0].files[0]).toMatchObject({ name: 'Ma prise.mp3' })   // AU-02 (v291) : le nom enregistré garde l'extension;
     expect(chapitre.exercises[0].files[0].type).toMatch(/^audio\//);
     expect(chapitre.exercises[0].files[0].size).toBeGreaterThan(1000);
     // La liste de l'enregistreur annonce la prise.
@@ -82,7 +82,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await A.nomPrise(rec).fill('Idée de gamme');
     await A.enregistrerSon(rec).click();
     await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Gamme » : « Idée de gamme »' })).toBeVisible();
-    await expect.poll(async () => (await A.exo(page, 'Gamme')).files.map((f: any) => f.name)).toEqual(['Idée de gamme']);
+    await expect.poll(async () => (await A.exo(page, 'Gamme')).files.map((f: any) => f.name)).toEqual(['Idée de gamme.mp3']);   // AU-02 (v291) : extension gardée
     expect((await A.exo(page, 'Gamme')).files[0].type).toMatch(/^audio\//);
     // Dans la fiche : la puce du fichier (clic = lecteur).
     await expect(A.fiche(page, 'Gamme').getByRole('button', { name: /^Idée de gamme/ })).toBeVisible();
@@ -102,7 +102,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await A.nomPrise(rec).fill('Essai');
     await A.enregistrerSon(rec).click();
     await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Arpèges » : « Essai »' })).toBeVisible();
-    expect((await A.exo(page, 'Arpèges')).files.map((f: any) => f.name)).toEqual(['Essai']);
+    expect((await A.exo(page, 'Arpèges')).files.map((f: any) => f.name)).toEqual(['Essai.mp3']);   // AU-02 (v291) : extension gardée
     expect((await A.exo(page, 'Gamme')).files).toEqual([]);
   });
 

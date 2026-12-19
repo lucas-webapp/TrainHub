@@ -152,7 +152,6 @@ test.describe('Vidéo : repli sur le grand lecteur @video @ordinateur', () => {
   });
 
   test('après Échap sur le grand lecteur, le bouton redevient « Plein écran »', async ({ page, ouvrirAppli, baseURL }) => {
-    test.fail(true, 'VI-02 : Échap referme le grand lecteur mais le bouton garde « Réduire » (et l\'icône de réduction) jusqu\'au prochain clic');
     await page.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new DOMException('refusé', 'NotAllowedError')); });
     await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
     await V.lecteurPret(page);

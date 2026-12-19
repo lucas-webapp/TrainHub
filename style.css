@@ -2987,6 +2987,12 @@ body.ex-selecting .toast, body.sess-selecting .toast { bottom: calc(84px + env(s
    (points de suspension). Quelle que soit la police, la pilule indisponible prend la largeur de son libellé, sans coupure. Au téléphone le libellé est masqué (règle de compte-cloud.js). */
 .cc-hote .cc-pilule.cc-indisponible { max-width: none; }
 .cc-hote .cc-pilule.cc-indisponible .cc-libelle { flex: none; min-width: auto; overflow: visible; text-overflow: clip; }
+/* v291 (MO-05) : métronome épinglé sur un téléphone couché (écran ≈ 343 px de haut) : le volet est borné (56 % de la hauteur) et le contenu était réduit (zoom ≈ 40 %) jusqu'à un bouton Jouer / Arrêter de 18 px ; le zoom ne descend plus sous 75 % (script.js, minZoom) et le volet défile. */
+.panel-docked button.metro-play-btn-big { flex: 0 0 auto; min-height: 40px; }
+@media (max-width: 1099px) { .metro-dock .panel-fit-box { overflow-y: auto; } }
+/* v291 (MO-06, MO-07) : lecteur audio flottant affiché (suivi par script.js, `html.audio-floating`) : les menus d'appui long passent AU-DESSUS de lui (entrées du bas touchables) ; la barre de sélection se pose au-dessus */
+html.audio-floating .ctx-menu { z-index: 995; }
+@media (max-width: 700px) { html.audio-floating .sel-bar { bottom: calc(var(--audio-float-h, 0px) + 8px); } }
 /* v286 : la barre est fixe par-dessus la page : marge égale à sa hauteur, pour atteindre le dernier exercice et le champ d'ajout (BI-03). */
 html.sel-bar-on #folder-container { padding-bottom: calc(var(--sel-bar-h, 0px) + 14px); }
 html.sel-bar-on { scroll-padding-bottom: calc(var(--sel-bar-h, 0px) + 28px); }

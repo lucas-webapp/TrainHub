@@ -71,7 +71,6 @@ test.describe('Données : exporter une sauvegarde @donnees', () => {
 
   // DO-01 : le jour du nom de fichier est celui d'UTC (`toISOString`), pas celui de l'utilisateur : entre minuit et 1 h / 2 h du matin à Paris, la sauvegarde porte la date de la veille.
   test('le fichier porte la date du jour de l\'utilisateur, même juste après minuit @critique', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'DO-01 : le nom du fichier utilise la date UTC (toISOString) : à 00 h 30 heure de Paris la sauvegarde est datée de la veille');
     await page.clock.install({ time: new Date('2026-12-17T00:30:00+01:00') });
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Gamme']) });
     const f = await D.exporterJson(page);
@@ -182,7 +181,6 @@ test.describe('Données : exporter avec les images @donnees', () => {
   // DO-02 : « 1 absentes » (pluriel pour un seul).
   test('le message d\'une seule image absente s\'accorde au singulier', async ({ page, ouvrirAppli, browserName }) => {
     blobs(test, browserName);
-    test.fail(true, 'DO-02 : le message dit « 1 absentes de cet appareil » (pas d\'accord au singulier)');
     await D.fauxSelecteurDeDossier(page, 'absent');
     await ouvrirAppli({ accueil: 'jamais', etat: images() });
     await D.rangerOctets(page, 'img-a', PNG, 'image/png');

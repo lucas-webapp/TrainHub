@@ -879,8 +879,36 @@
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch (e) {
             console.error("Sauvegarde locale impossible", e);
+            // DO-07 : le navigateur refuse d'écrire (mémoire pleine, navigation privée) : on le DIT, sinon on continue de travailler sur des données qui ne seront pas gardées.
+            // Un message au plus toutes les 30 s (la sauvegarde est tentée à chaque modification).
+            var nowFail = Date.now();
+            if (nowFail - saveFailWarnedAt > 30000) {
+                saveFailWarnedAt = nowFail;
+                try { showToast("Enregistrement impossible : la mémoire de ce navigateur est pleine ou refusée (navigation privée ?). Tes dernières modifications ne sont PAS gardées : exporte une sauvegarde (Paramètres › Données) ou libère de la place.", 12000); } catch (e2) {}
+            }
         }
     }
+    var saveFailWarnedAt = 0;
+
+    // MO-06 / MO-07 : le lecteur audio FLOTTANT (au téléphone, une carte collée en bas de l'écran) est au-dessus de tout ce qui est fixe en bas : la barre de sélection et les menus d'appui long
+    // passaient dessous. On suit sa présence et sa hauteur : classe `audio-floating` sur <html> (les menus passent au-dessus du lecteur) et `--audio-float-h` (la barre de sélection se pose au-dessus).
+    (function trackFloatingAudio() {
+        var panelObserved = null, ro = null;
+        function sync() {
+            var root = document.documentElement, p = document.querySelector(".audio-panel.panel-floating");
+            if (!p) { root.classList.remove("audio-floating"); root.style.removeProperty("--audio-float-h"); panelObserved = null; if (ro) ro.disconnect(); return; }
+            root.classList.add("audio-floating");
+            var r = p.getBoundingClientRect();
+            root.style.setProperty("--audio-float-h", Math.max(0, Math.round(window.innerHeight - r.top)) + "px");
+            if (typeof ResizeObserver !== "undefined" && panelObserved !== p) { panelObserved = p; if (ro) ro.disconnect(); ro = new ResizeObserver(sync); ro.observe(p); }
+        }
+        function start() {
+            if (typeof MutationObserver === "undefined") return;
+            new MutationObserver(sync).observe(document.body, { childList: true });
+            window.addEventListener("resize", sync);
+        }
+        if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+    })();
 
     // Écriture « au fil du geste » (molette, cadran, curseur de volume) : une écriture complète par cran coûtait
     // des dizaines de millisecondes et ajoutait une entrée d'historique par cran. Ici : au plus une écriture
@@ -895,6 +923,20 @@
     }
     function flushSaveSoon() { if (saveSoonTimer) { clearTimeout(saveSoonTimer); saveSoonTimer = null; save(); } }
     window.addEventListener("pagehide", flushSaveSoon);
+    // RO-02 : SANS compte, deux onglets ouverts sur l'appli s'écrasaient (l'onglet resté ouvert enregistrait SON état de page entier et effaçait l'ajout fait dans l'autre). Quand l'autre onglet
+    // écrit la mémoire locale (événement « storage »), on reprend son état s'il est plus récent, avant d'écrire à notre tour. Avec un compte, la synchro cloud reste la référence (non touchée).
+    window.addEventListener("storage", function (e) {
+        if (e.key !== STORAGE_KEY || !e.newValue || currentUser) return;
+        var other;
+        try { other = JSON.parse(e.newValue); } catch (err) { return; }
+        if (!other || !Array.isArray(other.instruments) || !other.instruments.length) return;
+        if ((other.updatedAt || 0) <= (state.updatedAt || 0)) return;
+        state = normalizeState(other);
+        if (!findById(state.instruments, state.activeInstrumentId) && state.instruments[0]) state.activeInstrumentId = state.instruments[0].id;
+        resetHistory();
+        render();
+        showToast("Une modification faite dans un autre onglet a été reprise ici.", 4000);
+    });
     document.addEventListener("visibilitychange", function () { if (document.hidden) flushSaveSoon(); });
 
     function persist() {
@@ -9395,7 +9437,7 @@
             return getFileBlob(it.meta.id).then(function (b) { return b || cloudFetchImage(it.meta); });
         }
         function done(missing, where) {
-            showToast("Images exportées" + where + " (" + (named.length - missing) + "/" + named.length + (missing ? ", " + missing + " absentes de cet appareil" : "") + ").", 6000);
+            showToast("Images exportées" + where + " (" + (named.length - missing) + "/" + named.length + (missing ? ", " + missing + (missing > 1 ? " absentes" : " absente") + " de cet appareil" : "") + ").", 6000);
         }
         if (typeof window.showDirectoryPicker === "function") {
             return window.showDirectoryPicker({ mode: "readwrite" }).then(function (dir) {
@@ -9573,7 +9615,7 @@
 
     // Sauvegarde de principe : plus de bouton dans la barre d'outils, elle se lance depuis Paramètres › Données › Exporter
     function exportBackup() {
-        var dateStr = new Date().toISOString().slice(0, 10);
+        var dateStr = calKey(new Date()); // date LOCALE (DO-01 : toISOString donnait la date UTC, la veille entre minuit et 1 h / 2 h à Paris)
         var images = collectExportImages();
         function run(withImages) {
             downloadJson(exportState(), "trainhub-sauvegarde-" + dateStr + ".json");
@@ -9808,7 +9850,7 @@
                 emptyAllBtn.className = "ctx-danger-solid";
                 emptyAllBtn.textContent = "Vider la corbeille";
                 emptyAllBtn.addEventListener("click", function () {
-                    dlgConfirm({ title: "Vider la corbeille ?", message: "Les " + trash.length + " élément" + (trash.length > 1 ? "s" : "") + " seront supprimés définitivement.", confirmLabel: "Vider", danger: true }, function () {
+                    dlgConfirm({ title: "Vider la corbeille ?", message: (trash.length > 1 ? "Les " + trash.length + " éléments seront supprimés" : "Cet élément sera supprimé") + " définitivement.", confirmLabel: "Vider", danger: true }, function () {
                         emptyTrash();
                         openTrashPanel();
                     });
@@ -9827,7 +9869,7 @@
                             list.forEach(function (e) { if (e.type === "exercise" && e.data) ids.push(e.data.id); else if (e.type === "folder" && e.data) ids = ids.concat(folderExerciseIds(e.data)); });
                             var u = ids.length ? exerciseUsage(ids) : { sessions: [] };
                             var warn = u.sessions.length ? [exerciseUsageText(u).replace(/^Utilisé/, "Des exercices sont utilisés") + " Ces pas resteront « exercice supprimé » pour de bon."] : [];
-                            dlgConfirm({ title: "Supprimer définitivement ?", message: list.length + " élément" + (list.length > 1 ? "s" : "") + " mis à la corbeille il y a plus de " + days + " jours ne pourront plus être récupérés.", warnings: warn, confirmLabel: "Supprimer", danger: true }, function () {
+                            dlgConfirm({ title: "Supprimer définitivement ?", message: list.length + " élément" + (list.length > 1 ? "s" : "") + " mis à la corbeille il y a plus de " + days + " jours " + (list.length > 1 ? "ne pourront plus être récupérés" : "ne pourra plus être récupéré") + ".", warnings: warn, confirmLabel: "Supprimer", danger: true }, function () {
                                 purgeTrashEntries(list);
                                 openTrashPanel();
                             });
@@ -10845,7 +10887,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v290"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v291"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -13090,7 +13132,7 @@
                 window.removeEventListener("pointerup", onPadPointerUp);
                 window.removeEventListener("pointercancel", onPadPointerUp);
             };
-        }, { fitContent: true, dock: docked });
+        }, { fitContent: true, dock: docked, minZoom: docked ? 0.75 : undefined }); // volet épinglé : jamais réduit sous 75 % (MO-05 : le bouton Jouer tombait à 18 px sur un téléphone couché) ; il défile au-delà
         if (docked) closeDockedMetronome = closeFn;
     }
 
@@ -16731,7 +16773,7 @@
             var recentMidiFloat = [];
             var shownMidi = null, candidateMidi = null, candidateCount = 0;
             var targetCents = 0, needleCents = 0, lastSignalAt = 0, lastDetectAt = 0, lastFrameAt = 0;
-            var lastShownCents = null, lastTextAt = 0, shownFreq = 0;
+            var lastShownCents = null, lastShownMidi = null, lastTextAt = 0, shownFreq = 0;
 
             function median(arr) {
                 var s = arr.slice().sort(function (a, b) { return a - b; });
@@ -16783,8 +16825,8 @@
                 // Texte des cents mis à jour au plus ~6 fois/s : lisible au lieu de défiler.
                 if (active && now - lastTextAt > 160) {
                     var c = Math.round(targetCents);
-                    if (c !== lastShownCents) {
-                        lastShownCents = c;
+                    if (c !== lastShownCents || shownMidi !== lastShownMidi) { // AU-03 : la fréquence suit aussi un changement de NOTE à cents égaux (un la 440 puis un la 880 : ±0 dans les deux cas)
+                        lastShownCents = c; lastShownMidi = shownMidi;
                         freqEl.textContent = (c > 0 ? "+" : c < 0 ? "−" : "±") + Math.abs(c) + " cents · " + shownFreq.toFixed(1) + " Hz";
                     }
                     lastTextAt = now;
@@ -16816,7 +16858,8 @@
             // Démarrage automatique dès l'ouverture, sans rien à choisir d'abord (comme GarageBand) :
             // le navigateur utilise l'entrée par défaut du système (micro ou carte son déjà
             // sélectionnée dans l'OS), on se contente d'indiquer laquelle d'après son nom.
-            navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+            // AU-04 : page sans `navigator.mediaDevices` (http non sécurisé, vieux navigateur) : on le dit, au lieu d'une erreur muette et d'un bouton qui ne fait rien
+            (navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }) : Promise.reject({ name: "NotSupportedError" })).then(function (stream) {
                 var track = stream.getAudioTracks()[0];
                 sourceEl.textContent = "Source : " + describeAudioSource(track && track.label);
                 connectStream(stream);
@@ -17434,7 +17477,7 @@
             try { file = new File([out.blob], name + out.ext, { type: out.mime }); } catch (e) { file = out.blob; file.name = name + out.ext; }
             var isLib = target.kind === "lib", folder = isLib ? recLibFolder(true) : target.kind === "folder" ? target.folder : null;
             var ex = target.kind === "ex" ? target.f.ex : { id: uid(), title: name, notes: "", favorite: false, archived: false, links: [], files: [], tempoGoal: false, collapsed: true, updatedAt: Date.now() };
-            return attachFileToExercise(ex, file, name).then(function (meta) {
+            return attachFileToExercise(ex, file, name + out.ext).then(function (meta) { // AU-02 : le nom enregistré garde l'extension (sinon « Enregistrer le fichier… » donne un fichier que le système ne sait pas ouvrir)
                 if (folder) folder.exercises.push(ex);
                 exerciseMediaTab[ex.id] = "links";
                 touchExercise(ex);
@@ -17944,7 +17987,7 @@
                     var file;
                     try { file = new File([out.blob], name + out.ext, { type: out.mime }); } catch (e) { file = out.blob; file.name = name + out.ext; }
                     var target = destMode === "pick" && destEx ? destEx : owner, replace = destMode === "replace";
-                    return attachFileToExercise(target, file, name).then(function (nm) {
+                    return attachFileToExercise(target, file, name + out.ext).then(function (nm) { // AU-02 : idem, l'extension reste dans le nom
                         var oldMeta = meta;
                         if (replace) { // le nouveau fichier prend la place de l'ancien dans la liste, puis l'ancien disparaît (comme « Retirer ce fichier »)
                             target.files = target.files.filter(function (f) { return f.id !== nm.id; });
@@ -18461,7 +18504,7 @@
         });
     }
     function openSettingsPanel() {
-        openModal("settings-panel", function (panel) {
+        openModal("settings-panel", function (panel, close) {
             var a = state.settings.appearance;
 
             var head = document.createElement("div");
@@ -18868,6 +18911,11 @@
             });
             tabsSortable(tabBar, "settings", ".settings-tab");
             showTab(pages[settingsTab] ? settingsTab : tabsInOrder("settings", TAB_ORDER, function (n) { return n; })[0]);
+            // PA-01 : Annuler / Rétablir (Ctrl + Z) pendant que Paramètres est ouvert : l'état change mais le panneau gardait l'ancien choix coché (ses commandes tiennent l'ancien état) ;
+            // on le rouvre sur le même onglet, il se redessine d'après l'état rétabli.
+            var onHistory = function () { close(); openSettingsPanel(); };
+            historyListeners.push(onHistory);
+            return function () { historyListeners = historyListeners.filter(function (fn) { return fn !== onHistory; }); };
         });
     }
     var settingsTab = "Affichage";
@@ -25348,10 +25396,13 @@
     // élément quelconque (iPhone), repli sur un grand lecteur par-dessus la page.
     var gsYtOverlayCard = null;
     function setYtOverlay(card, on) {
-        if (gsYtOverlayCard && gsYtOverlayCard !== card) gsYtOverlayCard.classList.remove("gs-yt-large");
+        var prevCard = gsYtOverlayCard;
+        if (prevCard && prevCard !== card) prevCard.classList.remove("gs-yt-large");
         card.classList.toggle("gs-yt-large", on);
         document.documentElement.classList.toggle("gs-yt-large-open", on);
         gsYtOverlayCard = on ? card : null;
+        // VI-02 : le bouton de la carte (« Réduire » / « Plein écran ») suit, aussi quand c'est Échap qui referme le grand lecteur
+        [prevCard, card].forEach(function (c) { if (c && c._refreshSize) c._refreshSize(); });
     }
     document.addEventListener("keydown", function (e) {
         if (e.key === "Escape" && gsYtOverlayCard) setYtOverlay(gsYtOverlayCard, false);
@@ -25394,6 +25445,7 @@
             sizeBtn.title = on ? "Revenir à la taille normale (Échap)" : FULL_TITLE;
             sizeBtn.setAttribute("aria-label", on ? "Réduire" : "Plein écran");
         }
+        card._refreshSize = refreshSizeBtn;
         sizeBtn.addEventListener("click", function () {
             if (inFullscreen()) {
                 fsOurs = true; fsMove = { at: Date.now(), playing: ytState === 1 };
