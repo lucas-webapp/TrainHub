@@ -170,7 +170,6 @@ test.describe('Données : fichiers refusés à l\'import @donnees', () => {
 
   // DO-03 : une liste `instruments` VIDE passe le contrôle ; l'import efface tout, l'appli n'a plus d'espace et lève une erreur à chaque ouverture (seule la sauvegarde de secours permet de revenir).
   test('une sauvegarde sans aucun espace est refusée comme invalide : les données ne sont pas vidées', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'DO-03 : `{"instruments": []}` est accepté ; les données sont vidées, l\'appli reste sans espace et lève une erreur à chaque démarrage');
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Local']) });
     await D.choisirPourImport(page, D.fichierJson('vide.json', { instruments: [] }));
     await expect(D.boite(page)).toContainText('Fichier invalide');
@@ -181,7 +180,6 @@ test.describe('Données : fichiers refusés à l\'import @donnees', () => {
   // DO-04 : une liste `instruments` dont un élément est abîmé (null, nombre…) lève une exception dans la fonction de confirmation : rien ne change, mais l'utilisateur n'a AUCUN retour.
   for (const [nom, contenu] of [['un espace `null`', { instruments: [null] }], ['un espace qui est un nombre', { instruments: [1] }], ['un chapitre `null`', { instruments: [{ id: 'a', name: 'A', categories: [null] }] }]] as Array<[string, unknown]>) {
     test(`${nom} : l'import le dit au lieu de ne rien faire en silence`, async ({ page, ouvrirAppli }) => {
-      test.fail(true, 'DO-04 : un fichier dont la liste `instruments` contient un élément abîmé passe le contrôle puis échoue sans aucun message (exception avalée)');
       await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Local']) });
       await D.choisirPourImport(page, D.fichierJson('abime.json', contenu));
       await D.boutonBoite(page, 'Importer').click();

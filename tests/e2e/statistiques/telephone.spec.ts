@@ -119,7 +119,6 @@ test.describe('Statistiques : téléphone @statistiques @mobile', () => {
   });
 
   test('la zone sensible d\'un point de la courbe de tempo fait au moins 24 px', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'ST-05 : au téléphone, la zone qui reçoit l\'appui long d\'un point de la courbe de tempo mesure ≈ 17,6 px (cercle de rayon 12 en unités de la courbe, réduit avec l\'écran) : sous les 24 px recommandés (WCAG 2.2, 2.5.8), difficile à viser à côté d\'un point voisin.');
     await ouvrirStats(page, ouvrirAppli, DONNEES());
     await ouvrirFenetre(page);
     await aller(page, 'Exercices');

@@ -116,7 +116,6 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
 
   // DO-05 : `resetHistory()` puis `save()` (qui ajoute un instantané) : l'historique compte deux étapes identiques, « Annuler » reste actif et ne change rien (l'import, lui, n'en ajoute pas).
   test('après une restauration l\'historique repart de zéro : « Annuler » est grisé, comme après un import', async ({ page, ouvrirAppli }) => {
-    test.fail(true, 'DO-05 : après « Restaurer », Annuler reste actif alors qu\'il ne ramène à rien (deux étapes identiques) ; après un import il est grisé');
     await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Actuel']), reglages: D.reglageSecours(avant('x', ['Ancien'], D.MIDI - 5000)) });
     await D.ouvrirSecours(page);
     await D.lignesSecours(page).first().getByRole('button', { name: 'Restaurer' }).click();

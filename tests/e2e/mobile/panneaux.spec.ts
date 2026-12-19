@@ -223,7 +223,6 @@ test.describe('Cibles tactiles au téléphone @mobile', () => {
   // MO-04 (mineur) : plusieurs commandes du doigt font moins de 24 px de côté (critère WCAG 2.2, 2.5.8) : étoiles de la note de la liste des sessions (15 px), bouton « Commentaire sur la session » (18 px),
   // « Retirer de la session » (18 px), étoiles de l'éditeur (19 px), pense-bête d'un dossier (23 px de haut).
   test('les commandes de l\'écran des sessions et de la bibliothèque font au moins 24 px de côté', async ({ ouvrirAppli, page }) => {
-    test.fail(true, 'MO-04 : étoiles de note (15-19 px), « Commentaire sur la session » (18 px), « Retirer de la session » (18 px) et « ＋ Note » du dossier (23 px) sont plus petits que 24 px.');
     await ouvrirTel(ouvrirAppli, etatSession(['Alpha', 'Bravo', 'Charlie'], [{ nom: 'Matin', exercices: [['Alpha', 5], ['Bravo', 10]] }]));
     const trop = (nom: string) => page.evaluate((nom) => [...document.querySelectorAll('button, a[href], [role=button], [role=tab], [role=radio], [role=switch], select')]
       .filter((e) => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && b.left < innerWidth && Math.min(b.width, b.height) < 24; })

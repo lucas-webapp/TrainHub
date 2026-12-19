@@ -111,7 +111,6 @@ test.describe('Vidéo : lecteurs dans la fiche @video', () => {
   });
 
   test('renommer un lien change le titre de la carte sans recréer le lecteur', async ({ page, ouvrirAppli, baseURL }) => {
-    test.fail(true, 'VI-01 : le titre de la carte garde l\'ancien nom jusqu\'au prochain changement d\'onglet (la puce, elle, est à jour)');
     const f = await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
     await V.lecteurPret(page);
     await f.getByTitle('Renommer ce lien').click();

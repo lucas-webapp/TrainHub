@@ -52,7 +52,6 @@ test.describe('Audio : lecteur au téléphone @audio @mobile', () => {
 
   test('les commandes du lecteur font au moins 24 px de côté (cibles tactiles)', async ({ page, ouvrirAppli, baseURL }) => {
     // AU-01 (mineur) : les boutons − / + de la vitesse (20 × 20 px) et le ✕ de chaque onglet (20 × 20 px) sont sous les 24 px recommandés (WCAG 2.2, 2.5.8) ; même défaut que MO-04 ailleurs dans l'appli.
-    test.fail(true, 'AU-01 : boutons − / + de la vitesse (20 px) et ✕ des onglets (20 px) plus petits que 24 px au téléphone.');
     await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Un' }, { nom: 'Deux', fichier: 'piano:C2.mp3' }]);
     const petits: string[] = [];
     const cibles = { lecture: A.lecture(page), recommencer: A.recommencer(page), reculer: A.reculer(page), avancer: A.avancer(page), arreter: A.arreter(page), boucle: A.boucle(page), enchainer: A.enchainer(page), muet: A.muet(page),

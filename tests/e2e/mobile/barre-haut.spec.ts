@@ -129,7 +129,6 @@ test.describe('Barre des chapitres au téléphone @mobile', () => {
 
   // MO-02 (mineur) : une pastille de chapitre est haute de 30 px ; un nom de deux lignes déborde du cadre (texte par-dessus la bordure).
   test('le nom d\'un chapitre très long reste dans le cadre de sa pastille', async ({ ouvrirAppli }) => {
-    test.fail(true, 'MO-02 : le nom long d\'un chapitre passe à la ligne mais la pastille garde 30 px de haut : le texte déborde sur la bordure.');
     const page = await ouvrirTel(ouvrirAppli, bibliothequeNomsLongs());
     const p = chapitre(page, LONG_CHAPITRE);
     const [cadre, texte] = [(await p.boundingBox())!, (await p.locator('.chapter-chip-label').boundingBox())!];
@@ -140,7 +139,6 @@ test.describe('Barre des chapitres au téléphone @mobile', () => {
   // MO-03 (mineur, WebKit) : la liste des espaces prend la largeur de son plus long nom (« UN ESPACE AU NOM TRÈS LONG… ») : le contenu de la barre du haut est coupé à l'écran
   // mais la page devient plus large que l'écran (551 px pour 393) et se laisse faire glisser de côté.
   test('un espace au nom très long ne rend pas la page plus large que l\'écran', async ({ ouvrirAppli, browserName }) => {
-    test.fail(browserName === 'webkit', 'MO-03 : sous WebKit, la liste des espaces au nom très long élargit la barre du haut (scrollWidth 551 pour 393).');
     const page = await ouvrirTel(ouvrirAppli, bibliothequeNomsLongs());
     await dansLEcran(page, page.getByRole('combobox', { name: 'Espace' }), 'liste des espaces', { hauteur: false });
     await sansDefilementHorizontal(page, 'barre du haut avec un espace au nom long');
@@ -163,7 +161,6 @@ test.describe('Place prise par les barres collantes au téléphone @mobile', () 
   // MO-01 (mineur) : la barre des chapitres est collante en `top: 0` alors que la barre du haut, collante aussi, la recouvre : après un défilement, seule une bande de ~23 px, aux pastilles coupées en deux,
   // dépasse sous la barre du haut. Attendu : barre des chapitres entièrement visible sous la barre du haut, ou entièrement masquée.
   test('après un défilement, la barre des chapitres n\'est jamais coupée en deux sous la barre du haut', async ({ ouvrirAppli }) => {
-    test.fail(true, 'MO-01 : la barre des chapitres glisse sous la barre du haut et n\'en laisse voir qu\'une bande coupée (~23 px).');
     const page = await ouvrirTel(ouvrirAppli, bibliothequeLongue(30));
     await toucher(chapitre(page, 'Technique'));
     await page.evaluate(() => window.scrollTo(0, 900));

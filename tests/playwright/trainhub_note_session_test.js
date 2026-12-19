@@ -86,7 +86,8 @@ const allumees = l => l.locator('.rate-star.on').count();
             }));
             check(m.every(x => Math.abs(x.ecart) <= 2), `A. ${vp.width} px : le contenu de chaque cadre est centré (écart haut/bas en px : ${m.map(x => x.ecart).join(', ')})`);
             if (vp.width > 800) check(m.filter(x => !x.comm).every(x => Math.abs(x.titreDecale) <= 1.5), `A. ${vp.width} px : sur une ligne, le titre est à la hauteur du centre du cadre (décalage ${m.filter(x => !x.comm).map(x => x.titreDecale).join(', ')} px)`);
-            check(m.every(x => x.etoile <= 16 && x.bulle <= 20 && x.larg <= 80), `A. ${vp.width} px : étoiles de ${m[0].etoile} px (${m[0].larg} px pour les cinq), bulle de ${m[0].bulle} px`);
+            const tel = vp.width <= 700;   // v292 : au téléphone, zones tactiles d'au moins 24 px (étoiles et bulle de commentaire)
+            check(m.every(x => x.etoile <= (tel ? 24 : 16) && x.bulle <= (tel ? 24 : 20) && x.larg <= (tel ? 120 : 80)), `A. ${vp.width} px : étoiles de ${m[0].etoile} px (${m[0].larg} px pour les cinq), bulle de ${m[0].bulle} px`);
         }
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.waitForTimeout(200);

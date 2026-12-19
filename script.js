@@ -7467,6 +7467,12 @@
                         input.replaceWith(labelSpan);
                         touchExercise(ex);
                         save();
+                        // VI-01 : le titre de la carte du lecteur vidéo suit le nouveau nom, sur place (sans changer d'onglet ni recréer le lecteur)
+                        var exEl = labelSpan.closest ? labelSpan.closest(".exercise") : null;
+                        if (exEl) Array.prototype.forEach.call(exEl.querySelectorAll(".gs-yt-card"), function (c) {
+                            if (c._url !== link.url) return;
+                            var tt = c.querySelector(".gs-yt-title"); if (tt) tt.textContent = link.label || "YouTube";
+                        });
                         propagate();
                     }
                     function cancel() {
@@ -9701,7 +9707,7 @@
                     if (!state.activeInstrumentId && state.instruments[0]) state.activeInstrumentId = state.instruments[0].id;
                     navPaths = {};
                     resetHistory();
-                    save();
+                    persist(); // (et non save() : save() ajoutait un instantané identique, Annuler restait actif sans rien à annuler, DO-05 ; comme l'import)
                     render();
                     closeBackupsPanel();
                 });
@@ -9894,11 +9900,15 @@
         reader.onload = function () {
             try {
                 var parsed = JSON.parse(reader.result);
-                if (!parsed || !Array.isArray(parsed.instruments)) throw new Error("format invalide");
+                if (!parsed || !Array.isArray(parsed.instruments) || !parsed.instruments.length) throw new Error("format invalide"); // DO-03 : une liste d'espaces VIDE n'est pas une sauvegarde (elle vidait tout)
                 dlgConfirm({ title: "Importer cette sauvegarde ?", message: "Tes données actuelles seront remplacées par le contenu de « " + file.name + " ».",
                     note: "Un instantané de tes données actuelles est gardé avant.", confirmLabel: "Importer", danger: true }, function () {
+                    // DO-04 : on remet le fichier en forme AVANT de toucher à quoi que ce soit ; un élément abîmé (espace ou chapitre nul…) est dit à l'utilisateur, rien n'est écrasé
+                    var next;
+                    try { next = normalizeState(parsed); if (!next || !next.instruments.length || !next.instruments[0] || !next.instruments[0].id) throw new Error("données abîmées"); }
+                    catch (err) { dlgAlert({ title: "Import impossible", message: "Ce fichier contient des données abîmées : il n'a pas été importé, tes données n'ont pas changé." }); return; }
                     backupSnapshot("Avant import d'un fichier JSON", state);
-                    state = normalizeState(parsed);
+                    state = next;
                     if (!state.activeInstrumentId && state.instruments[0]) state.activeInstrumentId = state.instruments[0].id;
                     navPaths = {};
                     resetHistory();
@@ -10887,7 +10897,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v291"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v292"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -24318,7 +24328,7 @@
             var tip = statsShortDate(p.date) + " : " + p.bpm + " BPM" + (p.first && p.first !== p.bpm ? " (départ " + p.first + ")" : "");
             var g = svgNode("g", { "class": "st-pt" + (onPoint && p.recId ? " st-pt-menu" : "") }, svg);
             if (onPoint && p.recId) { // clic droit (appui long sur téléphone) : retirer ce point ; zone élargie, un point de 8 px est trop petit à viser
-                svgNode("circle", { cx: xOf(p.date), cy: yOf(p.bpm), r: 12, "class": "st-hit" }, g);
+                svgNode("circle", { cx: xOf(p.date), cy: yOf(p.bpm), r: 17, "class": "st-hit" }, g); // r 17 (et non 12) : au téléphone la courbe est réduite à ≈ 73 %, la zone d'appui long garde ≥ 24 px (ST-05)
                 g.setAttribute("tabindex", "0"); g.setAttribute("aria-label", tip + " — menu : retirer ce point");
                 bindContextGesture(g, function (x, y) { onPoint(p, x, y); });
             }

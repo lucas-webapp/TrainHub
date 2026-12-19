@@ -5529,3 +5529,24 @@ button.st-ex-mode-btn.active { color: var(--accent); border-color: color-mix(in 
 
 /* v283 — les pastilles à 999 px ne doivent jamais passer sur deux lignes (les bouts arrondis rognent le texte) */
 .gs-files-badge, .gs-yt-side-value, .ex-note-add, .harm-deg-fn, .media-tab-count { white-space: nowrap; }
+
+/* v292 — cibles tactiles d'au moins 24 px de côté au téléphone (WCAG 2.2, 2.5.8) : MO-04 (étoiles de note, « Commentaire sur la session », « Retirer de la session », « ＋ Note » du dossier, − / + des champs numériques),
+   AU-01 (− / + de la vitesse et ✕ des onglets du lecteur audio), VI-03 (barres Temps / Volume / Vitesse des vidéos : zone de 26 px, marges négatives pour ne pas agrandir la mise en page). */
+@media (max-width: 700px) {
+    button.rate-star, .rate-stars-sm button.rate-star, .gs-session-info .rate-stars-sm button.rate-star, .gs-name-rate .rate-stars button.rate-star { width: 24px; height: 24px; font-size: 18px; }
+    button.gs-session-cmt-btn { width: 24px; height: 24px; }
+    .gs-pick-side-rm { min-width: 24px; min-height: 24px; }
+    .folder-note-add, .ex-note-add { min-height: 24px; }
+    button.num-stepper-btn, .gs-step-session .num-stepper-btn, .ex-tools-line .metro-preset-row button.num-stepper-btn, .gs-pick-side-row .num-stepper-btn { width: 24px; min-width: 24px; }
+    button.audio-rate-step, button.audio-tab-x { width: 24px; height: 24px; }
+    .gs-yt-side input[type=range] { height: 26px; margin: -4px 0; }
+}
+
+/* v292 — MO-01 : au téléphone la barre des chapitres n'est plus collante (elle défile avec la page) : plus de bande coupée sous la barre du haut, et elle ne recouvre plus la liste ;
+   MO-02 : un nom de chapitre très long reste sur UNE ligne, coupé par « … » (la pastille garde sa hauteur fixe de 30 px) ; MO-03 : la liste des espaces ne prend plus la largeur de son plus long nom (WebKit élargissait la page). */
+@media (max-width: 879px) { .chapter-bar { position: static; } }
+@media (max-width: 700px) {
+    .chapter-chip-label { max-width: 62vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .top-bar .instrument-select-wrap { max-width: 100%; overflow: hidden; }
+    .top-bar #instrument-select { max-width: 100%; text-overflow: ellipsis; }
+}

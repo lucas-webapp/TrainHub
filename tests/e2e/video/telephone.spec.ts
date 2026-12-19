@@ -41,7 +41,6 @@ test.describe('Vidéo : au téléphone @video @mobile', () => {
   });
 
   test('les barres Temps / Volume / Vitesse sont assez épaisses pour le doigt (zone d\'appui ≥ 24 px de haut)', async ({ page, ouvrirAppli, baseURL }) => {
-    test.fail(true, 'VI-03 : au téléphone les trois barres (Temps, Volume, Vitesse) ne font que 22 px de haut (cible tactile < 24 px)');
     await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
     await V.lecteurPret(page);
     for (const b of [V.barreTemps(V.carte(page)), V.barreVolume(V.carte(page)), V.barreVitesse(V.carte(page))]) {
