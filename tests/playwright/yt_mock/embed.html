@@ -8,7 +8,8 @@
 // (changement brutal de taille alors que CE document n'est pas lui-même en plein écran).
 var q = new URLSearchParams(location.search), id = q.get('id'), quirk = q.get('quirk') === '1', state = -1, w = innerWidth, ownFsAt = 0;
 var ownFsActive = false;
-document.addEventListener('fullscreenchange', function () { ownFsAt = Date.now(); ownFsActive = !!document.fullscreenElement; }); // plein écran lancé PAR ce lecteur : il sait ce qui se passe, il ne se met pas en pause
+var pauseFs = q.get('pausefs') === '1'; // v294 : imite un lecteur qui se met en pause après SON PROPRE plein écran (pour éprouver le filet de reprise)
+document.addEventListener('fullscreenchange', function () { ownFsAt = Date.now(); ownFsActive = !!document.fullscreenElement; if (pauseFs && state === 1) setTimeout(function () { set(2); }, 120); }); // plein écran lancé PAR ce lecteur : il sait ce qui se passe, il ne se met pas en pause
 function send(ev, data) { parent.postMessage({ ytmock: true, id: id, event: ev, data: data }, '*'); }
 function set(s) { state = s; document.getElementById('st').textContent = 'état ' + s; send('state', s); }
 document.getElementById('pp').onclick = function () { set(state === 1 ? 2 : 1); };

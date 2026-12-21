@@ -174,76 +174,57 @@ test.describe('Vidéo : repli sur le grand lecteur @video @ordinateur', () => {
 
 });
 
-test.describe('Vidéo : double-clic sur la vidéo (souris) @video @ordinateur', () => {
-  // L'iPad (écran tactile, pas de survol) n'a pas la couche de double-clic : voulu (le double-appui appartient à YouTube), vérifié dans « sur un écran tactile » ci-dessous.
-  test.beforeEach(({}, testInfo) => { test.skip(testInfo.project.name === 'tablette', 'écran tactile : pas de couche de double-clic (voulu)'); });
-  test('double-clic sur la vidéo en lecture = même chemin que le bouton, avec la même reprise ; le journal le note @critique', async ({ page, ouvrirAppli, baseURL }) => {
+test.describe('Vidéo : plus de couche sur l\'image, reprise après le plein écran de YouTube @video @ordinateur', () => {
+  // v294 : la couche transparente du double-clic (v217) est retirée. Elle recouvrait le bouton « Ignorer » des publicités et se disputait le clavier. Le double-clic est celui de YouTube.
+  test('aucune couche au-dessus de l\'image : un clic, même en bas à droite (où YouTube met « Ignorer »), atteint le lecteur @critique', async ({ page, ouvrirAppli, baseURL }) => {
     await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
     await V.lecteurPret(page);
     await jouer(page);
-    await expect(V.coucheDouble(V.carte(page))).toHaveClass(/gs-yt-dbl-on/);
-    await V.coucheDouble(V.carte(page)).dblclick();
+    await expect(V.carte(page).locator('.gs-yt-dbl')).toHaveCount(0);
+    const cadre = (await V.carte(page).locator('.gs-yt-frame').boundingBox())!;
+    for (const [fx, fy] of [[0.5, 0.5], [0.9, 0.8], [0.1, 0.3]]) {
+      const cible = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, { x: cadre.x + cadre.width * fx, y: cadre.y + cadre.height * fy });
+      expect(cible, `point ${fx}/${fy} de l'image`).toBe('IFRAME');
+    }
+  });
+
+  test('plein écran lancé par YouTube lui-même : si le lecteur se met en pause juste après, TrainHub reprend la lecture UNE fois ; une pause voulue plus tard reste', async ({ page, ouvrirAppli, baseURL }, testInfo) => {
+    test.fixme(testInfo.project.name === 'tablette', 'ENV-VI-01 : pas de requestFullscreen sur l\'iPad émulé (WebKit sous Linux) : le plein écran réel ne s\'y teste pas');
+    await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!, [V.WATCH()], { pauseFs: true });
+    await V.lecteurPret(page);
+    await jouer(page);
+    await V.cadre(V.carte(page)).locator('#fs').click();
     await expect.poll(() => V.elementPleinEcran(page)).toBe('IFRAME');
-    const j = await V.attendreJournal(page, /double-clic sur la vidéo → plein écran/);
-    expect(j.some((l) => /bouton TrainHub, demande de plein écran/.test(l))).toBe(true);
+    const j = await V.attendreJournal(page, /pause juste après un changement de plein écran → reprise automatique/);
+    expect(j.some((l) => /plein écran entré \(demandé par YouTube/.test(l))).toBe(true);
     await expect.poll(async () => await V.historique(page)).toEqual([1, 2, 1]);
-  });
-
-  test('la couche du double-clic n\'est active que pendant la lecture (jamais en pause ni avant le démarrage)', async ({ page, ouvrirAppli, baseURL }) => {
-    await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
-    await V.lecteurPret(page);
-    const couche = V.coucheDouble(V.carte(page));
-    await expect(couche).not.toHaveClass(/gs-yt-dbl-on/);
-    await jouer(page);
-    await expect(couche).toHaveClass(/gs-yt-dbl-on/);
-    await V.forcerEtat(page, V.ID, 2);
-    await expect(couche).not.toHaveClass(/gs-yt-dbl-on/);
-    await V.forcerEtat(page, V.ID, 0);
-    await expect(couche).not.toHaveClass(/gs-yt-dbl-on/);
-  });
-
-  // v293 : « je ne peux pas ignorer les publicités ». Le bouton « Ignorer » de YouTube est en bas à droite de l'image ; la couche transparente du double-clic ne doit jamais
-  // le recouvrir. Deux garde-fous indépendants : le bord droit reste libre en permanence, et la couche s'éteint tout à fait quand le lecteur annonce l'identifiant d'une PUB.
-  // (Le faux lecteur imite cela par `pub: true`, voir getVideoData dans aide-video.ts : une vraie publicité n'est pas testable ici, à vérifier sur le navigateur.)
-  test('la couche du double-clic ne recouvre jamais le bord droit, où YouTube met « Ignorer » ; et elle s\'éteint pendant une publicité', async ({ page, ouvrirAppli, baseURL }) => {
-    await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
-    await V.lecteurPret(page);
-    await jouer(page);
-    const couche = V.coucheDouble(V.carte(page));
-    await expect(couche).toHaveClass(/gs-yt-dbl-on/);
-    const cadreBox = (await V.carte(page).locator('.gs-yt-frame').boundingBox())!;
-    const coucheBox = (await couche.boundingBox())!;
-    // 1) Géométrie : au moins 150 px libres à droite de la couche, quelle que soit la largeur de la vidéo.
-    expect(cadreBox.x + cadreBox.width - (coucheBox.x + coucheBox.width)).toBeGreaterThanOrEqual(150);
-    // 2) L'endroit habituel du bouton « Ignorer » (bas droite, au-dessus des commandes) n'est pas capté par la couche.
-    const pointIgnorer = { x: cadreBox.x + cadreBox.width - 70, y: cadreBox.y + cadreBox.height - 75 };
-    const surCouche = () => page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.gs-yt-dbl'), pointIgnorer);
-    expect(await surCouche()).toBe(false);
-    // 3) Pendant une publicité (identifiant annoncé ≠ celui de la carte), la couche est éteinte même si l'état est « lecture » ; elle revient à la fin de la pub.
-    await V.reglerJoueur(page, V.ID, { pub: true });
-    await expect(couche).not.toHaveClass(/gs-yt-dbl-on/);
-    expect((await V.joueur(page, V.ID))!.state).toBe(1);
-    await V.reglerJoueur(page, V.ID, { pub: false });
-    await expect(couche).toHaveClass(/gs-yt-dbl-on/);
-  });
-
-  test('un simple clic sur la vidéo en lecture la met en pause (après un court délai, pour ne pas confondre avec un double-clic)', async ({ page, ouvrirAppli, baseURL }) => {
-    await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
-    await V.lecteurPret(page);
-    await jouer(page);
-    await V.coucheDouble(V.carte(page)).click();
-    await expect.poll(() => V.nombreAppels(page, 'pause')).toBe(1);
+    expect(await V.nombreAppels(page, 'play')).toBe(1);   // une seule relance, pas de boucle
+    await apresMs(page, 2200);                             // hors de la fenêtre de reprise : une pause voulue n'est plus défaite
+    await V.cadre(V.carte(page)).locator('#pp').click();
     await expect.poll(async () => (await V.joueur(page))!.state).toBe(2);
-    expect(await V.elementPleinEcran(page)).toBeNull();
+    await apresMs(page, 1500);
+    expect((await V.joueur(page))!.state).toBe(2);
+    expect(await V.nombreAppels(page, 'play')).toBe(1);
+  });
+
+  test('plein écran de YouTube sans pause de sa part : rien n\'est relancé', async ({ page, ouvrirAppli, baseURL }, testInfo) => {
+    test.fixme(testInfo.project.name === 'tablette', 'ENV-VI-01 : pas de requestFullscreen sur l\'iPad émulé (WebKit sous Linux) : le plein écran réel ne s\'y teste pas');
+    await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
+    await V.lecteurPret(page);
+    await jouer(page);
+    await V.cadre(V.carte(page)).locator('#fs').click();
+    await expect.poll(() => V.elementPleinEcran(page)).toBe('IFRAME');
+    await apresMs(page, 1800);
+    expect(await V.nombreAppels(page, 'play')).toBe(0);
+    expect(await V.historique(page)).toEqual([1]);
   });
 });
 
 test.describe('Vidéo : plein écran au doigt @video', () => {
-  test('sur un écran tactile (sans survol), pas de couche de double-clic (le double-appui appartient à YouTube) ; à la souris, elle existe ; le bouton « Plein écran » est toujours là @critique', async ({ page, ouvrirAppli, baseURL }) => {
+  test('au doigt comme à la souris : aucune couche sur l\'image, et le bouton « Plein écran » est toujours là @critique', async ({ page, ouvrirAppli, baseURL }) => {
     await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
     await V.lecteurPret(page);
-    const souris = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
-    await expect(V.coucheDouble(V.carte(page))).toHaveCount(souris ? 1 : 0);
+    await expect(V.carte(page).locator('.gs-yt-dbl')).toHaveCount(0);
     await expect(V.boutonPleinEcran(V.carte(page))).toBeVisible();
     const b = (await V.boutonPleinEcran(V.carte(page)).boundingBox())!;
     expect(b.width).toBeGreaterThanOrEqual(40);

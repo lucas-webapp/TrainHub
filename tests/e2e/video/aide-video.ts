@@ -38,7 +38,7 @@ export const liensDe = (prefixe: string, ...ls: Array<LienYT | string>) => ls.ma
 // ---------------------------------------------------------------------------------------------------------------------------------
 /** Réglages du faux lecteur, lus à la création de chaque lecteur : `duree` (s), `erreurs` (identifiants de vidéos qui répondent « erreur »), `sansPret` (identifiants qui n'envoient jamais `onReady`),
  *  `vitesses` (vitesses acceptées : YouTube arrondit à la plus proche), `volume` / `muet` / `vitesse` de départ, `avance` (le temps avance tout seul pendant la lecture). */
-export type ReglagesFaux = { duree?: number; erreurs?: string[]; sansPret?: string[]; vitesses?: number[]; volume?: number; muet?: boolean; vitesse?: number; avance?: boolean; quirk?: boolean; sansApi?: boolean; sansYT?: boolean };
+export type ReglagesFaux = { duree?: number; erreurs?: string[]; sansPret?: string[]; vitesses?: number[]; volume?: number; muet?: boolean; vitesse?: number; avance?: boolean; quirk?: boolean; pauseFs?: boolean; sansApi?: boolean; sansYT?: boolean };
 
 function apiFausse(origineLecteur: string, reglages: ReglagesFaux): string {
   return `(function () {
@@ -50,7 +50,7 @@ function apiFausse(origineLecteur: string, reglages: ReglagesFaux): string {
     var self = this, id = opts.videoId, f = document.createElement('iframe'), cfg = S.cfg;
     var st = { id: id, vars: opts.playerVars || {}, time: (opts.playerVars && opts.playerVars.start) || 0, since: 0, duration: cfg.duree, volume: cfg.volume, muted: cfg.muet, rate: cfg.vitesse, state: -1, hist: [], ready: false, h: opts.events || {} };
     S.players[id] = st; S.created.push(id); self._st = st;
-    f.src = '${origineLecteur}embed.html?id=' + id + (cfg.quirk ? '&quirk=1' : '');
+    f.src = '${origineLecteur}embed.html?id=' + id + (cfg.quirk ? '&quirk=1' : '') + (cfg.pauseFs ? '&pausefs=1' : '');
     f.setAttribute('allowfullscreen', ''); f.setAttribute('allow', 'autoplay; fullscreen');
     target.parentNode.replaceChild(f, target);
     self._f = f;
@@ -73,7 +73,6 @@ function apiFausse(origineLecteur: string, reglages: ReglagesFaux): string {
     playVideo: function () { log(this._st.id, 'play'); this._f.contentWindow.postMessage({ ytcmd: 'playVideo' }, '*'); },
     pauseVideo: function () { log(this._st.id, 'pause'); this._f.contentWindow.postMessage({ ytcmd: 'pauseVideo' }, '*'); },
     getPlayerState: function () { return this._st.state; },
-    getVideoData: function () { var s = this._st; return { video_id: s.pub ? 'PUB_' + s.id : s.id }; }, // s.pub (via S.regler) = une publicité passe à la place de la vidéo
     getCurrentTime: function () { return this._st.now(); },
     getDuration: function () { return this._st.ready ? this._st.duration : 0; },
     getVolume: function () { return this._st.volume; },
@@ -146,7 +145,6 @@ export const titreCarte = (c: Locator) => c.locator('.gs-yt-title');
 export const boutonPleinEcran = (c: Locator) => c.locator('.gs-yt-full-btn');
 export const boutonFermer = (c: Locator) => c.getByRole('button', { name: 'Fermer la vidéo' });
 export const boutonBarres = (c: Locator) => c.getByRole('button', { name: 'Barres temps et volume' });
-export const coucheDouble = (c: Locator) => c.locator('.gs-yt-dbl');
 export const message = (c: Locator) => c.locator('.gs-yt-msg');
 export const barreTemps = (c: Locator) => c.locator('input.gs-yt-seek');
 export const barreVolume = (c: Locator) => c.locator('input.gs-yt-vol');

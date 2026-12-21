@@ -117,18 +117,18 @@ const appels = page => page.evaluate(() => window.__ytCalls || []);
         await ctx.close();
     }
 
-    // ===== D. Double-clic sur la vidéo (couche transparente) = même chemin que le bouton, avec la même reprise =====
+    // ===== D. v294 : plus de couche transparente sur l'image ; le plein écran propre à YouTube laisse la lecture continuer (et le journal dit qui l'a demandé) =====
     {
         const { ctx, page, cadre, erreurs } = await ouvrir(browser);
         await cadre.locator('#pp').click();
         await page.waitForTimeout(500);
-        const b = await page.locator('.gs-yt-dbl').boundingBox();
-        await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+        check(await page.locator('.gs-yt-dbl').count() === 0, 'D. aucune couche transparente au-dessus de la vidéo');
+        await cadre.locator('#fs').click();
         await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.tagName === 'IFRAME', null, { timeout: 5000 });
         await page.waitForTimeout(1300);
-        check(await etat(cadre) === 'état 1', `D. double-clic : plein écran, et la lecture continue (${await etat(cadre)})`);
+        check(await etat(cadre) === 'état 1', `D. plein écran de YouTube : la lecture continue (${await etat(cadre)})`);
         const j = await journal(page);
-        check(j.some(l => /double-clic sur la vidéo → plein écran/.test(l)), 'D. le double-clic est journalisé');
+        check(j.some(l => /plein écran entré \(demandé par YouTube/.test(l)), 'D. le journal dit que le plein écran vient de YouTube');
         await page.evaluate(() => document.exitFullscreen());
         check(erreurs.length === 0, 'D. aucune erreur JavaScript ' + JSON.stringify(erreurs));
         await ctx.close();

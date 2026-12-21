@@ -10897,7 +10897,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v293"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v294"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -25441,8 +25441,8 @@
         sizeBtn.setAttribute("aria-label", "Plein écran");
         var ytPlayer = null; // lecteur YouTube, une fois prêt
         var vlabel = String(link.label || info.id || "vidéo").slice(0, 24);
-        // Plein écran demandé PAR TRAINHUB (bouton ou double-clic) : YouTube, qui ne l'a pas lancé lui-même, peut y réagir en mettant la lecture en pause (constaté sur
-        // Safari). `fsMove` retient l'instant du dernier changement et si la vidéo jouait alors : une pause qui suit de près est reprise (voir onStateChange).
+        // Plein écran demandé PAR TRAINHUB (bouton) : YouTube, qui ne l'a pas lancé lui-même, peut y réagir en mettant la lecture en pause (constaté sur
+        // Safari). Depuis v294 la reprise couvre aussi le plein écran lancé par YouTube (son bouton, son double-clic), par précaution. `fsMove` retient l'instant du dernier changement et si la vidéo jouait alors : une pause qui suit de près est reprise (voir onStateChange).
         var fsMove = null, fsOurs = false, fsWasMine = false;
         // Plein écran demandé sur l'iframe de YouTube elle-même (méthode documentée) plutôt que sur notre
         // boîte autour : c'est YouTube qui reçoit alors toute la surface. L'agencement des boutons en plein
@@ -25478,7 +25478,8 @@
             var mine = inFullscreen();
             if (mine || fsWasMine || fsOurs) {
                 videoLog(vlabel + " : " + (mine ? "plein écran entré" : "plein écran quitté") + " (" + (fsOurs ? "demandé par TrainHub" : "demandé par YouTube") + ", état : " + (YT_STATE_NAMES[ytState] || ytState) + ")");
-                if (fsOurs) fsMove = { at: Date.now(), playing: ytState === 1 || !!(fsMove && fsMove.playing && Date.now() - fsMove.at < 3000) };
+                // v294 : que le plein écran vienne de TrainHub (bouton) ou de YouTube (son bouton, son double-clic), une pause qui le suit de près est reprise une fois.
+                fsMove = { at: Date.now(), playing: ytState === 1 || !!(fsMove && fsMove.playing && Date.now() - fsMove.at < 3000) };
                 if (!mine) fsOurs = false;
             }
             fsWasMine = mine;
@@ -25555,45 +25556,9 @@
         frame.appendChild(msg);
         body.appendChild(frame);
 
-        // Double-clic sur la vidéo en cours de lecture = plein écran, comme le bouton. Les clics dans l'iframe
-        // YouTube ne nous parviennent pas : une couche transparente couvre le milieu de l'image (ni le bandeau du
-        // haut, ni les commandes du bas), UNIQUEMENT pendant la lecture et à la souris (au doigt, le double-appui
-        // appartient à YouTube). Un clic simple y met en pause comme sur YouTube (après un court délai, pour ne pas
-        // mettre en pause quand c'est un double-clic) ; un double-clic ouvre le plein écran sans toucher à la lecture.
-        var ytState = -1, dblTimer = 0, dblPausedAt = 0;
-        var dblLayer = null;
-        if (!isIosDevice() && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-            dblLayer = document.createElement("div");
-            dblLayer.className = "gs-yt-dbl";
-            dblLayer.addEventListener("click", function (e) {
-                var fr0 = ytIframe(); if (fr0) try { fr0.focus(); } catch (er) {} // comme un clic dans la vidéo : le clavier va à la vidéo
-                clearTimeout(dblTimer);
-                dblTimer = 0;
-                if (e.detail >= 2) {
-                    videoLog(vlabel + " : double-clic sur la vidéo → plein écran");
-                    // double-clic lent : la pause du premier clic a déjà eu lieu, on reprend la lecture
-                    if (dblPausedAt && Date.now() - dblPausedAt < 800) { try { ytPlayer.playVideo(); } catch (er) {} }
-                    dblPausedAt = 0;
-                    sizeBtn.click();
-                    return;
-                }
-                dblTimer = setTimeout(function () {
-                    dblTimer = 0;
-                    if (ytState !== 1) return;
-                    try { if (ytPlayer && ytPlayer.pauseVideo) { dblPausedAt = Date.now(); ytPlayer.pauseVideo(); } } catch (er) {}
-                }, 300);
-            });
-            frame.appendChild(dblLayer);
-        }
-        // Publicité en cours : le lecteur annonce alors l'identifiant de la PUB, pas celui de la vidéo de la carte. Dans ce cas la couche reste éteinte, pour que le clic
-        // atteigne YouTube (bouton « Ignorer », lien de l'annonceur). Si le lecteur ne sait pas répondre, on ne conclut rien : le bord droit libre de la couche suffit alors.
-        function enPub() {
-            try {
-                var d = ytPlayer && ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
-                return !!(d && d.video_id && d.video_id !== info.id);
-            } catch (er) { return false; }
-        }
-        function refreshDbl() { if (dblLayer) dblLayer.classList.toggle("gs-yt-dbl-on", ytState === 1 && !enPub()); }
+        // État annoncé par le lecteur (lecture, pause…), tenu à jour par onStateChange. v294 : plus de couche transparente sur l'image (elle gênait le bouton « Ignorer »
+        // des publicités, le clavier et les clics) ; le double-clic est celui de YouTube, et la reprise après un plein écran (onFsChange) vaut pour les deux origines.
+        var ytState = -1;
 
         // Barre de temps + volume, à droite de la vidéo (sous elle sur écran étroit). Pour caler deux
         // vidéos l'une sur l'autre (tablature + morceau sans basse). Prudence vis-à-vis du lecteur :
@@ -25698,7 +25663,6 @@
         var tickTimer = null;
         function tick() {
             if (!card.isConnected) { clearInterval(tickTimer); tickTimer = null; return; } // carte retirée de la page
-            if (dblLayer && ytPlayer && !document.hidden) refreshDbl(); // une pub peut commencer ou finir sans changement d'état visible
             if (!ytPlayer || !ytBarsEnabled() || document.hidden) return;
             try {
                 var dur = durationOf();
@@ -25754,11 +25718,11 @@
                 events: {
                     onStateChange: function (e) {
                         var st = e ? e.data : -1, now = Date.now();
-                        ytState = st; refreshDbl();
+                        ytState = st;
                         videoLog(vlabel + " : " + (YT_STATE_NAMES[st] || st));
                         // Pause qui suit de près un plein écran lancé par TrainHub alors que la vidéo jouait : ce n'est pas un choix de l'utilisateur (YouTube ne sait pas que sa
                         // fenêtre vient de passer en plein écran). On reprend, une seule fois ; une pause voulue (clic sur la vidéo) n'est jamais défaite.
-                        if (st === 2 && fsMove && fsMove.playing && now - fsMove.at < 1800 && !(dblPausedAt && now - dblPausedAt < 1500)) {
+                        if (st === 2 && fsMove && fsMove.playing && now - fsMove.at < 1800) {
                             fsMove = null;
                             videoLog(vlabel + " : pause juste après un changement de plein écran → reprise automatique");
                             setTimeout(function () { try { ytPlayer.playVideo(); } catch (er) {} }, 0);
