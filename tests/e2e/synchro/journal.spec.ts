@@ -3,7 +3,7 @@
 // moins les séances supprimées d'un côté ou de l'autre : la liste `deleted` du document garde leur identifiant) ; une séance enregistrée sur un appareil connecté part aussitôt et apparaît sur les
 // autres appareils connectés sans rechargement. Une séance enregistrée HORS connexion est signalée sur la pilule « Se connecter » (info-bulle) puis confirmée par un message à la connexion.
 // Les séances sont posées dans `trainhub.log.AAAA-MM` avant le chargement (`journalMois`) ou saisies par « Session guidée › Historique › ＋ Séance passée ».
-import { test, expect, adresse, ajouterSeancePassee, attendreSynchro, connecter, document, documents, idsSeances, journalMois, lancerConnexion, seancesCloud, seancesLocales, T } from './aide-synchro';
+import { test, expect, adresse, ajouterSeancePassee, attendreSynchro, connecter, document, documents, idsSeances, journalMois, lancerConnexion, pastille, seancesCloud, seancesLocales, T } from './aide-synchro';
 import type { Page } from '@playwright/test';
 import { ajouterExercice } from '../bibliotheque/aide-bibliotheque';
 
@@ -65,7 +65,6 @@ test.describe('Synchro : journal des séances @synchro', () => {
   });
 
   test('fusion : le premier appareil, resté ouvert, reçoit les séances apportées par le second sans rien faire de plus', async ({ ouvrirAppli, ouvrirAppareil }, testInfo) => {
-    test.fail(true, 'SY-02 : la fusion à la connexion d\'un autre appareil écrit le journal du cloud mais pas le document principal : l\'appareil déjà connecté ne relit pas son journal');
     const email = adresse(testInfo.project.name, 'e2e-fusion-direct');
     const a = await ouvrirAppli({ exercices: [{ titre: 'Alpha' }], reglages: journalMois('2026-11', [nov('s-a1', 3, 'Alpha')]) });
     const uid = await connecter(a, email);
@@ -77,7 +76,6 @@ test.describe('Synchro : journal des séances @synchro', () => {
   });
 
   test('fusion : même en rouvrant l\'appli, le premier appareil retrouve les séances apportées par le second', async ({ ouvrirAppli, ouvrirAppareil }, testInfo) => {
-    test.fail(true, 'SY-02 : même cause ; à la réouverture, le premier appareil compare la révision du journal notée dans le document principal (périmée) et ne relit pas le mois');
     const email = adresse(testInfo.project.name, 'e2e-fusion-recharge');
     const a = await ouvrirAppli({ exercices: [{ titre: 'Alpha' }], reglages: journalMois('2026-11', [nov('s-a1', 3, 'Alpha')]) });
     const uid = await connecter(a, email);
@@ -88,6 +86,30 @@ test.describe('Synchro : journal des séances @synchro', () => {
     await a.reload();
     await attendreSynchro(a);
     await expect.poll(async () => idsSeances(await seancesLocales(a)), { message: 'A rouvert reçoit la séance de B', timeout: 15_000 }).toEqual(['s-a1', 's-b1']);
+  });
+
+  test('fusion : une fois les deux appareils d\'accord, plus rien ne bouge (pas de boucle d\'écriture entre eux) et chaque lot a une révision plus récente que celle d\'avant', async ({ ouvrirAppli, ouvrirAppareil }, testInfo) => {
+    const email = adresse(testInfo.project.name, 'e2e-fusion-stable');
+    const a = await ouvrirAppli({ exercices: [{ titre: 'Alpha' }], reglages: journalMois('2026-11', [nov('s-a1', 3, 'Alpha')]) });
+    const uid = await connecter(a, email);
+    await expect.poll(async () => idsSeances(await seancesCloud(uid))).toEqual(['s-a1']);
+    const avant = (await document(uid, 'trainhub-log-2026-11')).updatedAt;
+    const b = await ouvrirAppareil({ reglages: journalMois('2026-11', [nov('s-b1', 8, 'Alpha')], [], 5) });
+    await connecter(b, email);
+    await expect.poll(async () => idsSeances(await seancesLocales(a)), { timeout: 20_000 }).toEqual(['s-a1', 's-b1']);
+    await expect.poll(async () => idsSeances(await seancesLocales(b)), { timeout: 20_000 }).toEqual(['s-a1', 's-b1']);
+    await attendreSynchro(a);
+    await attendreSynchro(b);
+    const apres = await document(uid, 'trainhub-log-2026-11');
+    const principal = await document(uid, 'trainhub');
+    expect(apres.updatedAt).toBeGreaterThan(avant);   // la fusion a bien changé la révision du lot : c'est ce qui permet à A de s'en apercevoir
+    await new Promise((r) => setTimeout(r, 5000));
+    // Rien n'a bougé pendant 5 s : ni le lot, ni le document principal, et les deux pastilles restent « Synchronisé ».
+    expect((await document(uid, 'trainhub-log-2026-11')).updatedAt).toBe(apres.updatedAt);
+    expect(JSON.stringify((await document(uid, 'trainhub')).settings.logRev)).toBe(JSON.stringify(principal.settings.logRev));
+    expect(idsSeances(await seancesCloud(uid))).toEqual(['s-a1', 's-b1']);
+    await expect(pastille(a)).toHaveAttribute('data-etat', 'synced');
+    await expect(pastille(b)).toHaveAttribute('data-etat', 'synced');
   });
 
   test('une séance saisie sur un appareil connecté part dans le document du mois et apparaît dans l\'historique de l\'autre appareil, sans rechargement @critique', async ({ ouvrirAppli, ouvrirAppareil }, testInfo) => {

@@ -9069,9 +9069,21 @@
         if (delList.length !== b.deleted.length) changedLocal = true;
         if (delList.length !== (data.deleted || []).length) cloudLacks = true;
         b.records = merged; b.deleted = delList; b.updatedAt = Math.max(b.updatedAt, data.updatedAt || 0);
+        // SY-02 : si cette fusion apporte au cloud des séances qu'il n'avait pas, la RÉVISION du mois doit changer, sinon un autre appareil qui compare les révisions
+        // (à la réception du document principal, ou à la réouverture) croit n'avoir rien à relire. Strictement plus grande que celle du cloud, donc que celle des autres.
+        if (cloudLacks) b.updatedAt = Math.max(b.updatedAt, (data.updatedAt || 0) + 1, Date.now());
         logFlat = null; logSaveMonth(m);
         if (cloudLacks) logDirtyMark(m); else logDirtyDrop(m); // le cloud a déjà tout : rien à renvoyer
         return changedLocal;
+    }
+    // Signature des révisions du journal telles que le DOCUMENT PRINCIPAL du cloud les annonce (SY-02) : tant qu'elle diffère de celles de cet appareil, le cloud n'a pas
+    // été prévenu que le journal a bougé ici (un envoi du document principal est alors nécessaire), et inversement un document principal reçu qui annonce d'autres
+    // révisions que les nôtres veut dire qu'un autre appareil a fait évoluer le journal.
+    var publishedLogRev = null;
+    function logRevSig(rev) { rev = rev || {}; return JSON.stringify(Object.keys(rev).sort().map(function (m) { return [m, rev[m]]; })); }
+    function logRevDiffers(rev) {
+        rev = rev || {};
+        return Object.keys(rev).some(function (m) { return !logMonths[m] || rev[m] !== logMonths[m].updatedAt; });
     }
     function logSyncFromCloud(remoteRev) {
         if (!db || !currentUser) return Promise.resolve();
@@ -9091,7 +9103,13 @@
         });
         return Promise.all(tasks).then(function (changed) {
             if (consolidateFreeRecords()) changed.push(true); // un autre appareil a pu ajouter un bout d'entraînement libre ce jour-là
-            return logPushDirty().then(function () { logPendingReport(); if (changed.some(Boolean)) render(); });
+            return logPushDirty().then(function () {
+                logPendingReport();
+                if (changed.some(Boolean)) render();
+                // SY-02 : les lots ont changé ici (fusion avec un autre appareil) mais le document principal annonce encore les anciennes révisions : on le renvoie, sans quoi
+                // les autres appareils n'ont aucune raison de relire le journal. Une seule fois : une fois publié, les signatures concordent.
+                if (currentUser && docRef && publishedLogRev !== null && logRevSig(logRevMap()) !== publishedLogRev) scheduleCloudPush();
+            });
         }).catch(function (e) { console.error("Synchro du journal impossible", e); setSyncStatus("error"); logPendingFailNotice(); });
     }
 
@@ -9113,11 +9131,18 @@
         unsubscribeSnapshot = docRef.onSnapshot(function (snap) {
             if (!snap.exists || snap.metadata.hasPendingWrites) return;
             var remote = snap.data();
+            var rev = remote.settings ? remote.settings.logRev : null;
             if (!isRemoteNewer(remote)) {
+                // SY-02 : même état, mais un autre appareil a fait évoluer le journal (il l'annonce dans les révisions du document principal) : on le relit.
+                var annonce = logRevSig(rev);
+                if (annonce !== publishedLogRev) {
+                    publishedLogRev = annonce;
+                    if (logRevDiffers(rev)) logSyncFromCloud(rev);
+                }
                 setSyncStatus("synced");
                 return;
             }
-            var rev = remote.settings ? remote.settings.logRev : null;
+            publishedLogRev = logRevSig(rev);
             applyRemoteState(remote);
             logSyncFromCloud(rev);
             setSyncStatus("synced");
@@ -9167,6 +9192,7 @@
         docRef.get().then(function (snap) {
             var remote = snap.exists ? snap.data() : null;
             remoteLogRev = remote && remote.settings ? remote.settings.logRev : null;
+            publishedLogRev = remote ? logRevSig(remoteLogRev) : null;
             if (isRemoteNewer(remote)) {
                 applyRemoteState(remote);
                 return null;
@@ -9220,7 +9246,10 @@
     }
     // Écrit l'état dans le document principal. (Pas de mesure préalable : la taille que compte Firestore n'est pas celle du JSON — une bibliothèque de ≈ 0,93 Mo
     // y passe, une de ≈ 1,05 Mo non — et un refus à tort bloquerait des données qui auraient tenu. On laisse le serveur trancher et on lit sa réponse.)
-    function cloudWriteState() { return docRef.set(cloudState()); }
+    function cloudWriteState() {
+        var st = cloudState(), sig = logRevSig(st.settings && st.settings.logRev);
+        return docRef.set(st).then(function () { publishedLogRev = sig; });
+    }
 
     function pushToCloud() {
         if (!currentUser || !docRef) return;
@@ -10911,7 +10940,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v295"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v296"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
