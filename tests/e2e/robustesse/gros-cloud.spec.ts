@@ -1,6 +1,6 @@
 // MODULE « robustesse » — TRÈS GROS CONTENU DANS LE CLOUD (émulateur Firestore). Observé en boîte noire (17/12/2026, Chromium) : un document Firestore ne peut pas dépasser 1 Mio. L'état entier de la bibliothèque est UN
 // document (`trainhub`) : 3 850 exercices avec notes (≈ 0,93 Mo de JSON) passent ; ≈ 1,05 Mo ne passent plus. Le journal, lui, est découpé par mois (`trainhub-log-AAAA-MM`) : 3 000 séances ≈ 2 Mo passent sans souci.
-// Au-delà de la limite : pastille « erreur » (info-bulle générique « Erreur de synchronisation — la dernière version reste enregistrée sur cet appareil »), rien dans le cloud, tout reste sur l'appareil.
+// Au-delà de la limite : pastille « trop volumineux » (v295, RO-01 ; avant : « erreur » et une info-bulle générique), qui dit la taille, la limite et que tout reste sur l'appareil ; rien dans le cloud.
 import { test, expect, adresse, document, documents, lancerConnexion, pastille, exercicesDe } from '../synchro/aide-synchro';
 import { etatBibliotheque, ajouterExercice, lireEtat, ouvrirChapitre } from '../bibliotheque/aide-bibliotheque';
 import { exporterJson, importerEtConfirmer, fichierJson } from '../donnees/aide-donnees';
@@ -51,11 +51,11 @@ test.describe('Robustesse : très gros contenu dans le cloud @robustesse @synchr
     expect(await Promise.all(MOIS.map((m) => document(uid, m).then((d) => d.updatedAt)))).toEqual(avant);
   });
 
-  test('document principal au-delà de 1 Mio : pastille « erreur », rien dans le cloud, mais tout reste sur l\'appareil, l\'appli reste utilisable et avertit avant de fermer @critique', async ({ page, ouvrirAppli }, testInfo) => {
+  test('document principal au-delà de 1 Mio : pastille « trop volumineux », rien dans le cloud, mais tout reste sur l\'appareil, l\'appli reste utilisable et avertit avant de fermer @critique', async ({ page, ouvrirAppli }, testInfo) => {
     const erreurs = surveillerErreurs(page, ECHEC_RESEAU_WEBKIT);
     await ouvrirAppli({ accueil: 'jamais', etat: etatBibliotheque(grandeBibliotheque(TROP_GRANDE)) });
     const uid = await lancerConnexion(page, adresse(testInfo.project.name, 'e2e-trop-gros'));
-    await expect(pastille(page)).toHaveAttribute('data-etat', 'error', { timeout: 60_000 });
+    await expect(pastille(page)).toHaveAttribute('data-etat', 'toolarge', { timeout: 60_000 });
     expect(await documents(uid)).toEqual([]);   // rien de partiel dans le cloud
     expect(await nbLocaux(page)).toBe(3850);
     expect(await garde(page)).toBe(true);        // fermer maintenant ferait perdre la dernière version du cloud : l'appli prévient
@@ -65,15 +65,14 @@ test.describe('Robustesse : très gros contenu dans le cloud @robustesse @synchr
     await page.reload();
     await expect(page.locator('#folder-container')).toBeAttached();
     expect(await nbLocaux(page)).toBe(3851);
-    await expect(pastille(page)).toHaveAttribute('data-etat', 'error', { timeout: 60_000 });
+    await expect(pastille(page)).toHaveAttribute('data-etat', 'toolarge', { timeout: 60_000 });
     expect(erreurs.liste).toEqual([]);
   });
 
   test('document principal au-delà de 1 Mio : l\'appli dit pourquoi la synchro ne passe pas (données trop volumineuses)', async ({ page, ouvrirAppli }, testInfo) => {
-    test.fail(true, 'RO-01 : au-delà de 1 Mio le seul signal est la pastille « erreur » et son info-bulle générique ; ni message ni explication (taille, limite, que faire), et la synchro reste bloquée pour tout le compte');
     await ouvrirAppli({ accueil: 'jamais', etat: etatBibliotheque(grandeBibliotheque(TROP_GRANDE)) });
     await lancerConnexion(page, adresse(testInfo.project.name, 'e2e-trop-gros-msg'));
-    await expect(pastille(page)).toHaveAttribute('data-etat', 'error', { timeout: 60_000 });
+    await expect(pastille(page)).toHaveAttribute('data-etat', 'toolarge', { timeout: 60_000 });
     const dit = async () => `${await pastille(page).getAttribute('title')} ${await pastille(page).getAttribute('aria-label')} ${await page.locator('.toast').allInnerTexts()}`;
     expect(await dit()).toMatch(/volumineu|trop (gros|grand|lourd)|taille|limite|1 ?Mo|Mio/i);
   });
@@ -81,7 +80,7 @@ test.describe('Robustesse : très gros contenu dans le cloud @robustesse @synchr
   test('retour sous la limite : importer une sauvegarde plus petite relance la synchro, le cloud reçoit le nouvel état @critique', async ({ page, ouvrirAppli, ouvrirAppareil }, testInfo) => {
     await ouvrirAppli({ accueil: 'jamais', etat: etatBibliotheque(grandeBibliotheque(TROP_GRANDE)) });
     const uid = await lancerConnexion(page, adresse(testInfo.project.name, 'e2e-retour-limite'));
-    await expect(pastille(page)).toHaveAttribute('data-etat', 'error', { timeout: 60_000 });
+    await expect(pastille(page)).toHaveAttribute('data-etat', 'toolarge', { timeout: 60_000 });
     // Une petite sauvegarde, fabriquée par un autre appareil (sans compte).
     const petit = await ouvrirAppareil({ accueil: 'jamais', exercices: [{ titre: 'Petit 1' }, { titre: 'Petit 2' }] });
     const sauvegarde = await exporterJson(petit);

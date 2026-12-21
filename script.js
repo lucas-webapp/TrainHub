@@ -8958,7 +8958,7 @@
     // l'appli ailleurs avant que l'envoi n'ait abouti. On prévient dans ce cas précis.
     window.addEventListener("beforeunload", function (e) {
         if (!$syncStatus) return;
-        var pending = $syncStatus.classList.contains("pending") || $syncStatus.classList.contains("syncing") || $syncStatus.classList.contains("error");
+        var pending = $syncStatus.classList.contains("pending") || $syncStatus.classList.contains("syncing") || $syncStatus.classList.contains("error") || $syncStatus.classList.contains("toolarge");
         if (!pending) return;
         e.preventDefault();
         e.returnValue = "";
@@ -9189,10 +9189,10 @@
                 }
                 return askSyncConflict(remoteN, localN).then(function (keepRemote) {
                     if (keepRemote) { applyRemoteState(remote); return null; }
-                    return docRef.set(cloudState());
+                    return cloudWriteState();
                 });
             }
-            return docRef.set(cloudState());
+            return cloudWriteState();
         }).then(function () {
             setSyncStatus("synced");
             attachSnapshotListener();
@@ -9203,16 +9203,30 @@
             render();
         }).catch(function (e) {
             console.error("Synchro initiale impossible", e);
-            setSyncStatus("error");
+            setCloudErrorStatus(e);
             attachSnapshotListener();
         });
     }
+
+    // RO-01 : un document Firestore ne peut pas dépasser 1 Mio, et l'état entier de la bibliothèque en est UN. Au-delà, l'envoi échouait pour toujours sous une
+    // pastille « erreur » sans explication. On reconnaît maintenant le refus du serveur et la pastille dit POURQUOI. Rien n'est jamais perdu sur l'appareil, et la
+    // synchro repart toute seule à la modification suivante dès que l'état repasse sous la limite (pas de nouvelle tentative en boucle : ce n'est pas un aléa de réseau).
+    function isCloudTooLargeError(e) {
+        return !!e && e.code === "invalid-argument" && /exceed|maximum|too large|too big|longer than|1048576|bytes/i.test(String(e.message || ""));
+    }
+    function setCloudErrorStatus(e) {
+        if (!isCloudTooLargeError(e)) { setSyncStatus("error"); return; }
+        compte.etat("toolarge", "Données trop volumineuses pour le cloud (limite : 1 Mo pour toute la bibliothèque) — allège les notes ou fais une sauvegarde sur disque. Tout reste enregistré sur cet appareil.");
+    }
+    // Écrit l'état dans le document principal. (Pas de mesure préalable : la taille que compte Firestore n'est pas celle du JSON — une bibliothèque de ≈ 0,93 Mo
+    // y passe, une de ≈ 1,05 Mo non — et un refus à tort bloquerait des données qui auraient tenu. On laisse le serveur trancher et on lit sa réponse.)
+    function cloudWriteState() { return docRef.set(cloudState()); }
 
     function pushToCloud() {
         if (!currentUser || !docRef) return;
         setSyncStatus("syncing");
         // le journal d'abord : un autre appareil qui voit le document principal doit trouver les lots à jour
-        logPushDirty().catch(function (e) { console.error("Envoi du journal impossible", e); }).then(function () { return docRef.set(cloudState()); }).then(function () {
+        logPushDirty().catch(function (e) { console.error("Envoi du journal impossible", e); }).then(function () { return cloudWriteState(); }).then(function () {
             setSyncStatus("synced");
         }).catch(function (e) {
             console.error("Envoi vers le cloud impossible", e);
@@ -10897,7 +10911,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v294"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v295"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
