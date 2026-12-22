@@ -10940,7 +10940,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v296"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v297"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -25752,6 +25752,7 @@
             msg.appendChild(a);
             msg.hidden = false;
         }
+        function noCaptions() { try { if (ytPlayer && ytPlayer.unloadModule) { ytPlayer.unloadModule("captions"); ytPlayer.unloadModule("cc"); } } catch (e) { /* lecteur pas prêt ou commande inconnue : sans importance */ } }
         card._ytPause = function () { try { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); } catch (e) {} }; // « Masquer les lecteurs » ou plus aucune vidéo : mise en pause
         loadYouTubeApi().then(function () {
             ytPlayer = new window.YT.Player(target, {
@@ -25763,6 +25764,9 @@
                         var st = e ? e.data : -1, now = Date.now();
                         ytState = st;
                         videoLog(vlabel + " : " + (YT_STATE_NAMES[st] || st));
+                        // v297 : pas de sous-titres. YouTube applique ceux du compte / du navigateur, y compris à l'image des publicités (qui passent par le même lecteur) ;
+                        // on décharge leur module à chaque démarrage de lecture ou de mise en mémoire (la pub arrive avant la vidéo). Commande non documentée, sans effet si absente.
+                        if (st === 1 || st === 3) noCaptions();
                         // Pause qui suit de près un plein écran lancé par TrainHub alors que la vidéo jouait : ce n'est pas un choix de l'utilisateur (YouTube ne sait pas que sa
                         // fenêtre vient de passer en plein écran). On reprend, une seule fois ; une pause voulue (clic sur la vidéo) n'est jamais défaite.
                         if (st === 2 && fsMove && fsMove.playing && now - fsMove.at < 1800) {
