@@ -10254,6 +10254,8 @@
         function fitsAt(z) {
             inner.style.zoom = z === 1 ? "" : String(z);
             if (z > PANEL_ICON_MAX_ZOOM) inner.style.setProperty("--icon-z", String(Math.round(PANEL_ICON_MAX_ZOOM / z * 1000) / 1000)); else inner.style.removeProperty("--icon-z");
+            // v298 : contenu RÉDUIT pour tenir dans le volet : la rangée du haut (volume compris) et la ligne de volume du téléphone gardent leur taille normale (--ctl-z = contre-zoom), sinon la barre de volume devient minuscule.
+            if (z < 1) inner.style.setProperty("--ctl-z", String(Math.round(1 / z * 1000) / 1000)); else inner.style.removeProperty("--ctl-z");
             return box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1;
         }
         // Déjà bien ajusté (le zoom actuel tient et un cran de plus ne tiendrait plus) : rien à recalculer — évite une
@@ -10940,7 +10942,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v297"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v298"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -12427,6 +12429,13 @@
             pinBtn.addEventListener("click", function () { switchMetronomeDock(!docked); });
             headerRow.appendChild(pinBtn);
             panel.appendChild(headerRow);
+            // v298 : volet ou fenêtre étroits (largeur de l'en-tête < 420 px) : le volume passe sur sa propre ligne (voir .metro-header-narrow) au lieu de se réduire à un trait.
+            if (window.ResizeObserver) {
+                new ResizeObserver(function () {
+                    var w = headerRow.clientWidth;
+                    if (w > 0) headerRow.classList.toggle("metro-header-narrow", w < 420);
+                }).observe(headerRow);
+            }
             volumeRow.appendChild(volumeSlider);
             panel.appendChild(volumeRow);
             paintVolume();
@@ -15860,8 +15869,26 @@
             var clickSeg = seg(opRow(playerBox, "Clic"), [[true, "Métronome"], [false, "Sans clic"]], function () { return prefs.click; }, function (v) { prefs.click = bool(v); restartIfPlaying(); });
             var countSeg = seg(opRow(playerBox, "Départ"), [[true, "Décompte"], [false, "Sans décompte"]], function () { return prefs.countIn; }, function (v) { prefs.countIn = bool(v); });
             var volIn = el("input", "harm-vol"); volIn.type = "range"; volIn.min = "0"; volIn.max = "1"; volIn.step = "0.05"; volIn.title = "Volume du piano"; volIn.setAttribute("aria-label", "Volume du piano");
-            volIn.addEventListener("input", function () { prefs.volume = parseFloat(volIn.value); if (harmPlay) harmPlay.out.gain.value = prefs.volume; saveHarmonyPrefs(prefs); });
-            opRow(playerBox, "Volume du piano").appendChild(volIn);
+            // v298 : haut-parleur à gauche de la barre : un clic coupe le son du piano, un deuxième le rétablit au niveau d'avant.
+            var volMute = el("button", "rng-mute"); volMute.type = "button"; volMute.title = "Couper / rétablir le son du piano"; volMute.setAttribute("aria-label", "Couper ou rétablir le son du piano");
+            var volBefore = prefs.volume > 0 ? prefs.volume : 0.6;
+            function paintHarmVol() {
+                var v = parseFloat(volIn.value) || 0;
+                volMute.innerHTML = v === 0 ? AUDIO_ICONS.muted : METRO_VOLUME_ICON_SVG;
+                volMute.setAttribute("aria-pressed", v === 0 ? "true" : "false");
+                paintRange(volIn);
+            }
+            function setHarmVol(v) {
+                v = Math.min(1, Math.max(0, v));
+                if (v > 0) volBefore = v;
+                prefs.volume = v; volIn.value = String(v);
+                if (harmPlay) harmPlay.out.gain.value = v;
+                saveHarmonyPrefs(prefs); paintHarmVol();
+            }
+            volIn.addEventListener("input", function () { setHarmVol(parseFloat(volIn.value) || 0); });
+            volMute.addEventListener("click", function () { setHarmVol((parseFloat(volIn.value) || 0) > 0 ? 0 : volBefore); });
+            var volRowEl = opRow(playerBox, "Volume du piano");
+            var volLine = el("div", "harm-vol-line"); volLine.appendChild(volMute); volLine.appendChild(volIn); volRowEl.appendChild(volLine);
             // -- bandeau du tirage en cours (au-dessus des colonnes)
             var taskBox = el("div", "harm-task"); taskBox.hidden = true; panel.appendChild(taskBox);
             // -- corps : colonne principale (degrés ou grille) et colonne du diagramme ; côte à côte quand la fenêtre est large
@@ -16363,7 +16390,7 @@
                     renderGrid(p, infos);
                     editBox.hidden = !edit;
                     if (edit) renderEditor();
-                    bpmIn.value = String(prefs.bpm); volIn.value = String(prefs.volume);
+                    bpmIn.value = String(prefs.bpm); volIn.value = String(prefs.volume); if (prefs.volume > 0) volBefore = prefs.volume; paintHarmVol();
                     paintPlayBtn(); paintPlaying(); paintBeat(p.meter); paintRange();
                 }
                 paintChord();
@@ -17613,7 +17640,8 @@
         var normB = recEl("button", "btn-ghost rec-wave-btn", "Normaliser"); normB.type = "button"; normB.title = "Amener le son le plus fort juste sous la saturation (sur la partie qui sera enregistrée)";
         vRow.appendChild(vIn); vRow.appendChild(vVal); vRow.appendChild(normB);
         wave.appendChild(vRow);
-        vIn.addEventListener("input", function () { ed.gainDb = parseInt(vIn.value, 10) || 0; redraw(); });
+        paintRange(vIn);
+        vIn.addEventListener("input", function () { ed.gainDb = parseInt(vIn.value, 10) || 0; paintRange(vIn); redraw(); });
         normB.addEventListener("click", function () { ed.normalize(); });
 
         // -- partie visible (zoom), en échantillons ; tout le son tant qu'on ne zoome pas
@@ -25445,6 +25473,11 @@
         return ytApiPromise;
     }
 
+    // v298 : remplit le rail d'une barre glissante (variable --p, en % de la course) pour celles qui n'ont pas leur propre fonction de remplissage.
+    function paintRange(r) {
+        var span = parseFloat(r.max) - parseFloat(r.min);
+        r.style.setProperty("--p", (span > 0 ? (parseFloat(r.value) - parseFloat(r.min)) / span * 100 : 0) + "%");
+    }
     // "Agrandir" = vrai plein écran du navigateur (Échap pour en sortir). Là où il n'existe pas pour un
     // élément quelconque (iPhone), repli sur un grand lecteur par-dessus la page.
     var gsYtOverlayCard = null;
@@ -25619,11 +25652,17 @@
             head2.className = "gs-yt-side-head";
             var l = document.createElement("span");
             l.className = "gs-yt-side-label";
-            var ic = document.createElement("span");
+            // v298 : sur la ligne « Volume », l'icône est un bouton haut-parleur (couper / rétablir le son d'un coup) ; absent sur iPhone / iPad (le volume y dépend de l'appareil).
+            var ic = document.createElement(kind === "vol" ? "button" : "span");
             ic.className = "gs-yt-side-ic";
             ic.innerHTML = iconSvg;
+            if (kind === "vol") {
+                ic.type = "button"; ic.className += " rng-mute"; ic.disabled = true;
+                ic.title = "Couper / rétablir le son de la vidéo"; ic.setAttribute("aria-label", "Couper ou rétablir le son de la vidéo"); ic.setAttribute("aria-pressed", "false");
+                if (isIosDevice()) ic.hidden = true;
+            }
             l.appendChild(ic);
-            l.appendChild(document.createTextNode(labelText));
+            var nm = document.createElement("span"); nm.className = "gs-yt-side-name"; nm.textContent = labelText; l.appendChild(nm);
             var v = document.createElement("span");
             v.className = "gs-yt-side-value";
             head2.appendChild(l);
@@ -25636,7 +25675,7 @@
             r.appendChild(head2);
             r.appendChild(track);
             side.appendChild(r);
-            return { range: range, value: v };
+            return { range: range, value: v, icon: ic };
         }
         var seekRow = sideRow("Temps", "seek", YT_ICON_TIME);
         seekRow.range.min = "0"; seekRow.range.max = "1000"; seekRow.range.value = "0"; seekRow.range.step = "1";
@@ -25703,6 +25742,24 @@
             if (ytPlayer && ytPlayer.setPlaybackRate) ytPlayer.setPlaybackRate(parseInt(rateRow.range.value, 10) / 100);
         });
         window.addEventListener("pointerup", function () { seeking = false; volTouching = false; rateTouching = false; });
+        // v298 : haut-parleur de la ligne Volume. Coupe d'un coup (mute) ; le rétablissement (unMute) rend le niveau d'avant, que YouTube a gardé. Volume à 0 sans mute : on remonte à 60 %.
+        function paintYtMute(vol) {
+            var ic = volRow.icon;
+            ic.disabled = false;
+            ic.innerHTML = vol === 0 ? AUDIO_ICONS.muted : YT_ICON_VOLUME;
+            ic.setAttribute("aria-pressed", vol === 0 ? "true" : "false");
+        }
+        volRow.icon.addEventListener("click", function () {
+            if (!ytPlayer) return;
+            try {
+                var muted = !!(ytPlayer.isMuted && ytPlayer.isMuted()), v = ytPlayer.getVolume ? ytPlayer.getVolume() : 100;
+                if (muted || v === 0) {
+                    if (muted && ytPlayer.unMute) ytPlayer.unMute();
+                    if (v === 0 && ytPlayer.setVolume) ytPlayer.setVolume(60);
+                } else if (ytPlayer.mute) ytPlayer.mute();
+            } catch (e) { /* lecteur pas prêt */ }
+            tick();
+        });
         var tickTimer = null;
         function tick() {
             if (!card.isConnected) { clearInterval(tickTimer); tickTimer = null; return; } // carte retirée de la page
@@ -25725,6 +25782,7 @@
                         volRow.range.value = String(vol);
                         fillRange(volRow.range);
                         volRow.value.textContent = vol + " %";
+                        paintYtMute(vol);
                     }
                 }
                 if (ytPlayer.getPlaybackRate) {
