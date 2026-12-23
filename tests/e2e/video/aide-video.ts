@@ -88,7 +88,6 @@ function apiFausse(origineLecteur: string, reglages: ReglagesFaux): string {
     },
     getAvailablePlaybackRates: function () { return S.cfg.vitesses; },
     seekTo: function (t, allow) { log(this._st.id, 'seek', t); this._st.time = Math.max(0, Math.min(this._st.duration, t)); this._st.since = Date.now(); },
-    unloadModule: function (m) { log(this._st.id, 'unloadModule', m); },
     destroy: function () { S.destroyed.push(this._st.id); }
   };
   S.regler = function (id, patch) { var p = S.players[id]; Object.keys(patch).forEach(function (k) { if (k === 'time') { p.time = patch[k]; p.since = Date.now(); } else p[k] = patch[k]; }); };

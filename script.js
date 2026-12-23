@@ -10942,7 +10942,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v299"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v300"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -25828,7 +25828,6 @@
                     + " ; au point du bouton « Ignorer » (bas-droite de l'image) : " + qui + " ; image " + Math.round(r.width) + "×" + Math.round(r.height) + geo;
             } catch (e) { return "diagnostic impossible"; }
         }
-        function noCaptions() { try { if (ytPlayer && ytPlayer.unloadModule) { ytPlayer.unloadModule("captions"); ytPlayer.unloadModule("cc"); } } catch (e) { /* lecteur pas prêt ou commande inconnue : sans importance */ } }
         card._ytPause = function () { try { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); } catch (e) {} }; // « Masquer les lecteurs » ou plus aucune vidéo : mise en pause
         loadYouTubeApi().then(function () {
             ytPlayer = new window.YT.Player(target, {
@@ -25840,10 +25839,9 @@
                         var st = e ? e.data : -1, now = Date.now();
                         ytState = st;
                         videoLog(vlabel + " : " + (YT_STATE_NAMES[st] || st));
-                        // v297 : pas de sous-titres. YouTube applique ceux du compte / du navigateur, y compris à l'image des publicités (qui passent par le même lecteur) ;
-                        // on décharge leur module à chaque démarrage de lecture ou de mise en mémoire (la pub arrive avant la vidéo). Commande non documentée, sans effet si absente.
+                        // Les sous-titres suivent le réglage du compte YouTube de l'utilisateur : l'embarqué n'offre aucun moyen sûr de les couper (la commande `unloadModule`
+                        // essayée en v297 n'avait aucun effet, retirée en v300). Le lecteur est laissé tranquille.
                         if (st === 1 || st === 3) {
-                            noCaptions();
                             // v299 : de quoi comprendre un bouton « Ignorer » introuvable : le lecteur annonce-t-il une pub, et QUOI se trouve au point où YouTube le place ?
                             var dg = diagPub();
                             if (dg !== lastDiag) { lastDiag = dg; videoLog(vlabel + " : " + dg); }
