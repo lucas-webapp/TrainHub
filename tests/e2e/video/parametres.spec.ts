@@ -78,7 +78,7 @@ test.describe('Vidéo : Paramètres › Vidéos @video', () => {
     await page.locator('.settings-action').filter({ hasText: 'Journal des vidéos' }).click();
     await expect(page.getByText(/^Journal des vidéos copié \(\d+ lignes?\)\.$/)).toBeVisible();
     const copie = await page.evaluate(() => (window as any).__copie as string);
-    expect(copie.split('\n')[0]).toBe('TrainHub — journal des vidéos');
+    expect(copie.split('\n')[0]).toMatch(/^TrainHub v\d+ — journal des vidéos$/);   // v299 : la version de l'appli en tête
     expect(copie).toMatch(/\| YouTube : lecture/);
   });
 

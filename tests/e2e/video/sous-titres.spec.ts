@@ -23,3 +23,14 @@ test.describe('Vidéo : sous-titres coupés @video', () => {
     expect(await V.nombreAppels(page, 'unloadModule')).toBe(0);
   });
 });
+
+test.describe('Vidéo : journal de diagnostic (bouton « Ignorer » introuvable) @video', () => {
+  test('au démarrage de la lecture, le journal dit ce qui se trouve au point du bouton « Ignorer » (le lecteur) ', async ({ page, ouvrirAppli, baseURL }) => {
+    await V.ouvrirFicheVideo(page, ouvrirAppli, baseURL!);
+    await V.lecteurPret(page);
+    await V.carte(page).locator('.gs-yt-frame').scrollIntoViewIfNeeded();
+    await V.forcerEtat(page, V.ID, 1);
+    const j = await V.attendreJournal(page, /au point du bouton « Ignorer » \(bas-droite de l'image\) : IFRAME/);
+    expect(j.some((l) => /image \d+×\d+/.test(l))).toBe(true);
+  });
+});
