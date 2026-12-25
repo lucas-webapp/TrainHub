@@ -53,7 +53,7 @@ plan(16);
     const u = await ligne('u');
     check(/Environ 1 séance par mois\./.test(u) && !/tempo/i.test(u), '8. 3 séances / 3,3 mois → « Environ 1 séance par mois. », aucun tempo noté → pas de mention : « ' + u + ' »');
     const j = await ligne('j');
-    check(/^Jamais jouée en session depuis le/.test(j), '9. exercice jamais joué : « Jamais jouée en session… » inchangé');
+    check(/^Jamais joué en session depuis le/.test(j), '9. exercice jamais joué : « Jamais joué en session… » inchangé');
     check(await page.locator('.ex-last-played').count() === 5, '10. une légende par fiche ouverte');
     // un exercice SANS tempoGoal défini (anciens exercices : objectif tempo actif par défaut) montre aussi le tempo
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('trainhub.v1')); delete s.instruments[0].categories[0].exercises[0].tempoGoal; localStorage.setItem('trainhub.v1', JSON.stringify(s)); });

@@ -308,12 +308,10 @@ export async function dureeDeLaPrise(zone: Locator): Promise<number> {
 }
 export const boutonAccordeur = (page: Page) => page.locator('#tuner-btn');
 export const accordeur = (page: Page) => page.locator('.tuner-panel');
-/** Ouvre l'accordeur : bouton de la barre (ordinateur) ou entrée « Accordeur » du menu « Outils de musique » (téléphone, ≤ 700 px). */
+/** Ouvre l'accordeur : entrée « Accordeur » du menu « Outils de musique ». */
 export async function ouvrirAccordeur(page: Page) {
-  if (auTelephone(page)) {
-    await page.getByRole('button', { name: /^Outils de musique/ }).click();
-    await page.getByRole('menuitem', { name: 'Accordeur', exact: true }).click();
-  } else await boutonAccordeur(page).click();
+  await page.getByRole('button', { name: /^Outils de musique/ }).click();
+  await page.getByRole('menuitem', { name: 'Accordeur', exact: true }).click();
   await expect(accordeur(page)).toBeVisible();
 }
 export const noteAccordeur = (page: Page) => accordeur(page).locator('.tuner-note > span');

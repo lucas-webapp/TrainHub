@@ -112,7 +112,7 @@ test.describe('Paramètres au téléphone @parametres @mobile', () => {
     expect(Math.abs(actif - fond)).toBeGreaterThan(0.05);
   });
 
-  test('le bouton « Fermer » reste atteignable en bas, même sur la page la plus longue (Données) @critique', async ({ page, ouvrirAppli }) => {
+  test('le bouton « Fermer » reste atteignable en haut à droite, même sur la page la plus longue (Données) @critique', async ({ page, ouvrirAppli }) => {
     await ouvrirTelephone(page, ouvrirAppli);
     await P.onglet(page, 'Données').scrollIntoViewIfNeeded();
     await P.onglet(page, 'Données').tap();

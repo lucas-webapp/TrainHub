@@ -20,9 +20,12 @@ const eteint = async (page: Page, id: string) => { await expect.poll(async () =>
 test.describe('Boutons allumés de la barre du haut @outils', () => {
   test('chaque fenêtre d\'outil allume son bouton, et la fermer (Échap) l\'éteint @critique @ordinateur', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: bibliothequeType() });
-    for (const id of ['#metronome-btn', '#aides-btn', '#scales-btn', '#harmony-btn', '#tuner-btn', '#trash-btn', '#settings-btn']) {
+    const parMenu = (nom: string) => async () => { await page.getByRole('button', { name: 'Outils de musique' }).click(); await page.getByRole('menuitem', { name: nom }).click(); };
+    const direct = (id: string) => () => page.locator(id).click();
+    for (const [id, ouvrir] of [['#metronome-btn', direct('#metronome-btn')], ['#theory-btn', parMenu('Aides')], ['#theory-btn', parMenu('Gammes')], ['#theory-btn', parMenu('Harmonie')], ['#theory-btn', parMenu('Accordeur')],
+      ['#trash-btn', direct('#trash-btn')], ['#settings-btn', direct('#settings-btn')]] as const) {
       await eteint(page, id);
-      await page.locator(id).click();
+      await ouvrir();
       await allume(page, id);
       await page.keyboard.press('Escape');
       await expect(page.locator('.backups-panel')).toHaveCount(0);

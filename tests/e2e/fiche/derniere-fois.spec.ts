@@ -1,6 +1,6 @@
 // MODULE « fiche » — « DERNIÈRE FOIS JOUÉE » (légende en bas de la fiche ouverte). Observé en boîte noire (playwright-cli, 24/11/2026) : avec un journal de séances
 // (localStorage `trainhub.log.AAAA-MM`), une fiche ouverte dit « Dernière fois jouée : il y a 2 jours (dimanche 22 novembre). 1 séance en tout. Dernier tempo atteint : 90 BPM. »
-// ou « Jamais jouée en session depuis le <date> (début du journal). » ; sans journal, légende vide ; repliée, aucune légende ; l'objectif tempo décide de la mention du tempo.
+// ou « Jamais joué en session depuis le <date> (début du journal). » ; sans journal, légende vide ; repliée, aucune légende ; l'objectif tempo décide de la mention du tempo.
 // La date est figée par `page.clock.setFixedTime` (24/11/2026 10:00, Paris). Le détail des phrases (rythme par mois…) est tenu par le banc `derniere_ligne` (PLAN § 7).
 import { test, expect } from '../support/fixtures';
 import { boutonObjectif, espaceEntete, etatFiche, fiche, ilYaJours, journal, legendeJouee, MAINTENANT, ouvrirTechnique } from './aide-fiche';
@@ -27,11 +27,11 @@ test.describe('Fiche : « Dernière fois jouée » @fiche', () => {
     await expect(l).toContainText('Dernier tempo atteint : 100 BPM.');
   });
 
-  test('exercice jamais joué alors que le journal existe : « Jamais jouée en session depuis le … (début du journal) » @critique', async ({ page: p, ouvrirAppli }) => {
+  test('exercice jamais joué alors que le journal existe : « Jamais joué en session depuis le … (début du journal) » @critique', async ({ page: p, ouvrirAppli }) => {
     await p.clock.setFixedTime(MAINTENANT);
     const page = await ouvrirAppli({ etat: etatFiche(['Gamme', 'Jamais']), reglages: journal('2026-11', [seance(2, ['Gamme', 90])]) });
     await ouvrirTechnique(page);
-    await expect(legendeJouee(fiche(page, 'Jamais'))).toHaveText('Jamais jouée en session depuis le dimanche 22 novembre (début du journal).');
+    await expect(legendeJouee(fiche(page, 'Jamais'))).toHaveText('Jamais joué en session depuis le dimanche 22 novembre (début du journal).');
   });
 
   test('sans journal de séances : rien n\'est écrit (légende vide)', async ({ page: p, ouvrirAppli }) => {

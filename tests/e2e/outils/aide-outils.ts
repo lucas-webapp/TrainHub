@@ -1,6 +1,6 @@
 // MODULE « outils » — AIDES communes aux fichiers *.spec.ts du dossier (pas un test : le nom ne finit pas par .spec.ts).
 // Vocabulaire de l'appli, observé en boîte noire (playwright-cli et sondes Playwright, 04/12/2026) :
-//   quatre OUTILS DE MUSIQUE s'ouvrent depuis la barre du haut (ordinateur : boutons « Gammes et arpèges », « Harmonie », « Aides » ; téléphone : bouton « Outils de musique » puis un menu
+//   quatre OUTILS DE MUSIQUE s'ouvrent depuis la barre du haut (partout depuis v302 : bouton « Outils », nom accessible « Outils de musique », puis un menu
 //   « Gammes et arpèges / Harmonie / Aides (cercle des quintes…) / Accordeur ») ; l'accordeur relève du module `audio`. Chaque outil est une fenêtre flottante (`.scales-panel`,
 //   `.harmony-panel`, `.aides-panel`) POSÉE SUR UN VOILE (`.ctx-backdrop`) : un clic à côté ou Échap la ferme, on ne peut donc ouvrir qu'un outil à la fois. Au téléphone elle occupe tout l'écran.
 //   GAMMES ET ARPÈGES : instrument (Basse, Basse 5 cordes, Guitare, Piano), tonique (12 noms), liste « Gamme ou arpège » (`.scales-picker`, « … » ajoute les gammes rares), Intervalles / Notes,
@@ -29,10 +29,10 @@ export async function lireCle(page: Page, cle: string): Promise<any> {
 // Ouvrir et fermer
 // ---------------------------------------------------------------------------------------------------------------------------------
 export type Outil = 'gammes' | 'harmonie' | 'aides';
-const OUTILS: Record<Outil, { bouton: string; menu: string; panneau: string }> = {
-  gammes: { bouton: 'Gammes et arpèges', menu: 'Gammes et arpèges', panneau: '.scales-panel' },
-  harmonie: { bouton: 'Harmonie', menu: 'Harmonie', panneau: '.harmony-panel' },
-  aides: { bouton: 'Aides', menu: 'Aides (cercle des quintes…)', panneau: '.aides-panel' },
+const OUTILS: Record<Outil, { menu: string; panneau: string }> = {
+  gammes: { menu: 'Gammes et arpèges', panneau: '.scales-panel' },
+  harmonie: { menu: 'Harmonie', panneau: '.harmony-panel' },
+  aides: { menu: 'Aides (cercle des quintes…)', panneau: '.aides-panel' },
 };
 export const panneau = (page: Page, outil: Outil) => page.locator(OUTILS[outil].panneau);
 export const gammes = (page: Page) => page.locator('.scales-panel');
@@ -40,16 +40,10 @@ export const harmonie = (page: Page) => page.locator('.harmony-panel');
 export const aides = (page: Page) => page.locator('.aides-panel');
 export const de = (page: Page) => page.locator('.dice-panel');
 
-/** Le bouton de la barre qui ouvre l'outil (ordinateur seulement ; au téléphone c'est une entrée du menu « Outils de musique »). */
-export const boutonOutil = (page: Page, outil: Outil) => page.getByRole('button', { name: OUTILS[outil].bouton, exact: true });
 export const boutonMenuOutils = (page: Page) => page.getByRole('button', { name: /^Outils de musique/ });
 export async function ouvrirOutil(page: Page, outil: Outil) {
-  if (auTelephone(page)) {
-    await boutonMenuOutils(page).click();
-    await page.getByRole('menuitem', { name: OUTILS[outil].menu, exact: true }).click();
-  } else {
-    await boutonOutil(page, outil).click();
-  }
+  await boutonMenuOutils(page).click();
+  await page.getByRole('menuitem', { name: OUTILS[outil].menu, exact: true }).click();
   await expect(panneau(page, outil)).toBeVisible();
 }
 /** Ouvre l'appli sur un exercice quelconque (le fond de page ne compte pas) ; `reglages` : clés de localStorage posées avant le chargement. */

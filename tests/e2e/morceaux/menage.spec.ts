@@ -27,7 +27,7 @@ test.describe('Morceaux : Ménage @morceaux', () => {
     await expect(panneau(page).locator('.backups-title')).toHaveText('Ménage : artistes et titres en double');
     await expect(panneau(page).locator('.songs-cleanup-h')).toHaveText(['Artistes écrits de plusieurs façons', 'Exercices au même titre (à titre d\'information)']);
     await expect(panneau(page).locator('.gs-empty')).toHaveText(['Aucune variante repérée.', 'Aucun doublon de titre.']);
-    await panneau(page).locator('.songs-cleanup-close').click();
+    await panneau(page).getByRole('button', { name: 'Fermer', exact: true }).click();
     await expect(panneau(page)).toBeHidden();
   });
 
@@ -86,7 +86,7 @@ test.describe('Morceaux : Ménage @morceaux', () => {
     await expect.poll(() => nomsArtistesListe(page)).toEqual(['Beatles', 'Red Hot Chili Peppers']);   // « RHCP », « The Beatles » et les deux « Led Zep… » n'ont qu'un morceau : à plat
     await ouvrirMenage(page);
     await groupes(page).filter({ hasText: 'RHCP' }).locator('.songs-cleanup-go').click();
-    await panneau(page).locator('.songs-cleanup-close').click();
+    await panneau(page).getByRole('button', { name: 'Fermer', exact: true }).click();
     await expect(effectif(page)).toHaveText('9 morceaux');
     await expect.poll(async () => (await chapitreEnregistre(page)).exercises.filter((e: any) => e.artist === 'Red Hot Chili Peppers').length).toBe(3);
     expect(await titresEnregistres(page)).toContain('Red Hot Chili Peppers - By the Way');

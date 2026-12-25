@@ -3655,14 +3655,23 @@ button.audio-tab-x:hover { opacity: 1; background: rgba(var(--ov), .12); }
 .audio-player-dock .audio-top { display: contents; }
 .audio-player-dock .audio-tabs { order: 0; flex: 1 1 100%; }
 .audio-player-dock .audio-empty-hint { order: 3; flex: 1 1 200px; }
-.audio-player-dock .audio-title { order: 1; flex: 0 1 190px; min-width: 100px; cursor: default; }
+.audio-player-dock .audio-title { order: 1; flex: .4 1 150px; min-width: 100px; max-width: 190px; cursor: default; }
 .audio-player-dock .audio-transport { order: 2; flex: none; }
 /* v277 : volume et vitesse plus larges (jauges de 62 et 77 px avant) ; la jauge de temps grandit moins vite pour leur laisser la place */
-.audio-player-dock .audio-time { order: 3; flex: 0.5 1 270px; min-width: 270px; } /* v298 : 270 px (190 avant) : la jauge de position garde au moins ~120 px une fois les horloges retirées */
+/* v302 : la somme des largeurs de départ (titre 150, temps 210) (+ volume 210, vitesse 250) doit tenir sur UNE ligne dès 1 260 px (270 px de temps en v298 la faisaient passer à deux lignes à 1 280) ;
+   210 px laissent encore ~125 px à la jauge de position une fois les horloges retirées. */
+.audio-player-dock .audio-time { order: 3; flex: 0.5 1 210px; min-width: 210px; }
 .audio-player-dock .audio-ctl { flex: 1 1 190px; min-width: 170px; max-width: 300px; }
-.audio-player-dock .audio-ctl-vol { order: 4; }
-.audio-player-dock .audio-ctl-rate { order: 5; flex: 1.5 1 265px; min-width: 235px; max-width: 460px; }
+.audio-player-dock .audio-ctl-vol { order: 4; flex-basis: 210px; } /* v302 : jauge d'au moins 120 px */
+.audio-player-dock .audio-ctl-rate { order: 5; flex: 1.5 1 250px; min-width: 235px; max-width: 460px; }
 .audio-player-dock .audio-actions { order: 6; margin-left: auto; }
+/* v302 : de 1 000 à 1 259 px, tout ne tient pas sur une ligne : titre, commandes et « détacher / fermer » en haut, les trois jauges dessous (sinon ces deux boutons tombent seuls à la ligne
+   et la jauge de volume se resserre à 109 px) */
+@media (min-width: 1000px) and (max-width: 1259px) {
+    .audio-player-dock .audio-title { flex: 1 1 60%; max-width: none; }
+    .audio-player-dock .audio-transport { order: 1; }
+    .audio-player-dock .audio-actions { order: 2; }
+}
 .audio-player-dock .audio-player-error { order: 7; flex: 1 1 100%; }
 html.audio-docked .layout { padding-bottom: calc(var(--audio-dock-h, 0px) + 12px); }
 html.audio-docked { scroll-padding-bottom: calc(var(--audio-dock-h, 0px) + 12px); }
@@ -4816,8 +4825,6 @@ button.dice-ex-btn:focus-visible { outline: 2px solid var(--accent); outline-off
   .top-bar .auth-area { flex: none; }
   .top-actions { flex: 1 1 100%; gap: 6px; margin: 0; align-items: stretch; }
   .top-actions > button { flex: 1 1 0 !important; min-width: 28px !important; height: var(--bar-h) !important; margin: 0 !important; padding: 0 !important; }
-  .top-actions > .free-bar .free-what { margin-right: auto; }
-  .top-actions > .free-bar { flex: 1 1 100% !important; margin: 0 !important; } /* chrono libre : sa propre ligne, les neuf boutons gardent leurs colonnes */
   .top-break { display: none !important; }
   .top-actions button .icon, .top-actions button.metronome-btn-highlight .icon { width: 20px; height: 20px; }
   .top-actions button.session-btn-highlight .icon { height: 18px; width: auto; }
@@ -5463,7 +5470,7 @@ button.img-viewer-btn.img-viewer-nav:active { transform: translateY(-50%); }
 .rec-wave button.rec-wave-btn, .rec-wave-tools button.rec-wave-btn, .rec-wave-zoom button.rec-wave-btn, .rec-wave-edges button.rec-wave-btn, .rec-wave-vol button.rec-wave-btn {
     flex: none; height: 32px; min-width: 0; padding: 0 11px; font-size: var(--fs-sm); font-weight: 700; border: 1px solid var(--border); background: transparent; color: var(--text-main); border-radius: var(--radius-sm);
 }
-.rec-wave button.rec-wave-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+@media (hover: hover) { .rec-wave button.rec-wave-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); } } /* au doigt, un bouton touché restait vert (v302) */
 .rec-wave button.rec-wave-btn:disabled { opacity: .42; cursor: not-allowed; }
 .rec-wave button.rec-wave-btn.rec-wave-play { color: var(--text-main); border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .rec-wave button.rec-wave-btn.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -5619,3 +5626,45 @@ button.rng-mute .icon { width: 18px; height: 18px; }
     .gs-session-actions > .gs-session-more-btn { font-size: var(--fs-lg); line-height: 1; }
     .gs-session-actions > .gs-session-play-btn .icon { width: 20px; height: 20px; }
 }
+
+/* ===== v302 : fermer au même endroit, menu « Outils », titres lisibles en clair ===== */
+/* Fermer : une croix en haut à droite de chaque fenêtre. La ligne n'a pas de hauteur (elle ne décale rien) et reste collée en haut quand le contenu défile ;
+   ce qui suit (titre, en-tête) lui laisse la place à droite. */
+.panel-x-row { position: sticky; top: 0; z-index: 6; flex: none; align-self: stretch; display: flex; justify-content: flex-end; height: 0; margin: 0 -6px -12px 0; }
+.panel-x-row + * { padding-right: 34px; }
+.panel-x-row + input { padding-right: 10px; margin-right: 34px; width: auto; }
+:is(.aides-panel, .tuner-panel) > .panel-x-row + * { padding-left: 34px; }
+button.panel-x { flex: none; box-sizing: border-box; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; color: var(--text-muted); background: var(--card-bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+button.rec-close, button.dice-close { border: 1px solid var(--border); }
+button.panel-x:hover { color: var(--text-main); border-color: var(--text-muted); }
+.panel-x-row > button.panel-x { margin-top: -4px; }
+.panel-x-row:has(+ :is(.gs-title-row, .settings-head, .scales-head)) > button.panel-x { margin-top: 1px; }
+@media (max-width: 700px) {
+    .panel-x-row { margin: 0 0 -10px; }
+    .panel-x-row:has(+ *) > button.panel-x, .panel-x-row:has(+ :is(.gs-title-row, .settings-head, .scales-head)) > button.panel-x { margin-top: -8px; }
+    .panel-x-row > button.panel-x { width: 44px; height: 44px; margin-top: -8px; font-size: 18px; color: var(--text-main); }
+    .panel-x-row + * { padding-right: 52px; min-height: 30px; }
+    /* les fenêtres qui avaient déjà leur croix (enregistreur, « Modifier le son », harmonie, dés) : même taille au doigt */
+    .backups-panel button:is(.rec-close, .harm-close, .dice-close) { width: 44px; height: 44px; font-size: 18px; color: var(--text-main); border: 1px solid var(--border); }
+    .panel-x-row + input { padding-right: 10px; margin-right: 52px; }
+    :is(.aides-panel, .tuner-panel) > .panel-x-row + * { padding-left: 52px; }
+    .metronome-panel:not(.panel-docked) .metro-header-row > button.panel-x { width: 38px; height: 38px; font-size: 16px; }
+    .gs-history-wide > .panel-x-row + .gs-title-row { gap: 6px; font-size: var(--fs-base); }
+}
+/* Aides, gammes, harmonie et accordeur : dans le menu « Outils » partout (les boutons restent dans la page, le menu s'en sert). */
+.in-tools { display: none !important; }
+.top-bar button.tools-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; }
+@media (max-width: 760px) {
+    .top-bar button.tools-btn > span { display: none; }
+    /* Chrono libre sur la ligne de l'espace, à la place de « ＋ » et « ✎ » */
+    .top-bar > .free-bar { flex: none; gap: 4px; padding: 0 3px 0 8px; }
+    .top-bar > .free-bar .free-time { font-size: 1rem; }
+    .top-bar:has(> .free-bar) .instrument-select-wrap > .icon-btn { display: none; }
+}
+/* Écran moyen : pendant le chrono libre, les boutons du haut perdent leur texte (icônes seules) pour que tout tienne sur la même ligne, au lieu de décaler la page */
+@media (min-width: 1000px) and (max-width: 1400px) { .top-actions:has(> .free-bar) > button > span { display: none; } }
+/* Thème clair : « Exercices » / « Morceaux » (volet de gauche) et « ＋ Note » étaient presque effacés (contraste 2,0 à 3,3) */
+:root[data-theme="light"] .tree-zone { --zt: var(--text-dim); }
+:root[data-theme="light"] :is(.folder-note-add, .ex-note-add) { opacity: 1; }
+/* Premier niveau d'un chapitre : le grand titre suffit, le fil d'Ariane ne répète plus le même nom */
+@media (min-width: 880px) { .breadcrumb:not(:has(.crumb-sep)):has(+ .content-heading > h2) { display: none; } }

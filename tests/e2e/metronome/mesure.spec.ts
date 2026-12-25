@@ -22,9 +22,10 @@ test.describe('Métronome : mesure et accents @metronome', () => {
     });
   }
 
-  test('« None » : aucun temps accentué (plus de pavé d\'accents) ; une formule le rétablit', async ({ page, ouvrirAppli }) => {
+  test('« Aucun » : aucun temps accentué (plus de pavé d\'accents) ; une formule le rétablit', async ({ page, ouvrirAppli }) => {
     await ouvrirMetro(ouvrirAppli);
     await ouvrir(page);
+    await expect(formuleAucune(page)).toHaveText('Aucun');
     await formuleAucune(page).click();
     await expect(pastilles(page)).toHaveCount(0);
     await attendreEtat(page, (m) => m.rhythmLabel, 'None');

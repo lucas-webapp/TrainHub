@@ -67,7 +67,7 @@ async function ouvrirHistorique(page) {
         check(/Dernière fois jouée : il y a 2 jours \(\p{L}+ \d+ \p{L}+\)\. 2 séances en tout\./u.test(t1) && !/session libre|depuis le/.test(t1), 'A. « Gamme lente » : il y a 2 jours (date), 2 séances en tout (journal de moins d\'un mois), sans le détail de la session : « ' + t1 + ' »');
         check(await page.locator('.exercise[data-ex-id="t1"] .ex-last-played').evaluate(e => { const d = e.closest('.exercise-details') || e.parentElement; return d.lastElementChild === e; }), 'A. la ligne est bien tout en bas de la fiche ouverte');
         await ouvrirFiche(page, 't2');
-        check(/Jamais jouée en session depuis le/.test(await derniere(page, 't2').innerText()), 'A. « Legato » (jamais joué) : « Jamais jouée en session depuis le… »');
+        check(/Jamais joué en session depuis le/.test(await derniere(page, 't2').innerText()), 'A. « Legato » (jamais joué) : « Jamais joué en session depuis le… »');
         await ouvrirFiche(page, 't3');
         const t3 = (await derniere(page, 't3').innerText()).replace(/\s+/g, ' ');
         check(/il y a 20 jours/.test(t3) && /1 séance en tout\./.test(t3) && !/Session vitesse/.test(t3), 'A. « Arpèges » : il y a 20 jours, 1 séance en tout : « ' + t3 + ' »');

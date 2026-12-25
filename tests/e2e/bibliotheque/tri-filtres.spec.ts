@@ -1,6 +1,6 @@
 // MODULE « bibliotheque » — TRI ET FILTRES de la liste d'exercices d'un dossier.
 // Observé en boîte noire (playwright-cli, 23/11/2026) : au-dessus de la liste, une barre : « Tri » (Ordre manuel, A → Z, Z → A, Création : récents d'abord /
-// anciens d'abord, Modifiés récemment), « Pièces jointes » (PJ : toutes / Avec PJ / Sans PJ), « Notes » (Notes : toutes / Avec notes / Sans notes) et trois boutons
+// anciens d'abord, Modifiés récemment), « Pièces jointes » (Fichiers : tous / Avec fichiers / Sans fichier), « Notes » (Notes : toutes / Avec notes / Sans notes) et trois boutons
 // à bascule : ★ Favoris, ● En cours, Avec vidéo. Au téléphone (v301) la barre se déplie par « Trier et filtrer » (`ouvrirFiltres` ; mobile/dossier-session.spec.ts). Le tri et les filtres ne changent que l'AFFICHAGE : l'ordre enregistré est celui du glisser-déposer.
 import { test, expect } from '../support/fixtures';
 import {
@@ -103,13 +103,13 @@ test.describe('Tri et filtres @bibliotheque', () => {
     await attendreTitres(page, ['Mi', 'Do', 'Sol', 'La', 'Fa']);
   });
 
-  test('filtre « Pièces jointes » : sans pièce jointe tout est « Sans PJ », « Avec PJ » ne montre rien', async ({ ouvrirAppli }) => {
+  test('filtre « Pièces jointes » : sans pièce jointe tout est « Sans fichier », « Avec fichiers » ne montre rien', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
     await ouvrirFiltres(page);
-    await pj(page).selectOption({ label: 'Avec PJ' });
+    await pj(page).selectOption({ label: 'Avec fichiers' });
     await attendreTitres(page, []);
-    await pj(page).selectOption({ label: 'Sans PJ' });
+    await pj(page).selectOption({ label: 'Sans fichier' });
     await attendreTitres(page, ['Mi', 'Do', 'Sol', 'La', 'Fa']);
   });
 

@@ -1,4 +1,4 @@
-// MODULE « libre » — MISE EN PAGE : téléphone (≤ 700 px) et ordinateur. Observé en boîte noire (playwright-cli, 25/11/2026) : au téléphone la barre `#free-bar` prend toute la largeur sous l'en-tête
+// MODULE « libre » — MISE EN PAGE : téléphone (≤ 700 px) et ordinateur. Observé en boîte noire (playwright-cli, 25/11/2026) : au téléphone la barre `#free-bar` est sur la ligne de l'espace (v302)
 // (chrono, pause, arrêt) et les pastilles par exercice (`#free-recap`) sont masquées ; à partir de 701 px la barre est à gauche des boutons du haut et les pastilles s'affichent.
 // La fenêtre de fin doit tenir dans l'écran. Le bouton « Libre » est dans la rangée d'icônes du haut dans les deux cas.
 import { test, expect } from '../support/fixtures';
@@ -52,13 +52,14 @@ test.describe('Libre : téléphone @libre', () => {
     expect(garde.bloquees).toEqual([]);
   });
 
-  test('au téléphone : la barre prend toute la largeur, les pastilles par exercice sont masquées, chrono et boutons restent utilisables @mobile', async ({ page, ouvrirAppli }) => {
+  test('au téléphone : la barre est sur la ligne de l\'espace (v302), les pastilles par exercice sont masquées, chrono et boutons restent utilisables @mobile', async ({ page, ouvrirAppli }) => {
     await ouvrirLibre(page, ouvrirAppli);
     await demarrerSur(page, 'Alpha');
     await ecouler(page, sec(6));
-    const b = await barre(page).boundingBox();
-    const l = await largeurEcran(page);
-    expect(b!.width).toBeGreaterThan(l * 0.85);
+    await dansLEcran(page, barre(page), 'barre');
+    const b = (await barre(page).boundingBox())!, e = (await page.getByRole('combobox', { name: 'Espace' }).boundingBox())!;
+    expect(b.x, 'à droite de l\'espace').toBeGreaterThanOrEqual(e.x + e.width);
+    expect(Math.abs(b.y - e.y), 'même ligne que l\'espace').toBeLessThan(6);
     await expect(chrono(page)).toBeVisible();
     await expect(boutonPause(page)).toBeVisible();
     await expect(boutonArret(page)).toBeVisible();
@@ -105,7 +106,7 @@ test.describe('Libre : ordinateur @libre', () => {
     await sansDefilementHorizontal(page);
   });
 
-  test('en rétrécissant la fenêtre : barre compacte et pastilles à grande largeur, barre pleine largeur sans pastilles à 700 px @ordinateur', async ({ page, ouvrirAppli }) => {
+  test('en rétrécissant la fenêtre : barre compacte et pastilles à grande largeur, barre sur la ligne de l\'espace sans pastilles à 700 px @ordinateur', async ({ page, ouvrirAppli }) => {
     await ouvrirLibre(page, ouvrirAppli);
     await demarrerSur(page, 'Alpha');
     await ecouler(page, sec(8));
@@ -119,7 +120,8 @@ test.describe('Libre : ordinateur @libre', () => {
     expect((await barre(page).boundingBox())!.width).toBeLessThan(400);
     await page.setViewportSize({ width: 700, height: 900 });
     await laisserPasser(page, 1000);
-    expect((await barre(page).boundingBox())!.width).toBeGreaterThan(700 * 0.85);   // la mise en page du téléphone : barre sous l'en-tête, pleine largeur
+    const espace = (await page.getByRole('combobox', { name: 'Espace' }).boundingBox())!;
+    expect(Math.abs((await barre(page).boundingBox())!.y - espace.y)).toBeLessThan(6);   // la mise en page du téléphone (v302) : barre sur la ligne de l'espace
     await expect(chrono(page)).toBeVisible();
     await expect(boutonPause(page)).toBeVisible();
     await sansDefilementHorizontal(page);

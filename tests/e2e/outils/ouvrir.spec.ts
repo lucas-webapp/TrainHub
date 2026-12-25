@@ -1,7 +1,7 @@
 // MODULE « outils » — OUVRIR, FERMER, RETROUVER SES RÉGLAGES. Observé en boîte noire (04/12/2026) : chaque outil est une fenêtre flottante posée sur un voile ; un clic à côté, Échap ou « Fermer » (✕ pour
 // l'Harmonie) la ferme ; un seul outil à la fois ; les choix (instrument, tonique, gamme, Notes / Intervalles, 12 / 24 cases) sont gardés sur l'appareil (`trainhub.scalesPrefs.v1`) et ressortent après rechargement.
 import { test, expect } from '../support/fixtures';
-import { aides, auTelephone, boutonGamme, boutonOutil, choixInstrument, choixTonique, gammes, harmonie, lireCle, lireResume, ouvrirOutil, ouvrirOutils, panneau, regler, CLE_GAMMES, CLE_HARMONIE, type Outil } from './aide-outils';
+import { aides, auTelephone, boutonGamme, boutonMenuOutils, choixInstrument, choixTonique, gammes, harmonie, lireCle, lireResume, ouvrirOutil, ouvrirOutils, panneau, regler, CLE_GAMMES, CLE_HARMONIE, type Outil } from './aide-outils';
 
 const OUTILS: Array<[Outil, string]> = [['gammes', 'Gammes & arpèges'], ['harmonie', 'Harmonie'], ['aides', 'Cercle des quintes']];
 
@@ -24,7 +24,7 @@ test.describe('Outils : ouvrir et fermer @outils', () => {
     });
   }
 
-  test('« Fermer » ferme les Gammes et les Aides, « ✕ » ferme l\'Harmonie @critique', async ({ ouvrirAppli }) => {
+  test('la croix « ✕ » ferme les Gammes, les Aides et l\'Harmonie @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirOutil(page, 'gammes');
     await gammes(page).getByRole('button', { name: 'Fermer', exact: true }).click();
@@ -57,7 +57,7 @@ test.describe('Outils : ouvrir et fermer @outils', () => {
   test('un seul outil à la fois : tant qu\'une fenêtre est ouverte, le voile couvre les boutons de la barre @ordinateur', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirOutil(page, 'gammes');
-    const b = (await boutonOutil(page, 'harmonie').boundingBox())!;
+    const b = (await boutonMenuOutils(page).boundingBox())!;
     const dessus = await page.evaluate(([x, y]) => (document.elementFromPoint(x, y) as HTMLElement).className, [b.x + 5, b.y + 5]);
     expect(dessus).toContain('ctx-backdrop');
     await page.keyboard.press('Escape');

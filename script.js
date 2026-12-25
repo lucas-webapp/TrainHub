@@ -2393,6 +2393,7 @@
     var DUMBBELL_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>'; // dossier principal « Exercices »
     var SONGS_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="17" cy="16" r="3" fill="currentColor"/></svg>'; // chapitre de morceaux : note de musique devant le nom
     var ARCHIVE_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>';
+    var TRASH_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
     var FILE_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05 12.25 20.24a5 5 0 0 1-7.07-7.07l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
     var METRONOME_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 2.6h2.8l4.1 18.8H6.5Z"/><path d="M7.7 17h8.6"/><path d="M12.1 13.8 18.7 6.2"/></svg>';
     var METRO_PLAY_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5Z"/></svg>';
@@ -2823,7 +2824,7 @@
     function deleteExerciseGuarded(ex, folder, inst, after) {
         var u = exerciseUsage(ex.id);
         dlgConfirm({ title: "Supprimer « " + ex.title + " » ?", confirmLabel: "Supprimer", danger: true,
-            warnings: u.sessions.length ? [exerciseUsageText(u) + " Elles afficheront « exercice supprimé » à sa place."] : [],
+            warnings: u.sessions.length ? [exerciseUsageText(u) + (u.sessions.length > 1 ? " Elles afficheront" : " Elle affichera") + " « exercice supprimé » à sa place."] : [],
             note: "Récupérable dans la corbeille." }, function () {
             addToTrash("exercise", ex, { instrumentId: (inst || getActiveInstrument()).id, parentFolderId: folder.id });
             var i = folder.exercises.indexOf(ex);
@@ -5634,7 +5635,7 @@
             return s;
         }
         bar.appendChild(sel("Tri", EX_SORTS, view.sort, "sort"));
-        bar.appendChild(sel("Pièces jointes", [["", "PJ : toutes"], ["with", "Avec PJ"], ["without", "Sans PJ"]], view.att, "att"));
+        bar.appendChild(sel("Pièces jointes", [["", "Fichiers : tous"], ["with", "Avec fichiers"], ["without", "Sans fichier"]], view.att, "att"));
         bar.appendChild(sel("Notes", [["", "Notes : toutes"], ["with", "Avec notes"], ["without", "Sans notes"]], view.notes, "notes"));
         function chip(text, on, key) {
             var b = document.createElement("button");
@@ -5766,7 +5767,7 @@
     // (styles, techniques, états de travail) se gèrent à la main, par chapitre (ch.vocab) ; le dossier d'un artiste apparaît tout seul dès 2 morceaux.
     // ============================================================================================================================
     var SONG_ICON_ARTIST = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20.5c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg>';
-    var SONG_ICON_STYLE = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>';
+    var SONG_ICON_STYLE = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5v6.6a2 2 0 0 0 .6 1.4l7.4 7.4a2 2 0 0 0 2.8 0l6.1-6.1a2 2 0 0 0 0-2.8L13 4.1a2 2 0 0 0-1.4-.6H5A1.5 1.5 0 0 0 3.5 5Z"/><circle cx="8.2" cy="8.2" r="1.4" fill="currentColor" stroke="none"/></svg>'; // étiquette (v302 : la note de musique désigne déjà les Morceaux)
     var SONG_ICON_TECH = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c4 0 7 2.4 7 6 0 5-4.4 9.6-7 12-2.6-2.4-7-7-7-12 0-3.6 3-6 7-6z"/></svg>';
     var SONG_ICON_WORK = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>';
     var SONG_ICON_ALL = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>';
@@ -6468,9 +6469,6 @@
                 });
             }
             paint();
-            var foot = document.createElement("div"); foot.className = "songs-convert-foot";
-            var done = document.createElement("button"); done.type = "button"; done.className = "btn-ghost songs-cleanup-close"; done.textContent = "Fermer"; done.addEventListener("click", function () { close(); });
-            foot.appendChild(done); panel.appendChild(foot);
         });
     }
     function renderSongViewBar(inst, ch, pr, data, nSongs) {
@@ -7674,7 +7672,7 @@
         var pasteImgBtn = document.createElement("button");
         pasteImgBtn.type = "button";
         pasteImgBtn.className = "add-paste-btn";
-        pasteImgBtn.textContent = "Coller";
+        pasteImgBtn.textContent = "Image";
         pasteImgBtn.title = "Coller une capture ou une image copiée (ou Ctrl+V / ⌘V dans la fiche)";
         pasteImgBtn.addEventListener("click", function () { pasteImagesFromClipboard(ex); });
         addLinkRow.appendChild(pasteImgBtn);
@@ -7736,7 +7734,7 @@
         var idx = lastPlayedIndex();
         if (!idx.first) return ""; // journal vide : rien à dire
         var e = idx.by[ex.id];
-        if (!e) return "Jamais jouée en session depuis le " + lastPlayedDateText(idx.first) + " (début du journal).";
+        if (!e) return "Jamais joué en session depuis le " + lastPlayedDateText(idx.first) + " (début du journal).";
         var t = "Dernière fois jouée : " + lastPlayedAgoText(e.last) + " (" + lastPlayedDateText(e.last) + "). " + lastPlayedRateText(e.n, idx.first);
         if (e.bpm && tempoGoalOn(ex)) t += " Dernier tempo atteint : " + e.bpm + " BPM."; // seulement avec un objectif tempo
         return t;
@@ -9861,15 +9859,11 @@
         });
         panel.appendChild(list);
 
-        var closeRow = document.createElement("div");
-        closeRow.className = "backups-close-row";
         var closeBtn = document.createElement("button");
         closeBtn.type = "button";
         closeBtn.className = "btn-ghost";
-        closeBtn.textContent = "Fermer";
         closeBtn.addEventListener("click", closeBackupsPanel);
-        closeRow.appendChild(closeBtn);
-        panel.appendChild(closeRow);
+        placePanelClose(panel, closeBtn, dragHandle);
 
         var fitTimer = null;
         function closeBackupsPanel() {
@@ -10435,6 +10429,21 @@
         };
     }
 
+    // Fermer (v302) : une croix en haut à droite de TOUTES les fenêtres, qui reste en vue quand le contenu défile (ligne collante de hauteur nulle, voir .panel-x-row).
+    // Le métronome a déjà un en-tête avec ses boutons : la croix en est le dernier.
+    function placePanelClose(panel, btn, dragHandle) {
+        btn.classList.add("panel-x");
+        btn.textContent = "✕";
+        btn.title = "Fermer (Échap)";
+        btn.setAttribute("aria-label", "Fermer");
+        var metroHead = panel.querySelector(".metro-header-row");
+        if (metroHead) { metroHead.appendChild(btn); return; }
+        var row = document.createElement("div");
+        row.className = "panel-x-row";
+        row.appendChild(btn);
+        panel.insertBefore(row, dragHandle ? dragHandle.nextSibling : panel.firstChild);
+    }
+
     // Barre du haut (v301) : le bouton d'une fenêtre reste allumé tant qu'elle est ouverte (au téléphone, celui du menu qui la contient : « Outils » ou « ⋯ »).
     // Le lecteur audio et l'enregistreur suivent leur propre état (audioBtnSync, recEmit).
     var TOP_TOOL_PANELS = { "metronome-btn": ["metronome-panel"], "aides-btn": ["aides-panel"], "scales-btn": ["scales-panel"], "harmony-btn": ["harmony-panel"], "tuner-btn": ["tuner-panel"], "trash-btn": ["trash-panel"], "settings-btn": ["settings-panel"],
@@ -10579,13 +10588,7 @@
             refreshCollapseBtn();
             dockHeader.appendChild(collapseBtn);
             dockHeader.appendChild(closeBtn);
-        } else if (!floating && !(opts && opts.headerClose)) {
-            var closeRow = document.createElement("div");
-            closeRow.className = "backups-close-row";
-            closeBtn.textContent = "Fermer";
-            closeRow.appendChild(closeBtn);
-            panel.appendChild(closeRow);
-        }
+        } else if (!floating && !(opts && opts.headerClose)) placePanelClose(panel, closeBtn, dragHandle);
 
         // Contenu ajustable : tout sauf la poignée passe dans une boîte (taille dispo, sans zoom) qui
         // contient le contenu zoomé — voir fitPanelContentZoom.
@@ -11054,7 +11057,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v301"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v302"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -12746,7 +12749,7 @@
                 var btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "metro-mini-btn metro-formula-btn";
-                if (f.noAccent) { btn.textContent = f.label; btn.classList.add("metro-formula-none"); }
+                if (f.noAccent) { btn.textContent = "Aucun"; btn.classList.add("metro-formula-none"); }
                 else {
                     // Écrite comme en solfège : numérateur au-dessus du dénominateur (le « / » reste dans
                     // le texte pour les lecteurs d'écran, mais n'est pas dessiné).
@@ -21125,7 +21128,8 @@
                 if (session.archived) showToast("« " + session.name + " » archivée (onglet « Archivées »)");
                 save(); render();
             }
-            var delBtn = iconButton("✕", activeTab ? "Retirer de cet onglet (la session reste dans « Tout »)" : "Supprimer cette session", removeOrDelete);
+            // v302 : corbeille = supprimer ; le ✕ ne sert plus qu'à fermer ou à retirer (ici : retirer de l'onglet, la session reste dans « Tout »)
+            var delBtn = activeTab && !session.archived ? iconButton("✕", "Retirer de cet onglet (la session reste dans « Tout »)", removeOrDelete) : svgIconButton(TRASH_ICON_SVG, "Supprimer cette session", removeOrDelete);
             var archBtn = svgIconButton(ARCHIVE_ICON_SVG, session.archived ? "Désarchiver cette session (elle revient dans « Tout »)" : "Archiver cette session (masquée, jamais perdue : onglet « Archivées »)", toggleArchived);
             archBtn.classList.add("gs-session-archive-btn");
             if (session.archived) delBtn.title = "Supprimer définitivement cette session";
@@ -21765,7 +21769,7 @@
             var editLinksBtn = document.createElement("button");
             editLinksBtn.type = "button";
             editLinksBtn.className = "btn-ghost gs-edit-links-btn";
-            editLinksBtn.textContent = "Ouvrir les liens/PJ…";
+            editLinksBtn.textContent = "Ouvrir les liens et fichiers…";
             editLinksBtn.title = "Ouvrir d'un coup les liens et pièces jointes de la session, avant de la lancer";
             editLinksBtn.addEventListener("click", function () { gsOpenLinks(session, "edit"); });
             editToolsRow.appendChild(editLinksBtn);
@@ -23488,12 +23492,22 @@
         [tm, wh, pb, sp].forEach(function (n) { bar.appendChild(n); });
         var anchor = document.getElementById("free-btn"), actions = document.querySelector(".top-bar .top-actions");
         var recap = document.createElement("div"); recap.id = "free-recap"; recap.className = "free-recap";
-        if (actions) { actions.insertBefore(recap, actions.firstChild); actions.insertBefore(bar, actions.firstChild); } // sur la ligne des outils, collé à gauche
+        if (actions) actions.insertBefore(recap, actions.firstChild);
         if (anchor) anchor.classList.add("free-on");
         freeRecapEl = recap;
         freeBarEl = bar;
+        placeFreeBar();
         updateMetroDockMetrics();
     }
+    // Ordinateur : sur la ligne des outils, collé à gauche. Téléphone (v302) : sur la ligne de l'espace, à la place de « ＋ » et « ✎ » (rares, ils reviennent à l'arrêt) : la page ne descend plus d'une ligne.
+    var freeBarMq = window.matchMedia ? window.matchMedia("(max-width: 760px)") : null;
+    function placeFreeBar() {
+        if (!freeBarEl) return;
+        var actions = document.querySelector(".top-bar .top-actions"), auth = document.getElementById("auth-area");
+        if (freeBarMq && freeBarMq.matches && auth) auth.parentNode.insertBefore(freeBarEl, auth);
+        else if (actions) actions.insertBefore(freeBarEl, actions.firstChild);
+    }
+    if (freeBarMq && freeBarMq.addEventListener) freeBarMq.addEventListener("change", function () { placeFreeBar(); updateMetroDockMetrics(); });
     function freeHideBar() {
         var anchor = document.getElementById("free-btn");
         if (anchor) anchor.classList.remove("free-on");
