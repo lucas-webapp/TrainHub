@@ -131,9 +131,9 @@ test.describe('Défilement et glisser au doigt @mobile', () => {
 
   // MO-08 (gênant, intermittent ≈ 3 % des essais sous Chromium / Pixel 7, 6 sur 180 mesurés) : un balayage pour faire défiler qui COMMENCE SUR UNE LIGNE d'exercice intervertit parfois deux exercices voisins.
   // Journal des événements relevé : « pointerdown (x, 671) · pointercancel (0, 0) » — le navigateur reprend le geste pour défiler (pointercancel), l'appli semble le traiter comme un lâcher du glisser-déposer et déplace la ligne.
-  // Le même balayage commençant dans la marge de la page ne déplace jamais rien (test d'au-dessus). Pas de rejeu déterministe possible : `test.fixme` (bug intermittent), à corriger puis réactiver.
+  // Corrigé en v301 : au doigt, seule la poignée ⠿ déplace un exercice (`touchHandle` de `setupDragReorder`) ; le test, longtemps en `fixme`, est réactivé.
   test('balayer la liste au doigt en partant d\'une ligne d\'exercice ne déplace jamais d\'exercice', async ({ ouvrirAppli, page, browserName }) => {
-    test.fixme(true, browserName === 'webkit' ? 'ENV-MO-02 : pas de geste tactile réel sous le WebKit de Playwright.' : 'MO-08 : intermittent (≈ 3 %), un balayage qui part d\'une ligne intervertit parfois deux exercices voisins.');
+    test.fixme(browserName === 'webkit', 'ENV-MO-02 : pas de geste tactile réel sous le WebKit de Playwright.');
     const { avant, apres } = await balayerLaListe(page, ouvrirAppli, [60, 200, 330]);
     expect(apres).toEqual(avant);
   });
@@ -173,11 +173,16 @@ test.describe('Commandes sans survol @mobile', () => {
     const { etatSession } = await import('../session/aide-session');
     await ouvrirTel(ouvrirAppli, etatSession(['Alpha', 'Bravo', 'Charlie'], [{ nom: 'Matin', exercices: [['Alpha', 5], ['Bravo', 10]] }]));
     const cachees = (nom: string) => page.evaluate((nom) => [...document.querySelectorAll('button, a[href], [role=button], [role=tab], [role=radio], [role=switch], select, input:not([type=hidden])')]
-      .filter((e) => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 0 && b.height > 0 && b.left < innerWidth && (parseFloat(s.opacity) < 0.3 || (s.pointerEvents === 'none' && !(e as HTMLInputElement).disabled)); })
+      .filter((e) => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 0 && b.height > 0 && b.left < innerWidth && (parseFloat(s.opacity) < 0.3 || (s.pointerEvents === 'none' && !(e as HTMLInputElement).disabled && !e.matches('.exercise.collapsed .exercise-title'))); })   // titre d'une fiche FERMÉE : il laisse le toucher à sa ligne, qui ouvre (v301, essayé plus bas)
       .map((e) => `${nom} : ${e.getAttribute('aria-label') || e.getAttribute('title') || (e.textContent || '').trim().slice(0, 25) || e.className}`), nom);
     const trouvees: string[] = [...await cachees('bibliothèque')];
     await expect(ligneDepart(page, 'Alpha').getByPlaceholder('Coller un lien…')).toBeVisible();   // la fiche est dépliée au départ
     trouvees.push(...await cachees('fiche ouverte'));
+    await rangee(ligneDepart(page, 'Alpha')).evaluate((e) => (e.querySelector('.exercise-row-spacer') as HTMLElement).click());   // on la replie…
+    await expect(ligneDepart(page, 'Alpha')).toHaveClass(/collapsed/);
+    const t = (await ligneDepart(page, 'Alpha').locator('input.exercise-title').boundingBox())!;
+    if (page.context().browser()?.browserType().name() === 'webkit') await page.mouse.click(t.x + t.width / 2, t.y + t.height / 2); else await page.touchscreen.tap(t.x + t.width / 2, t.y + t.height / 2);
+    await expect(ligneDepart(page, 'Alpha'), 'toucher le titre d\'une fiche fermée l\'ouvre').not.toHaveClass(/collapsed/);   // … et toucher son titre la rouvre
     await boutonHaut(page, 'Session guidée').tap();
     await expect(page.getByRole('button', { name: '+ Nouvelle session' })).toBeVisible();
     trouvees.push(...await cachees('sessions'));

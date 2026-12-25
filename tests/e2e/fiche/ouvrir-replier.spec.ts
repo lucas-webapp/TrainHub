@@ -3,6 +3,7 @@
 // Ouvrir une fiche replie les autres (accordéon) ; replier n'en touche aucune autre. Les mesures au pixel (hauteurs, alignements) sont tenues par les bancs `notes_vides` et `barre_outils` (PLAN § 7) : ici, les PARCOURS.
 import { test, expect } from '../support/fixtures';
 import { attendreChamp, boutonNoteFixe, entete, espaceEntete, etatFiche, exo, fiche, noteFixe, ouvrirTechnique } from './aide-fiche';
+import { auTelephone } from '../bibliotheque/aide-bibliotheque';
 
 test.describe('Fiche : ouvrir et replier @fiche', () => {
   test('replier puis rouvrir une fiche en cliquant son en-tête : la barre d\'outils disparaît puis revient, et l\'état est gardé après rechargement @critique', async ({ ouvrirAppli, garde }) => {
@@ -60,6 +61,50 @@ test.describe('Fiche : ouvrir et replier @fiche', () => {
     await espaceEntete(fiche(page, 'Bravo')).click();
     await expect(ouverte('Bravo')).toBeVisible();
     await expect(ouverte('Alpha')).toBeHidden();
+  });
+
+  test('fiche fermée : un clic (ou un toucher) SUR LE TITRE ouvre la fiche, sans curseur dans le titre ; ouverte, le même clic le modifie (v301) @critique', async ({ ouvrirAppli }) => {
+    const page = await ouvrirAppli({ etat: etatFiche([{ titre: 'Alpha', ferme: true }, { titre: 'Bravo', ferme: true }]) });
+    await ouvrirTechnique(page);
+    const f = fiche(page, 'Alpha');
+    const titre = f.locator('input.exercise-title');
+    const milieu = async () => { const b = (await titre.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+    const tactile = await page.evaluate(() => navigator.maxTouchPoints > 0) && page.context().browser()?.browserType().name() === 'chromium';
+    if (tactile) await page.touchscreen.tap(...await milieu()); else await page.mouse.click(...await milieu());
+    await expect(f.getByPlaceholder('Coller un lien…')).toBeVisible();
+    await attendreChamp(page, 'Alpha', 'collapsed', false);
+    await expect(titre).not.toBeFocused();
+    expect(await page.evaluate(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')), 'aucun champ actif : le clavier du téléphone ne sort pas').toBe(false);
+    // Ouverte : le clic sur le titre y met le curseur, et la fiche reste ouverte.
+    await page.mouse.click(...await milieu());
+    await expect(titre).toBeFocused();
+    await expect(f.getByPlaceholder('Coller un lien…')).toBeVisible();
+    expect((await exo(page, 'Alpha')).title).toBe('Alpha');
+  });
+
+  test('fiche fermée : « Renommer… » (clic droit ou appui long SUR LE TITRE) renomme sans ouvrir la fiche (v301)', async ({ ouvrirAppli }) => {
+    const page = await ouvrirAppli({ etat: etatFiche([{ titre: 'Alpha', ferme: true }, { titre: 'Bravo', ferme: true }]) });
+    await ouvrirTechnique(page);
+    const f = fiche(page, 'Alpha');
+    const b = (await f.locator('input.exercise-title').boundingBox())!;
+    const menu = page.getByRole('menu');
+    if (auTelephone(page)) {
+      // Un doigt posé sur le titre : l'événement arrive à la ligne, le titre le laisse passer.
+      const cible = await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y)!;
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 }));
+        return el.tagName;
+      }, [b.x + b.width / 2, b.y + b.height / 2]);
+      expect(cible).not.toBe('INPUT');
+      await expect(menu).toBeVisible();
+      await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'touch' })));
+    } else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: 'right' });
+    await menu.getByRole('button', { name: 'Renommer…' }).click();
+    const boite = page.getByRole('dialog');
+    await boite.getByRole('textbox').fill('Alpha renommé');
+    await boite.getByRole('textbox').press('Enter');
+    await expect(f.locator('input.exercise-title')).toHaveValue('Alpha renommé');
+    await expect.poll(async () => (await exo(page, 'Alpha renommé'))?.collapsed).toBe(true);
   });
 
   test('modifier le titre dans la fiche ouverte ne la replie pas, et le nouveau titre est enregistré', async ({ ouvrirAppli }) => {

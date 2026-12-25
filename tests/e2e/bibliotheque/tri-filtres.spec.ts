@@ -1,10 +1,10 @@
 // MODULE « bibliotheque » — TRI ET FILTRES de la liste d'exercices d'un dossier.
 // Observé en boîte noire (playwright-cli, 23/11/2026) : au-dessus de la liste, une barre : « Tri » (Ordre manuel, A → Z, Z → A, Création : récents d'abord /
 // anciens d'abord, Modifiés récemment), « Pièces jointes » (PJ : toutes / Avec PJ / Sans PJ), « Notes » (Notes : toutes / Avec notes / Sans notes) et trois boutons
-// à bascule : ★ Favoris, ● En cours, Avec vidéo. Le tri et les filtres ne changent que l'AFFICHAGE : l'ordre enregistré est celui du glisser-déposer.
+// à bascule : ★ Favoris, ● En cours, Avec vidéo. Au téléphone (v301) la barre se déplie par « Trier et filtrer » (`ouvrirFiltres` ; mobile/dossier-session.spec.ts). Le tri et les filtres ne changent que l'AFFICHAGE : l'ordre enregistré est celui du glisser-déposer.
 import { test, expect } from '../support/fixtures';
 import {
-  actionExercice, ajouterExercice, attendreTitres, champTitre, etatBibliotheque, exerciceEnregistre, lireEtat, ligneDepart, ouvrirChapitre, titresAffiches,
+  actionExercice, ajouterExercice, attendreTitres, champTitre, etatBibliotheque, exerciceEnregistre, lireEtat, ligneDepart, ouvrirChapitre, ouvrirFiltres, titresAffiches,
 } from './aide-bibliotheque';
 import type { Page } from '@playwright/test';
 
@@ -21,6 +21,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
   test('trier A → Z puis Z → A change l\'affichage, pas l\'ordre enregistré ; « Ordre manuel » le rend @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
+    await ouvrirFiltres(page);
     await attendreTitres(page, ['Mi', 'Do', 'Sol', 'La', 'Fa']);
     await expect(tri(page)).toHaveValue(/./);
 
@@ -42,6 +43,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
       await expect.poll(async () => (await exerciceEnregistre(page, t)).length).toBe(1);   // chaque création est enregistrée avant la suivante
     }
     await attendreTitres(page, ['Premier', 'Deuxième', 'Troisième']);
+    await ouvrirFiltres(page);
     await tri(page).selectOption({ label: "Création : récents d'abord" });
     await attendreTitres(page, ['Troisième', 'Deuxième', 'Premier']);
     await tri(page).selectOption({ label: "Création : anciens d'abord" });
@@ -51,6 +53,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
   test('tri « Modifiés récemment » : l\'exercice qu\'on vient de modifier passe en tête', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
+    await ouvrirFiltres(page);
     await champTitre(ligneDepart(page, 'La')).fill('La bémol');
     await champTitre(ligneDepart(page, 'La')).press('Enter');
     await expect.poll(async () => (await exerciceEnregistre(page, 'La bémol')).length).toBe(1);
@@ -61,6 +64,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
   test('le filtre ★ Favoris ne garde que les favoris, un second clic les rend tous @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
+    await ouvrirFiltres(page);
     await filtre(page, /★ Favoris/).click();
     await attendreTitres(page, ['Sol', 'Fa']);
     await expect(filtre(page, /★ Favoris/)).toHaveAttribute('aria-pressed', 'true');
@@ -74,6 +78,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
   test('le filtre ● En cours ne garde que les exercices en cours', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
+    await ouvrirFiltres(page);
     await actionExercice(page, ligneDepart(page, 'Do'), /Marquer « En cours »/);
     await actionExercice(page, ligneDepart(page, 'La'), /Marquer « En cours »/);
     await filtre(page, /● En cours/).click();
@@ -89,6 +94,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
   test('filtre « Notes » : Avec notes / Sans notes', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
+    await ouvrirFiltres(page);
     await notes(page).selectOption({ label: 'Avec notes' });
     await attendreTitres(page, ['Mi', 'Fa']);
     await notes(page).selectOption({ label: 'Sans notes' });
@@ -100,6 +106,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
   test('filtre « Pièces jointes » : sans pièce jointe tout est « Sans PJ », « Avec PJ » ne montre rien', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
+    await ouvrirFiltres(page);
     await pj(page).selectOption({ label: 'Avec PJ' });
     await attendreTitres(page, []);
     await pj(page).selectOption({ label: 'Sans PJ' });
@@ -109,6 +116,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
   test('un filtre sans résultat ne supprime rien : on le retire et tout est là', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
+    await ouvrirFiltres(page);
     await filtre(page, /Avec vidéo/).click();
     await attendreTitres(page, []);
     expect(await ordreEnregistre(page)).toEqual(['Mi', 'Do', 'Sol', 'La', 'Fa']);
@@ -121,6 +129,7 @@ test.describe('Tri et filtres @bibliotheque', () => {
     await ouvrirChapitre(page, 'Vide');
     await expect(tri(page)).toHaveCount(0);
     await ouvrirChapitre(page, 'Plein');
+    await ouvrirFiltres(page);
     await expect(tri(page)).toBeVisible();
   });
 });

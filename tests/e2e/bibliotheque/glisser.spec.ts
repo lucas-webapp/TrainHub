@@ -109,9 +109,20 @@ test.describe('Glisser-déposer @bibliotheque', () => {
     expect((await exerciceEnregistre(page, 'Arpèges'))[0].chemin).toBe('Basse › Improvisation');
   });
 
-  test('le titre d\'un exercice reste modifiable à la souris : cliquer dedans ne lance pas de glisser', async ({ ouvrirAppli }) => {
+  test('fiche fermée : prendre un exercice par son TITRE à la souris le déplace, sans ouvrir la fiche (v301) @ordinateur', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: cinq() });
     await ouvrirChapitre(page, 'Technique');
+    await glisser(page, ligneDepart(page, 'Quatre').locator('input.exercise-title'), rangee(ligneDepart(page, 'Deux')), 'haut');
+    await attendreTitres(page, ['Un', 'Quatre', 'Deux', 'Trois', 'Cinq']);
+    await expect.poll(() => ordreEnregistre(page)).toEqual(['Un', 'Quatre', 'Deux', 'Trois', 'Cinq']);
+    await expect(page.locator('#folder-container .exercise:not(.collapsed)')).toHaveCount(0);
+  });
+
+  test('le titre d\'une fiche ouverte se modifie à la souris : cliquer dedans ne lance pas de glisser', async ({ ouvrirAppli }) => {
+    const page = await ouvrirAppli({ etat: cinq() });
+    await ouvrirChapitre(page, 'Technique');
+    await rangee(ligneDepart(page, 'Deux')).click();   // v301 : fermée, un clic ouvre ; ouverte, un clic sur le titre le modifie
+    await expect(ligneDepart(page, 'Deux')).not.toHaveClass(/collapsed/);
     const champ = ligneDepart(page, 'Deux').locator('input.exercise-title');
     await champ.click();
     await expect(champ).toBeFocused();

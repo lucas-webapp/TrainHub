@@ -193,8 +193,10 @@ textarea { resize: vertical; min-height: 60px; width: 100%; }
     min-width: 0;
 }
 .top-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
-.top-actions button.active, .top-actions button.active:hover { border-color: var(--c-blue); background: color-mix(in srgb, var(--c-blue) 30%, transparent); color: var(--text-hi); }
-.top-actions button.active:hover { background: color-mix(in srgb, var(--c-blue) 40%, transparent); }
+/* Allumé (v301) = vert, comme partout ailleurs (onglets, puces choisies) : écran Session, entraînement libre en cours, ou fenêtre de l'outil ouverte (topToolsSync, script.js).
+   Le violet --eph reste au chrono libre et aux sessions éphémères ; le rouge à l'enregistrement en cours. */
+.top-actions button:is(.active, .free-on), .top-actions button:is(.active, .free-on):hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.top-actions button:is(.active, .free-on):hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 /* Le métronome est utilisé très souvent : on le distingue visuellement des autres icônes. */
 button.metronome-btn-highlight {
     color: var(--text-dim);
@@ -431,8 +433,11 @@ button.ex-collapse-all:hover { background: color-mix(in srgb, var(--chapter-acce
     max-width: 100%;
 }
 .exercise-title:focus { background: rgba(var(--ov), .04); outline: none; border-radius: 6px; }
-/* Le reste de la barre : clic = déplier/replier (voir renderExercise), le titre lui-même
-   ne fait plus toute la largeur pour laisser cette zone cliquable. */
+/* Fiche fermée (v301) : le titre laisse passer le clic, le toucher, l'appui long et le glisser à la ligne : un clic dessus OUVRE la fiche,
+   sans curseur ni clavier du téléphone. Fiche ouverte : un clic sur le titre le modifie. */
+.exercise.collapsed .exercise-title { pointer-events: none; }
+/* Le reste de la barre : clic = déplier/replier (voir renderExercise) ; fiche ouverte, le titre ne prend
+   pas toute la largeur pour laisser cette zone cliquable. */
 .exercise-row-spacer { flex: 1; align-self: stretch; min-width: 8px; }
 
 .exercise-drag-handle {
@@ -3106,7 +3111,6 @@ input.gs-rec-bpm { width: 58px; }
 .free-bar-run { border-color: var(--eph); background: color-mix(in srgb, var(--eph) 12%, transparent); }
 .free-bar-run .free-time { color: var(--eph); }
 .free-bar-paused .free-time { color: var(--text-dim); }
-button.free-btn.free-on { border-color: color-mix(in srgb, var(--eph) 55%, var(--border)); }
 .top-actions { flex: 1 1 auto; }
 .top-actions > .free-bar { margin-right: auto; }
 /* Récapitulatif en direct des exercices libres : nom au-dessus, durée en dessous ; une seule ligne, masqué sur petit écran */
@@ -5574,3 +5578,44 @@ button.rng-mute .icon { width: 18px; height: 18px; }
 .harm-vol-line input.harm-vol { flex: 1 1 140px; min-width: 120px; max-width: 320px; }
 /* v298 — contenu du métronome réduit pour tenir (zoom < 1) : l'en-tête (volume) et la ligne de volume du téléphone sont remis à leur taille normale (--ctl-z posé par fitPanelContentZoom). */
 .panel-fit-inner > .metro-header-row, .panel-fit-inner > .metro-volume-row { zoom: calc(var(--icon-z, 1) * var(--ctl-z, 1)); }
+
+/* ===== v301 : téléphone — voir ses exercices sans défiler, lancer une session sans viser ===== */
+.folders-strip, .ex-head, .ex-view-ctl { display: contents; }
+.folder-row-count, .folder-add-chip, button.ex-view-toggle, .gs-session-more-btn { display: none; }
+@media (max-width: 700px) {
+    #folder-container { gap: 12px; }
+    .folder-browser-vertical, .folder-browser-horizontal { gap: 12px; }
+    .folder-browser-horizontal .folders-group { border-bottom: none; padding-bottom: 0; }
+
+    /* « ＋ Note » sur la ligne du titre, à droite */
+    .breadcrumb > .folder-note-add { margin-left: auto; align-self: center; min-height: 32px; padding: 0 12px; }
+    .folder-note:empty, .folder-note-wrap:has(> .folder-note:only-child:empty) { display: none; }
+
+    /* Sous-dossiers : une ligne de pastilles à faire glisser, « ＋ » au bout. Elle va jusqu'aux bords de l'écran : une pastille coupée montre qu'il y a une suite. */
+    .folders-group > .section-label, .folders-group > .add-category-row { display: none; }
+    .folders-strip { display: flex; align-items: stretch; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: -10px; padding: 2px 10px; }
+    .folders-strip::-webkit-scrollbar { display: none; }
+    .folders-strip > .folders-wrap { display: flex; flex-direction: row; gap: 8px; flex: none; }
+    .folders-strip .folder-row, .folder-row.drag-ghost { flex: none; box-sizing: border-box; min-height: 44px; max-width: 62vw; padding: 0 14px; touch-action: manipulation; }
+    .folder-row.drag-ghost { touch-action: none; }
+    :is(.folders-strip .folder-row, .folder-row.drag-ghost) > :is(.folder-icon, .folder-edit-btn) { display: none; }
+    :is(.folders-strip .folder-row, .folder-row.drag-ghost) > .folder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .folder-row-count { display: inline; flex: none; font-size: var(--fs-xs); font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .folder-add-chip { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px dashed var(--border); border-radius: 8px; background: transparent; color: var(--text-muted); font-size: var(--fs-sm); font-weight: 700; }
+
+    /* « Exercices » et « Trier et filtrer » sur la même ligne ; les réglages se déplient dessous */
+    .ex-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .ex-head:empty { display: none; }
+    .ex-head > .ex-view-bar { display: contents; }
+    button.ex-view-toggle { display: inline-flex; align-items: center; margin-left: auto; min-height: 44px; padding: 0 14px; font-size: var(--fs-sm); font-weight: 700; color: var(--text-main); background: transparent; }
+    button.ex-view-toggle-on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    .ex-view-ctl { display: none; }
+    .ex-view-open > .ex-view-ctl { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+    /* Liste des sessions : « Lancer » en 44 px au bout de la ligne, le reste dans « ⋯ » */
+    .gs-session-actions { gap: 8px; align-items: center; }
+    .gs-session-actions > :is(.gs-session-links-btn, .gs-session-archive-btn, .gs-session-del-btn) { display: none; }
+    .gs-session-actions > :is(.gs-session-more-btn, .gs-session-play-btn) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; }
+    .gs-session-actions > .gs-session-more-btn { font-size: var(--fs-lg); line-height: 1; }
+    .gs-session-actions > .gs-session-play-btn .icon { width: 20px; height: 20px; }
+}

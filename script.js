@@ -4229,8 +4229,15 @@
         Array.prototype.forEach.call(document.querySelectorAll(".drop-hover"), function (el) { el.classList.remove("drop-hover"); });
     }
 
-    function setupDragReorder(container, itemSelector, getArray, axis, opts) {
+    // `axisOpt` : "x", "y", "xy" ou une fonction qui le dit au début du geste (rangée au téléphone, cartes à l'ordinateur).
+    // `opts.hold` (fonction) : si elle répond vrai, un balayage du doigt fait défiler la rangée ; pour déplacer un élément, on appuie longuement
+    // (son menu s'ouvre) puis on glisse sans lever le doigt : le menu se referme et l'élément suit.
+    function setupDragReorder(container, itemSelector, getArray, axisOpt, opts) {
         touchNoSelect(container);
+        var axis = axisOpt, holding = false;
+        if (opts && opts.hold) container.addEventListener("touchmove", function (e) { // sinon le navigateur reprend le geste pour défiler
+            if (holding && dragEl && (moved || openMenu) && e.cancelable) e.preventDefault();
+        }, { passive: false });
         var dragEl = null;
         var hoverTarget = null;
         var ghost = null;
@@ -4273,7 +4280,10 @@
 
         container.addEventListener("pointerdown", function (e) {
             if (e.button !== undefined && e.button !== 0) return; // clic droit : menu contextuel, pas de glisser
-            if (opts && opts.mouseOnly && e.pointerType && e.pointerType !== "mouse") return; // au doigt, le glisser gênerait le défilement
+            var byTouch = !!e.pointerType && e.pointerType !== "mouse";
+            if (opts && opts.mouseOnly && byTouch) return; // au doigt, le glisser gênerait le défilement
+            // opts.touchHandle : au doigt, seule la poignée déplace ; un balayage parti du reste de la ligne (titre compris) ne fait que défiler.
+            if (opts && opts.touchHandle && byTouch && !(e.target.closest && e.target.closest(opts.touchHandle))) return;
             // Les boutons/champs internes (chevron, "+", saisie) gardent leur propre clic — sauf ceux où le glisser est permis
             // (opts.dragFromButton : la vignette d'une image, le nom d'un fichier…).
             if (opts && opts.handle && !(e.target.closest && e.target.closest(opts.handle))) return; // glisser réservé à une poignée
@@ -4289,6 +4299,8 @@
             startX = e.clientX;
             startY = e.clientY;
             moved = false;
+            holding = byTouch && !!(opts && opts.hold && opts.hold());
+            axis = typeof axisOpt === "function" ? axisOpt() : axisOpt;
             window.addEventListener("pointermove", onMove);
             // Pas de capture du pointeur ici : dans un vrai navigateur, capturer dès l'appui
             // redirige le "click" final vers le nœud entier, ce qui rendait inopérants le
@@ -4304,8 +4316,13 @@
             if (!dragEl) return;
             if (!moved && e.buttons === 0 && e.pointerType === "mouse") { dragEl = null; window.removeEventListener("pointermove", onMove); return; } // relâché hors de la zone
             var delta = axis === "x" ? (e.clientX - startX) : axis === "xy" ? Math.max(Math.abs(e.clientX - startX), Math.abs(e.clientY - startY)) : (e.clientY - startY);
+            if (!moved && holding && !openMenu) { // pas encore d'appui long : dès que le doigt part, c'est un défilement
+                if (Math.max(Math.abs(e.clientX - startX), Math.abs(e.clientY - startY)) > LONG_PRESS_TOLERANCE) { dragEl = null; window.removeEventListener("pointermove", onMove); }
+                return;
+            }
             if (!moved && Math.abs(delta) < 10) return;
             if (!moved) {
+                if (holding) closeFolderMenu();
                 try { dragEl.setPointerCapture(e.pointerId); } catch (err) {}
                 try { window.getSelection().removeAllRanges(); } catch (err) {}
                 moved = true;
@@ -4328,6 +4345,10 @@
             }
             ghost.style.left = (e.clientX - grabOffsetX) + "px";
             ghost.style.top = (e.clientY - grabOffsetY) + "px";
+            if (holding && opts.scroller) { // au bord de la rangée : elle défile pour atteindre les éléments cachés
+                var sr = opts.scroller.getBoundingClientRect();
+                if (e.clientX < sr.left + 32) opts.scroller.scrollLeft -= 14; else if (e.clientX > sr.right - 32) opts.scroller.scrollLeft += 14;
+            }
 
             // Au-dessus d'un dossier de l'arborescence : on le met en évidence et on ne réordonne plus.
             if (opts && opts.onDropOnTarget) {
@@ -4436,7 +4457,12 @@
         }
 
         container.addEventListener("pointerup", finish);
-        container.addEventListener("pointercancel", finish);
+        container.addEventListener("pointercancel", function () {
+            var taken = holding && moved; // rangée qui défile : le navigateur a repris le geste (elle glissait encore sur son élan) : rien n'est déplacé
+            if (taken) { moved = false; hoverTarget = null; }
+            finish();
+            if (taken) render();
+        });
     }
 
     // ---- onglets réordonnables ----
@@ -5320,6 +5346,16 @@
         });
         return box;
     }
+    // « ＋ Note » : au téléphone (v301) sur la ligne du titre (fil d'Ariane), à droite ; ailleurs à sa place, au-dessus des sous-dossiers.
+    var folderNoteAdd = null;
+    function placeFolderNoteAdd() {
+        if (!folderNoteAdd) return;
+        (isMobilePanelLayout() ? $breadcrumb : folderNoteAdd.home).appendChild(folderNoteAdd.btn);
+    }
+    if (window.matchMedia) { // téléphone tourné : le bouton change de place, sans redessiner la page
+        var folderNoteMq = window.matchMedia("(max-width: 700px)"), folderNoteMove = function () { if (folderNoteAdd && folderNoteAdd.btn.isConnected) placeFolderNoteAdd(); };
+        if (folderNoteMq.addEventListener) folderNoteMq.addEventListener("change", folderNoteMove); else if (folderNoteMq.addListener) folderNoteMq.addListener(folderNoteMove);
+    }
     function folderNoteBlock(inst, nodes) {
         var folder = nodes[nodes.length - 1];
         var wrap = document.createElement("div");
@@ -5353,7 +5389,8 @@
                 add.textContent = "＋ Note";
                 add.title = "Un pense-bête pour ce dossier et ses sous-dossiers : texte, lien…";
                 add.addEventListener("click", showEdit);
-                own.appendChild(add);
+                folderNoteAdd = { btn: add, home: own };
+                placeFolderNoteAdd();
                 return;
             }
             var view = document.createElement("div");
@@ -5365,6 +5402,7 @@
         }
         function showEdit() {
             own.innerHTML = "";
+            if (folderNoteAdd && folderNoteAdd.home === own) { folderNoteAdd.btn.remove(); folderNoteAdd = null; }
             var ta = document.createElement("textarea");
             ta.className = "folder-note-edit";
             ta.value = folder.note || "";
@@ -5429,6 +5467,9 @@
 
         var foldersGroup = document.createElement("div");
         foldersGroup.className = "section-group folders-group";
+        // Téléphone (v301) : les sous-dossiers tiennent sur UNE ligne qu'on fait glisser, « ＋ » au bout (style.css, .folders-strip) ; ailleurs la rangée ne se voit pas (display: contents).
+        var strip = document.createElement("div");
+        strip.className = "folders-strip";
         if (currentFolder.folders.length) {
             var foldersLabel = document.createElement("div");
             foldersLabel.className = "section-label";
@@ -5439,10 +5480,12 @@
             currentFolder.folders.forEach(function (f, idx) {
                 foldersWrap.appendChild(renderFolderRow(inst, currentFolder.folders, f, idx, currentFolder.folders.length, path));
             });
-            foldersGroup.appendChild(foldersWrap);
-            setupDragReorder(foldersWrap, ".folder-row", function () { return currentFolder.folders; }, "y");
+            strip.appendChild(foldersWrap);
+            setupDragReorder(foldersWrap, ".folder-row", function () { return currentFolder.folders; }, function () { return isMobilePanelLayout() ? "x" : "y"; }, { hold: isMobilePanelLayout, scroller: strip });
         }
+        foldersGroup.appendChild(strip);
         if (depth < MAX_FOLDER_DEPTH) {
+            strip.appendChild(renderAddFolderChip(currentFolder));
             foldersGroup.appendChild(renderAddFolderForm(currentFolder));
         } else {
             // Sans ce message, le "+" disparaît simplement sans explication — on dirait un bug plutôt
@@ -5451,11 +5494,14 @@
 
         var exGroup = document.createElement("div");
         exGroup.className = "section-group exercises-group";
+        var exHead = document.createElement("div"); // téléphone : « Exercices » et « Trier et filtrer » sur la même ligne
+        exHead.className = "ex-head";
+        exGroup.appendChild(exHead);
         if (currentFolder.folders.length) {
             var exLabel = document.createElement("div");
             exLabel.className = "section-label";
             exLabel.textContent = "Exercices";
-            exGroup.appendChild(exLabel);
+            exHead.appendChild(exLabel);
         }
         var exercisesWrap = document.createElement("div");
         exercisesWrap.className = "exercises-wrap";
@@ -5465,7 +5511,7 @@
         var allVisible = currentFolder.exercises.filter(function (ex) { return !ex.archived; });
         var view = loadExView();
         var shown = applyExView(allVisible, view);
-        if (allVisible.length > 1) exGroup.appendChild(renderExViewBar(view, shown.length, allVisible.length));
+        if (allVisible.length > 1) exHead.appendChild(renderExViewBar(view, shown.length, allVisible.length, currentFolder.id));
         var openBarEx = renderOpenBar(shown);
         if (openBarEx) exGroup.appendChild(openBarEx);
         shown.forEach(function (ex) {
@@ -5481,6 +5527,7 @@
         // Réordonner à la main n'a de sens que dans l'ordre manuel et sans filtre : sinon l'ordre affiché
         // n'est pas l'ordre réel.
         if (exViewIsDefault(view)) setupDragReorder(exercisesWrap, ".exercise", function () { return currentFolder.exercises; }, "y", {
+            touchHandle: ".exercise-drag-handle",
             onDropOnTarget: function (el, destFolderId, x, y) {
                 var ex = currentFolder.exercises.filter(function (e) { return e.id === el.dataset.reorderId; })[0];
                 var dest = findFolderById(getActiveInstrument(), destFolderId);
@@ -5501,7 +5548,11 @@
         mainWrap.appendChild(foldersGroup);
         mainWrap.appendChild(exGroup);
         $folderContainer.appendChild(mainWrap);
+        // La rangée des sous-dossiers reste où on l'avait fait glisser quand la page se redessine.
+        if (folderStripPos.id === currentFolder.id) strip.scrollLeft = folderStripPos.x;
+        strip.addEventListener("scroll", function () { folderStripPos = { id: currentFolder.id, x: strip.scrollLeft }; }, { passive: true });
     }
+    var folderStripPos = { id: null, x: 0 };
 
     // ---------- tri et filtres de la liste d'exercices ----------
     // Réglage d'affichage propre à l'appareil (pas dans les données) : tri + filtres, valables pour tous
@@ -5546,9 +5597,28 @@
         if (cmp) out.sort(cmp);
         return out;
     }
-    function renderExViewBar(view, shownCount, totalCount) {
+    // Téléphone (v301) : ces réglages sont rangés derrière « Trier et filtrer », qui s'allume avec leur nombre quand ils changent la liste.
+    var exViewOpenFor = null; // dossier dont les réglages sont dépliés (téléphone)
+    function exViewCount(v) { return (v.sort !== "manual" ? 1 : 0) + (v.att ? 1 : 0) + (v.notes ? 1 : 0) + (v.video ? 1 : 0) + (v.fav ? 1 : 0) + (v.wip ? 1 : 0); }
+    function renderExViewBar(view, shownCount, totalCount, folderId) {
+        var root = document.createElement("div");
+        root.className = "ex-view-bar" + (exViewOpenFor === folderId ? " ex-view-open" : "");
+        var nOn = exViewCount(view);
+        var toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "ex-view-toggle" + (nOn ? " ex-view-toggle-on" : "");
+        toggle.textContent = "Trier et filtrer" + (nOn ? " · " + nOn : "");
+        toggle.setAttribute("aria-label", "Trier et filtrer" + (nOn ? " (" + nOn + " réglage" + (nOn > 1 ? "s actifs" : " actif") + ", " + shownCount + " sur " + totalCount + " affiché" + (shownCount > 1 ? "s" : "") + ")" : ""));
+        toggle.setAttribute("aria-expanded", exViewOpenFor === folderId ? "true" : "false");
+        toggle.addEventListener("click", function () {
+            exViewOpenFor = exViewOpenFor === folderId ? null : folderId;
+            root.classList.toggle("ex-view-open", exViewOpenFor === folderId);
+            toggle.setAttribute("aria-expanded", exViewOpenFor === folderId ? "true" : "false");
+        });
+        root.appendChild(toggle);
         var bar = document.createElement("div");
-        bar.className = "ex-view-bar";
+        bar.className = "ex-view-ctl";
+        root.appendChild(bar);
         function change(patch) { var nv = Object.assign({}, view, patch); saveExView(nv); render(); }
         function sel(label, options, value, key) {
             var s = document.createElement("select");
@@ -5590,7 +5660,7 @@
             reset.addEventListener("click", function () { saveExView({}); render(); });
             bar.appendChild(reset);
         }
-        return bar;
+        return root;
     }
 
     function renderFolderRow(inst, parentArray, folder, idx, total, path) {
@@ -5607,6 +5677,14 @@
         label.className = "folder-name";
         label.textContent = folder.name;
         row.appendChild(label);
+        if (state.settings.appearance.treeCounts !== false) { // téléphone seulement (style.css) : le même nombre que dans le bandeau des dossiers
+            var cnt = document.createElement("span");
+            cnt.className = "folder-row-count";
+            var nEx = countFolderExercises(folder);
+            cnt.textContent = String(nEx);
+            cnt.title = nEx + " exercice" + (nEx > 1 ? "s" : "");
+            row.appendChild(cnt);
+        }
         bindFolderMenu(row, function () { return parentArray; }, folder, inst);
 
         var editBtn = svgIconButton(PENCIL_ICON_SVG, "Renommer ce dossier", function (e) {
@@ -5657,6 +5735,26 @@
         wrap.appendChild(input);
         wrap.appendChild(btn);
         return wrap;
+    }
+    // Au téléphone (v301), le champ est remplacé par « ＋ », au bout de la rangée des sous-dossiers.
+    function renderAddFolderChip(currentFolder) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "folder-add-chip";
+        b.textContent = currentFolder.folders.length ? "＋" : "＋ Sous-dossier";
+        b.title = "Ajouter un sous-dossier";
+        b.setAttribute("aria-label", "Ajouter un sous-dossier");
+        b.addEventListener("click", function () {
+            dlgPrompt({ title: "Nouveau sous-dossier", message: "Dans « " + currentFolder.name + " »", placeholder: "Nom du sous-dossier…", confirmLabel: "Créer" }, function (name) {
+                ifNameFree(folderNameTaken(currentFolder.folders, name), "dossier", name, "Créer quand même", function () {
+                    currentFolder.folders.push(makeFolder(name));
+                    folderStripPos = { id: currentFolder.id, x: 1e6 }; // le nouveau dossier est au bout : on le montre
+                    save();
+                    render();
+                });
+            });
+        });
+        return b;
     }
 
     // ============================================================================================================================
@@ -6899,8 +6997,8 @@
         row.addEventListener("click", function (e) {
             if (suppressNextClick) { suppressNextClick = false; return; }
             if (exSelWantsClick(e)) { exSelClick(e, ex.id); return; } // Ctrl/⌘/Maj + clic, ou sélection en cours
-            // Le titre (et les boutons) gardent leur propre clic : cliquer le reste de la ligne
-            // déplie/replie les détails (remplace le chevron dédié, retiré pour épurer la ligne).
+            // Fiche fermée (v301) : toute la ligne ouvre, titre compris (il laisse passer le clic : style.css, .exercise.collapsed .exercise-title).
+            // Fiche ouverte : un clic sur le titre le modifie, le reste de la ligne replie. Les boutons gardent toujours leur propre clic.
             if (e.target.closest("button, input, textarea, select")) return;
             ex.collapsed = !ex.collapsed;
             if (!ex.collapsed) exCollapseOthers(ex.id); // un seul exercice ouvert à la fois : l'autre (ou tous les autres) se referme
@@ -6972,9 +7070,8 @@
         }
 
         // Espace vide entre le titre (qui ne prend que la largeur de son texte) et les boutons de
-        // droite : fait partie de la ligne cliquable pour déplier/replier, comme le reste de la
-        // barre. Sans lui, le titre en flex:1 occuperait toute la largeur et rendrait le clic sur
-        // "partout sauf le texte" impossible ailleurs qu'sur la petite poignée.
+        // droite. Fiche fermée, toute la ligne ouvre, titre compris ; fiche OUVERTE, le titre se modifie
+        // au clic : c'est cet espace qui permet de la replier sans viser la petite poignée.
         var spacer = document.createElement("span");
         spacer.className = "exercise-row-spacer";
         row.appendChild(spacer);
@@ -7102,10 +7199,12 @@
         }
 
         links.forEach(function (link) {
-            menu.appendChild(menuButton(link.label, function () {
+            var item = menuButton(link.label, function () {
                 closeFolderMenu(); // d'abord : l'action peut ouvrir une fenêtre ou un popover qu'il ne faut pas refermer aussitôt
                 if (link.open) link.open(); else openLinkSmart(link);
-            }));
+            });
+            if (link.danger) item.classList.add("ctx-danger");
+            menu.appendChild(item);
         });
 
         function onKey(e) { if (e.key === "Escape") closeFolderMenu(); }
@@ -10336,6 +10435,17 @@
         };
     }
 
+    // Barre du haut (v301) : le bouton d'une fenêtre reste allumé tant qu'elle est ouverte (au téléphone, celui du menu qui la contient : « Outils » ou « ⋯ »).
+    // Le lecteur audio et l'enregistreur suivent leur propre état (audioBtnSync, recEmit).
+    var TOP_TOOL_PANELS = { "metronome-btn": ["metronome-panel"], "aides-btn": ["aides-panel"], "scales-btn": ["scales-panel"], "harmony-btn": ["harmony-panel"], "tuner-btn": ["tuner-panel"], "trash-btn": ["trash-panel"], "settings-btn": ["settings-panel"],
+        "theory-btn": ["aides-panel", "scales-panel", "harmony-panel", "tuner-panel"], "more-btn": ["trash-panel"] };
+    function topToolsSync() {
+        Object.keys(TOP_TOOL_PANELS).forEach(function (id) {
+            var b = document.getElementById(id);
+            if (b) b.classList.toggle("active", TOP_TOOL_PANELS[id].some(function (c) { return !!document.querySelector(".backups-panel." + c); }));
+        });
+    }
+
     // `opts.fitContent` : fenêtre à contenu ajustable (voir fitPanelContentZoom) — réservé au
     // métronome pour l'instant ; les autres outils gardent un contenu qui fixe leur taille minimale.
     //
@@ -10414,6 +10524,7 @@
             if (fitFrame) cancelAnimationFrame(fitFrame);
             if (backdrop) backdrop.remove();
             panel.remove();
+            topToolsSync();
             document.removeEventListener("keydown", onKey, true);
             if (docked) {
                 releaseMetroDock();
@@ -10540,6 +10651,7 @@
             if (backdrop) document.body.appendChild(backdrop);
             document.body.appendChild(panel);
         }
+        topToolsSync();
 
         if (fitContent) {
             // Redimensionnement à la main : le zoom suit en direct. Changement de contenu (pavé
@@ -10942,7 +11054,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v300"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v301"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -21000,21 +21112,37 @@
                 });
                 linksBtn.classList.add("gs-session-links-btn");
             }
-            var delBtn = iconButton("✕", activeTab ? "Retirer de cet onglet (la session reste dans « Tout »)" : "Supprimer cette session", function () {
+            function removeOrDelete() {
                 if (activeTab && !session.archived) {
                     session.tabIds = session.tabIds.filter(function (id) { return id !== activeTab.id; });
                     save(); render();
                     return;
                 }
                 deleteSessionGuarded(session);
-            });
-            var archBtn = svgIconButton(ARCHIVE_ICON_SVG, session.archived ? "Désarchiver cette session (elle revient dans « Tout »)" : "Archiver cette session (masquée, jamais perdue : onglet « Archivées »)", function () {
+            }
+            function toggleArchived() {
                 session.archived = !session.archived;
                 if (session.archived) showToast("« " + session.name + " » archivée (onglet « Archivées »)");
                 save(); render();
-            });
+            }
+            var delBtn = iconButton("✕", activeTab ? "Retirer de cet onglet (la session reste dans « Tout »)" : "Supprimer cette session", removeOrDelete);
+            var archBtn = svgIconButton(ARCHIVE_ICON_SVG, session.archived ? "Désarchiver cette session (elle revient dans « Tout »)" : "Archiver cette session (masquée, jamais perdue : onglet « Archivées »)", toggleArchived);
             archBtn.classList.add("gs-session-archive-btn");
             if (session.archived) delBtn.title = "Supprimer définitivement cette session";
+            delBtn.classList.add("gs-session-del-btn");
+            // Téléphone (v301) : « Lancer » seul au bout de la ligne, en grand ; les autres actions sont dans ce menu (style.css montre l'un ou l'autre).
+            var moreBtn = iconButton("⋯", "Autres actions de la session", function () {
+                var items = [];
+                if (linksBtn) items.push({ label: "Liens et pièces jointes…", open: function () { gsOpenLinks(session, "list"); } });
+                items.push({ label: session.archived ? "Désarchiver" : "Archiver", open: toggleArchived });
+                items.push(activeTab && !session.archived ? { label: "Retirer de cet onglet", open: removeOrDelete } : { label: "Supprimer…", danger: true, open: removeOrDelete });
+                var r = moreBtn.getBoundingClientRect();
+                openLinksQuickMenu(r.left, r.bottom + 4, items);
+            });
+            moreBtn.classList.add("gs-session-more-btn");
+            moreBtn.setAttribute("aria-label", "Autres actions de la session");
+            moreBtn.setAttribute("aria-haspopup", "menu");
+            actions.appendChild(moreBtn);
             actions.appendChild(playBtn);
             if (linksBtn) actions.appendChild(linksBtn);
             actions.appendChild(archBtn);

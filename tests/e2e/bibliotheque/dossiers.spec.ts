@@ -1,19 +1,18 @@
 // MODULE « bibliotheque » — DOSSIERS (sous le chapitre, emboîtables) : créer, sous-dossier, renommer, déplacer, fusionner, dupliquer, supprimer, fil d'Ariane, note.
 // Observé en boîte noire (playwright-cli, 23/11/2026) : un dossier s'ouvre en cliquant sa ligne dans « Sous-dossiers » (zone principale, ordinateur ET téléphone) ;
-// le champ « Nouveau sous-dossier… » crée dedans ; son menu (clic droit / appui long) : Nouveau sous-dossier, Renommer, Dupliquer, Déplacer vers…,
+// « ＋ » (téléphone, v301) ou le champ « Nouveau sous-dossier… » (701 à 879 px) crée dedans ; son menu (clic droit / appui long) : Nouveau sous-dossier, Renommer, Dupliquer, Déplacer vers…,
 // Fusionner avec…, Supprimer. « Déplacer » et « Fusionner » ouvrent une fenêtre de choix (arbre des chapitres et dossiers) ; fusionner demande confirmation.
 // Le détail de la note de dossier est tenu par le banc `notedossier` (PLAN § 7) : ici seulement le parcours.
 import { test, expect } from '../support/fixtures';
 import {
-  arbre, bibliothequeType, chapitre, choisirAction, etatBibliotheque, fil, menuContextuel, message, ouvrirChapitre, ouvrirChemin, ouvrirDossier, ouvrirMenu, sousDossier, sousDossiers,
+  arbre, auTelephone, bibliothequeType, chapitre, choisirAction, etatBibliotheque, fil, menuContextuel, message, ouvrirChapitre, ouvrirChemin, ouvrirDossier, ouvrirMenu, sousDossier, sousDossiers,
   titreOuvert, titresAffiches, lireEtat, attendreTitres, annuler, ajouterExercice, confirmer,
 } from './aide-bibliotheque';
 import type { Noeud } from './aide-bibliotheque';
 import type { Locator, Page } from '@playwright/test';
 
 const champSousDossier = (page: Page) => page.getByPlaceholder('Nouveau sous-dossier…');
-/** Nouveau sous-dossier par le menu de l'élément parent (chapitre, ou ligne du dossier dans son parent) : marche partout. Observé : le champ
- *  « Nouveau sous-dossier… » n'est affiché qu'au téléphone ; l'appli ouvre le dossier qu'on vient de créer. */
+/** Nouveau sous-dossier par le menu de l'élément parent (chapitre, ou ligne du dossier dans son parent) : marche partout. L'appli ouvre le dossier qu'on vient de créer. */
 async function nouveauDossier(page: Page, parent: Locator, nom: string) {
   await ouvrirMenu(page, parent);
   await choisirAction(page, 'Nouveau sous-dossier');
@@ -59,17 +58,25 @@ test.describe('Dossiers @bibliotheque', () => {
     expect(garde.bloquees).toEqual([]);
   });
 
-  test('au téléphone, le champ « Nouveau sous-dossier… » crée un dossier ; un nom vide n\'en crée pas @mobile', async ({ ouvrirAppli }) => {
+  test('au téléphone, « ＋ » au bout des sous-dossiers en crée un ; un nom vide ou « Annuler » n\'en crée pas @mobile', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: bibliothequeType() });
     await ouvrirChapitre(page, 'Technique');
     await expect(sousDossiers(page)).toHaveText(['Rythme', 'Slap']);
-    await champSousDossier(page).fill('   ');
-    await champSousDossier(page).press('Enter');
+    await expect(champSousDossier(page)).toBeHidden();   // v301 : le champ a laissé la place à « ＋ »
+    const plus = page.getByRole('button', { name: 'Ajouter un sous-dossier' });
+    const boite = page.getByRole('dialog');
+    await plus.click();
+    await boite.getByRole('textbox').fill('   ');
+    await boite.getByRole('textbox').press('Enter');
     await expect(sousDossiers(page)).toHaveText(['Rythme', 'Slap']);
-    await champSousDossier(page).fill('Modes');
-    await champSousDossier(page).press('Enter');
+    await boite.getByRole('button', { name: 'Annuler' }).click();
+    await expect(boite).toBeHidden();
+    await expect(sousDossiers(page)).toHaveText(['Rythme', 'Slap']);
+    await plus.click();
+    await boite.getByRole('textbox').fill('Modes');
+    await boite.getByRole('textbox').press('Enter');
     await expect(sousDossiers(page)).toHaveText(['Rythme', 'Slap', 'Modes']);
-    await expect(champSousDossier(page)).toHaveValue('');
+    await expect(sousDossier(page, 'Modes')).toBeInViewport();
     expect((await chapitreTechnique(page)).dossiers.map((d) => d.nom)).toEqual(['Rythme', 'Slap', 'Modes']);
   });
 
@@ -85,8 +92,13 @@ test.describe('Dossiers @bibliotheque', () => {
   test('renommer un dossier par le crayon de sa ligne, puis par son menu ; le fil d\'Ariane et la liste suivent @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: bibliothequeType() });
     await ouvrirChapitre(page, 'Technique');
-    // Le crayon de la ligne du dossier.
-    await sousDossier(page, 'Rythme').getByRole('button', { name: 'Renommer ce dossier' }).click();
+    // Le crayon de la ligne du dossier (au téléphone, v301 : plus de crayon sur la pastille, l'action est dans l'appui long).
+    const crayon = sousDossier(page, 'Rythme').getByRole('button', { name: 'Renommer ce dossier' });
+    if (auTelephone(page)) {
+      await expect(crayon).toBeHidden();
+      await ouvrirMenu(page, sousDossier(page, 'Rythme'));
+      await choisirAction(page, 'Renommer');
+    } else await crayon.click();
     const menu = menuContextuel(page);
     await expect(menu.getByRole('textbox')).toHaveValue('Rythme');
     await menu.getByRole('textbox').fill('Rythmique');

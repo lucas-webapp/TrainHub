@@ -5,7 +5,7 @@ import { test, expect } from '../support/fixtures';
 import {
   actionSession, ajouterExercice, champNom, etapes, etatSession, ligneSession, lignesSessions, ongletListe, rondExercice, ouvrirSessions, sessionsEnregistrees, sessionEnregistree, lireEtat, boutonEnregistrer,
 } from './aide-session';
-import { confirmer } from '../bibliotheque/aide-bibliotheque';
+import { auTelephone, confirmer } from '../bibliotheque/aide-bibliotheque';
 
 const EXOS = ['Alpha', 'Bravo', 'Charlie'];
 const deux = () => etatSession(EXOS, [
@@ -68,7 +68,10 @@ test.describe('Session : gérer la liste @session', () => {
   test('archiver masque la session de la liste sans la perdre : elle est dans l\'onglet « Archivées »', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: deux() });
     await ouvrirSessions(page);
-    await ligneSession(page, 'Courte').getByRole('button', { name: /^Archiver cette session/ }).click();
+    if (auTelephone(page)) {   // v301 : au téléphone, l'archivage est dans « ⋯ »
+      await ligneSession(page, 'Courte').getByRole('button', { name: 'Autres actions de la session' }).click();
+      await page.getByRole('menu').getByRole('button', { name: 'Archiver' }).click();
+    } else await ligneSession(page, 'Courte').getByRole('button', { name: /^Archiver cette session/ }).click();
     await expect(ligneSession(page, 'Courte')).toHaveCount(0);
     expect((await sessionEnregistree(page, 'Courte'))?.archivee).toBe(true);
     await expect(ongletListe(page, /^Archivées/)).toBeVisible();

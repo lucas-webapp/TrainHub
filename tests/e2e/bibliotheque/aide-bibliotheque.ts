@@ -250,6 +250,13 @@ export async function ouvrirChemin(page: Page, chapitreNom: string, ...dossiers:
   await ouvrirChapitre(page, chapitreNom);
   for (const d of dossiers) await ouvrirDossier(page, d);
 }
+/** Tri et filtres : au téléphone (v301) ils sont rangés derrière « Trier et filtrer », qu'on déplie ; à l'ordinateur ils sont toujours là. */
+export async function ouvrirFiltres(page: Page) {
+  if (!auTelephone(page)) return;
+  const b = page.getByRole('button', { name: /^Trier et filtrer/ });
+  if (await b.getAttribute('aria-expanded') !== 'true') await b.click();
+  await expect(b).toHaveAttribute('aria-expanded', 'true');
+}
 /** Entrées fixes « Favoris » et « Archivés » : lignes de la colonne (ordinateur) ou pastilles de la barre (téléphone). */
 export const entreeFavoris = (page: Page) => auTelephone(page) ? page.locator('#chapter-bar .chapter-chip.virtual-favorites') : page.locator('#sidebar-tree .tree-row.virtual-favorites');
 export const entreeArchives = (page: Page) => auTelephone(page) ? page.locator('#chapter-bar .chapter-chip.virtual-archived') : page.locator('#sidebar-tree .tree-row.virtual-archived');
