@@ -5739,3 +5739,26 @@ button.panel-x:hover { color: var(--text-main); border-color: var(--text-muted);
 .rec-fine-body button.rec-wave-btn { flex: none; height: 32px; min-width: 0; padding: 0 11px; font-size: var(--fs-sm); font-weight: 700; border: 1px solid var(--border); background: transparent; color: var(--text-main); border-radius: var(--radius-sm); }
 .rec-fine-body button.rec-wave-btn:disabled { opacity: .42; cursor: not-allowed; }
 .rec-fine-body button.rec-wave-btn.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* ===== v304 : métronome épinglé au téléphone, une petite barre d'une ligne (−, tempo, +, Jouer, ▴, ✕) ===== */
+/* Ce sont les commandes du volet, remises sur une ligne ; tout le reste revient avec ▴. Même condition que METRO_MINI_MQ (script.js). */
+button.metro-mini-step { display: none; }
+@media (max-width: 700px), (max-width: 1099px) and (max-height: 500px) {
+    .metro-dock .backups-panel.panel-docked.panel-dock-collapsed { padding: 6px !important; max-width: 480px !important; }
+    .metro-dock:has(.panel-dock-collapsed) .metro-dock-grip-h { display: none; } /* rien à étirer */
+    .panel-docked.panel-dock-collapsed .panel-fit-inner { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: stretch; gap: 5px; }
+    .panel-docked.panel-dock-collapsed .metro-header-row { display: contents; }
+    .panel-docked.panel-dock-collapsed .metro-header-row > :not(.metro-mini-step):not(.metro-title-icon):not(.panel-dock-collapse):not(.panel-dock-close),
+    .panel-docked.panel-dock-collapsed .metro-volume-row { display: none !important; }
+    .panel-docked.panel-dock-collapsed button.metro-mini-step { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; font-size: 22px; font-weight: 700; border: 1px solid var(--border); border-radius: var(--radius-sm); touch-action: manipulation; -webkit-touch-callout: none; }
+    .panel-docked.panel-dock-collapsed .backups-title.metro-title-icon { flex: none; width: 46px; margin: 0; justify-content: center; }
+    .panel-docked.panel-dock-collapsed .metro-title-icon > .icon { display: none; }
+    .panel-docked.panel-dock-collapsed .backups-title .metro-compact-bpm { display: grid; justify-items: center; margin: 0; font-size: 20px; line-height: 1.05; }
+    .metro-compact-bpm small { font-size: 10px; font-weight: 700; color: var(--text-muted); }
+    .panel-docked.panel-dock-collapsed button.metro-play-btn-big { order: 1; flex: 1 1 auto; width: auto; min-width: 76px; height: 44px; margin: 0; padding: 0 8px; }
+    .panel-docked.panel-dock-collapsed :is(button.panel-dock-collapse, button.panel-dock-close) { order: 2; width: 40px; height: 44px; }
+}
+@media (max-width: 345px) { /* très petit écran : le bouton garde son seul symbole (son nom reste lu par le lecteur d'écran) */
+    .panel-docked.panel-dock-collapsed button.metro-play-btn-big { min-width: 48px; }
+    .panel-docked.panel-dock-collapsed button.metro-play-btn-big > span:last-child { display: none; }
+}

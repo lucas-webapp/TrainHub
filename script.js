@@ -10091,7 +10091,11 @@
         try { localStorage.setItem(METRO_DOCK_PREF_KEY, v); } catch (e) {}
     }
     var closeDockedMetronome = null; // non nul tant que le métronome est dans le volet
-    var metroDockCollapsed = false;  // volet réduit (en-tête + Jouer seulement) : retenu le temps de la page
+    // Volet réduit : null = d'office (v304 : au téléphone, une petite barre d'une ligne : −, tempo, +, Jouer ; déplié ailleurs), true / false = choisi par ▾ / ▴,
+    // gardé tant que le métronome reste épinglé et ouvert (un changement d'exercice reconstruit le panneau), oublié quand on le ferme ou qu'on l'épingle de nouveau.
+    var metroDockCollapsed = null;
+    var METRO_MINI_MQ = "(max-width: 700px), (max-width: 1099px) and (max-height: 500px)"; // téléphone, debout ou couché (même condition dans style.css)
+    function metroMiniScreen() { return !!(window.matchMedia && window.matchMedia(METRO_MINI_MQ).matches); }
     function updateMetroDockMetrics() {
         var root = document.documentElement;
         var bar = document.querySelector(".top-bar");
@@ -10579,13 +10583,16 @@
             var collapseBtn = document.createElement("button");
             collapseBtn.type = "button";
             collapseBtn.className = "btn-ghost panel-dock-collapse";
+            function dockReduced() { return !metroEdit && (metroDockCollapsed === null ? metroMiniScreen() : metroDockCollapsed); } // réglage d'un exercice en cours : tout est montré
             function refreshCollapseBtn() {
-                panel.classList.toggle("panel-dock-collapsed", metroDockCollapsed);
-                collapseBtn.textContent = metroDockCollapsed ? "▴" : "▾";
-                collapseBtn.title = metroDockCollapsed ? "Agrandir le métronome" : "Réduire le métronome";
+                var c = dockReduced();
+                panel.classList.toggle("panel-dock-collapsed", c);
+                collapseBtn.textContent = c ? "▴" : "▾";
+                collapseBtn.title = c ? "Agrandir le métronome" : "Réduire le métronome";
                 collapseBtn.setAttribute("aria-label", collapseBtn.title);
             }
-            collapseBtn.addEventListener("click", function () { metroDockCollapsed = !metroDockCollapsed; refreshCollapseBtn(); });
+            collapseBtn.addEventListener("click", function () { metroDockCollapsed = !dockReduced(); refreshCollapseBtn(); });
+            closeBtn.addEventListener("click", function () { metroDockCollapsed = null; });
             refreshCollapseBtn();
             dockHeader.appendChild(collapseBtn);
             dockHeader.appendChild(closeBtn);
@@ -11058,7 +11065,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v303"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v304"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -11908,6 +11915,7 @@
             else if (closeActiveModal && activeModalKind === "metronome-panel") closeActiveModal();
         } finally { metroKeepPlayingOnClose = false; }
         setMetroDockPref(toDock ? "1" : "0");
+        metroDockCollapsed = null; // au téléphone, l'épingle donne directement la petite barre
         openMetronomePanel();
         if (wasPlaying && metroPanelApi && !metroPlaying) metroPanelApi.toggle();
     }
@@ -12393,7 +12401,7 @@
 
     function openMetronomePanel() {
         // Déjà dans le volet : le bouton fait bascule (referme), plutôt que de ne rien faire.
-        if (closeDockedMetronome) { closeDockedMetronome(); return; }
+        if (closeDockedMetronome) { metroDockCollapsed = null; closeDockedMetronome(); return; }
         var m = state.settings.metronome;
         var a = state.settings.appearance;
         var extraClass = "metronome-panel metro-pos-" + a.metronomePosition + " metro-size-" + a.metronomeSize;
@@ -12468,7 +12476,21 @@
             var compactBpm = document.createElement("span");
             compactBpm.className = "metro-compact-bpm";
             title.appendChild(compactBpm);
+            // Petite barre du téléphone : − et + de part et d'autre du tempo (cachés partout ailleurs, voir CSS) ; doigt maintenu = le tempo défile.
+            function miniStep(sign) {
+                var b = document.createElement("button"); b.type = "button"; b.className = "btn-ghost metro-mini-step";
+                b.textContent = sign < 0 ? "−" : "+"; b.title = sign < 0 ? "Baisser le tempo d'un BPM" : "Monter le tempo d'un BPM"; b.setAttribute("aria-label", b.title);
+                var wait = null, rep = null, held = false;
+                function stop() { clearTimeout(wait); clearInterval(rep); wait = rep = null; }
+                b.addEventListener("pointerdown", function (e) { if (e.button) return; stop(); held = false; wait = setTimeout(function () { held = true; rep = setInterval(function () { if (!b.isConnected) { stop(); return; } setBpm(m.bpm + sign); }, 90); }, 450); });
+                ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) { b.addEventListener(ev, stop); });
+                b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+                b.addEventListener("click", function () { if (held) { held = false; return; } setBpm(m.bpm + sign); });
+                return b;
+            }
+            if (docked) headerRow.appendChild(miniStep(-1));
             headerRow.appendChild(title);
+            if (docked) headerRow.appendChild(miniStep(1));
 
             var volumeRow = document.createElement("div");
             volumeRow.className = "metro-volume-row";
@@ -12540,7 +12562,7 @@
             pinBtn.type = "button";
             pinBtn.className = "btn-ghost metro-pin-btn" + (docked ? " metro-pin-on" : "");
             pinBtn.innerHTML = docked ? METRO_UNPIN_ICON_SVG : METRO_PIN_ICON_SVG;
-            pinBtn.title = docked ? "Détacher le métronome (fenêtre flottante)" : "Accrocher le métronome à droite de la fenêtre";
+            pinBtn.title = docked ? "Détacher le métronome (fenêtre flottante)" : metroMiniScreen() ? "Épingler : une petite barre en bas de l'écran" : "Accrocher le métronome à droite de la fenêtre";
             pinBtn.setAttribute("aria-label", pinBtn.title);
             pinBtn.addEventListener("click", function () { switchMetronomeDock(!docked); });
             headerRow.appendChild(pinBtn);
@@ -13286,7 +13308,7 @@
             }
             function refreshBpmUI() {
                 bpmValue.textContent = m.bpm;
-                compactBpm.textContent = m.bpm + " BPM";
+                compactBpm.innerHTML = m.bpm + " <small>BPM</small>";
                 refreshLinkBar();
             }
             refreshBpmUI();

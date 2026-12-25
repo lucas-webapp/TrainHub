@@ -5,7 +5,7 @@
 // Rappel : une fenêtre flottante est modale (fond qui capte les clics) : fermer la fenêtre, c'est arrêter (voulu) ; on ne peut pas ouvrir un autre panneau par-dessus.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
-import { DEJA_EPINGLE, attendreImmobile, chrono, enLecture, jouer, metro, ouvrir, ouvrirAvecHorloge, etatMetro, punaise, saisirTempo, secondesChrono, valeurTempo, volet } from './aide-metronome';
+import { DEJA_EPINGLE, deplierVolet, attendreImmobile, chrono, enLecture, jouer, metro, ouvrir, ouvrirAvecHorloge, etatMetro, punaise, saisirTempo, secondesChrono, valeurTempo, volet } from './aide-metronome';
 
 /** Copie du journal du son (Paramètres › Métronome › Dépannage › « Journal du son »), via un faux presse-papiers ; referme Paramètres. */
 async function lireJournal(page: Page): Promise<string[]> {
@@ -36,6 +36,7 @@ async function continue_(page: Page, bpm: number, min: number) {
 async function demarrer(page: Page, ouvrirAppli: any, epingle = false) {
   await ouvrirAvecHorloge(page, ouvrirAppli, { etat: etatMetro(['Gamme']), ...(epingle ? { reglages: DEJA_EPINGLE } : {}) });
   await ouvrir(page, true);
+  if (epingle) await deplierVolet(page, true);
   await saisirTempo(page, 132);
   await jouer(page).click();
   await enLecture(page);
@@ -50,6 +51,7 @@ test.describe('Métronome : la lecture continue quand on change d\'affichage @me
     await punaise(page).click();
     await page.clock.runFor(1_000);
     await expect(volet(page)).toBeVisible();
+    await deplierVolet(page, true);
     await continue_(page, 132, 5);
     await page.clock.runFor(2_000);
     await continue_(page, 132, 7);
@@ -62,6 +64,7 @@ test.describe('Métronome : la lecture continue quand on change d\'affichage @me
     await continue_(page, 132, 10);
     await punaise(page).click();   // et de nouveau dans le volet : le journal se lit là (la fenêtre flottante bloque les autres boutons)
     await page.clock.runFor(1_000);
+    await deplierVolet(page, true);
     await continue_(page, 132, 11);
     await rienNArreteNiRelance(page);
   });

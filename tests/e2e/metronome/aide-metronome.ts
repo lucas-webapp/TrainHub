@@ -64,6 +64,7 @@ export async function ouvrirEpingle(page: Page, horloge = false) {
   await boutonMetronome(page).click();
   if (horloge) await page.clock.runFor(600);
   await expect(volet(page)).toBeVisible();
+  await deplierVolet(page, horloge);
   await attendreImmobile(volet(page));
   // Observé : « Suivre l'exercice ouvert » rate une fiche dépliée dans les premières secondes de la page (rarement, surtout au premier test d'un navigateur froid) ; personne ne clique si vite en vrai.
   await page.waitForFunction(() => performance.now() > 3000);
@@ -73,12 +74,22 @@ export async function attendreImmobile(cible: Locator) {
   let precedent = '';
   await expect.poll(async () => { const mesure = JSON.stringify(await cible.boundingBox()); const immobile = mesure === precedent; precedent = mesure; return immobile; }, { intervals: [200], timeout: 5_000, message: 'le panneau du métronome se stabilise' }).toBe(true);
 }
+/** v304 : au téléphone, épinglé = une petite barre d'une ligne. Les tests des réglages ont besoin du volet entier : ▴ le déplie (sans effet ailleurs, ou s'il l'est déjà). La barre elle-même : `telephone.spec.ts`. */
+export async function deplierVolet(page: Page, horloge = false) {
+  await expect(jouer(page)).toBeVisible();   // le volet est posé en `visibility: hidden` pendant une image : on attend qu'il se montre avant de chercher ▴
+  const agrandir = volet(page).getByRole('button', { name: 'Agrandir le métronome' });
+  if (!(await agrandir.isVisible())) return;
+  await agrandir.click();
+  if (horloge) await page.clock.runFor(600);
+  await expect(volet(page).getByRole('button', { name: 'Réduire le métronome' })).toBeVisible();
+}
 export const DEJA_EPINGLE = { 'trainhub.metroDock.v1': '1' };
 export async function ouvrirEtEpingler(page: Page, horloge = false) {
   await ouvrir(page, horloge);
   await punaise(page).click();
   if (horloge) await page.clock.runFor(600);
   await expect(volet(page)).toBeVisible();
+  await deplierVolet(page, horloge);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

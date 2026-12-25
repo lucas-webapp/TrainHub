@@ -5,7 +5,7 @@
 // un préréglage PENDANT la lecture ; ici on ne vérifie que l'observable : la lecture continue.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
-import { chronoAuMoins, attendreEtat, bascule, chrono, enLecture, etatEnregistre, jouer, metro, ouvrir, ouvrirMetro, ouvrirEtEpingler } from './aide-metronome';
+import { chronoAuMoins, deplierVolet, attendreEtat, bascule, chrono, enLecture, etatEnregistre, jouer, metro, ouvrir, ouvrirMetro, ouvrirEtEpingler } from './aide-metronome';
 
 const delai = (page: Page) => metro(page).locator('.metro-prog-stage input').first();
 const boutonReglages = (page: Page) => metro(page).getByRole('button', { name: 'Réglages de tempo progressif enregistrés' });
@@ -134,6 +134,7 @@ test.describe('Métronome : préréglages (réglages de tempo progressif enregis
     await page.reload();
     await expect(page.locator('#folder-container')).toBeAttached();
     await ouvrir(page);
+    await deplierVolet(page);
     await boutonReglages(page).click();
     await expect(nomsMenu(page)).toHaveText(['Durable']);
   });

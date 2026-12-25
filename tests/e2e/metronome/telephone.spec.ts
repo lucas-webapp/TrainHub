@@ -1,7 +1,8 @@
 // MODULE « metronome » — AU TÉLÉPHONE (≤ 700 px). Observé en boîte noire (playwright-cli et projets mobile-android / mobile-iphone, 25/11/2026) : le bouton « Métronome » est une icône de la barre du haut ; la fenêtre
-// flottante tient dans l'écran ; épinglée, elle devient un volet EN BAS (pleine largeur), réductible (▾ / ▴) ; le curseur de volume est derrière un bouton « Volume ». Aucune barre de défilement horizontale.
+// flottante tient dans l'écran ; épinglée, elle devient une petite barre EN BAS (v304), que ▴ déplie en volet (▾ la réduit) ; le curseur de volume est derrière un bouton « Volume ». Aucune barre de défilement horizontale.
 import { test, expect } from '../support/fixtures';
-import { alArret, appuyer, attendreEtat, boutonVolume, chrono, curseurVolume, enLecture, flottant, jouer, metro, moins10, ouvrir, ouvrirEtEpingler, ouvrirMetro, pastilles, plus10, plus1, formule, valeurTempo, volet, saisirTempo } from './aide-metronome';
+import { boutonOptionsMetro, fiche, ouvrirTechnique } from '../fiche/aide-fiche';
+import { alArret, appuyer, attendreEtat, boutonVolume, chrono, curseurVolume, enLecture, flottant, jouer, metro, moins10, ouvrir, ouvrirEtEpingler, punaise, DEJA_EPINGLE, boutonMetronome, ouvrirMetro, pastilles, plus10, plus1, formule, valeurTempo, volet, saisirTempo } from './aide-metronome';
 
 const debordeHorizontalement = (page: import('@playwright/test').Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 
@@ -72,5 +73,72 @@ test.describe('Métronome : au téléphone @metronome @mobile', () => {
     await expect.poll(async () => (await volet(page).boundingBox())!.height).toBeGreaterThan(b.height - 5);
     await volet(page).getByRole('button', { name: 'Fermer le métronome' }).click();
     await expect(volet(page)).toBeHidden();
+  });
+
+  // v304 (« oui, petite barre ») : l'épingle donne directement une barre d'une ligne ; ▴ rend le volet entier.
+  const tempoBarre = (page: import('@playwright/test').Page) => volet(page).locator('.metro-compact-bpm');
+
+  test('l\'épingle donne une petite barre d\'une ligne : tempo, − / +, Jouer ; la fiche reste lisible au-dessus @critique', async ({ page, ouvrirAppli }) => {
+    await ouvrirMetro(ouvrirAppli);
+    await ouvrir(page);
+    await expect(punaise(page)).toHaveAttribute('title', /petite barre/);
+    await punaise(page).click();
+    await expect(volet(page)).toBeVisible();
+    const h = page.viewportSize()!.height;
+    await expect.poll(async () => (await volet(page).boundingBox())!.height, { message: 'une seule ligne' }).toBeLessThan(80);
+    expect((await volet(page).boundingBox())!.height / h).toBeLessThan(0.15);
+    const boutons = ["Baisser le tempo d'un BPM", "Monter le tempo d'un BPM", 'Agrandir le métronome', 'Fermer le métronome'].map((n) => volet(page).getByRole('button', { name: n }));
+    const milieux: number[] = [];
+    for (const b of [...boutons, jouer(page)]) { await expect(b).toBeInViewport({ ratio: 1 }); const r = (await b.boundingBox())!; expect(r.height).toBeGreaterThanOrEqual(43); milieux.push(r.y + r.height / 2); }
+    expect(Math.max(...milieux) - Math.min(...milieux), 'tout est sur la même ligne').toBeLessThan(3);
+    await expect(volet(page).locator('.metro-dial')).toBeHidden();
+    expect(await debordeHorizontalement(page)).toBe(false);
+    await boutons[1].tap(); await boutons[1].tap(); await boutons[0].tap();
+    await expect(tempoBarre(page)).toContainText('101');
+    await attendreEtat(page, (m) => m.bpm, 101);
+    await jouer(page).tap();
+    await enLecture(page);
+    await jouer(page).tap();
+    await alArret(page);
+  });
+
+  test('doigt maintenu sur + : le tempo défile, et s\'arrête quand on lâche', async ({ page, ouvrirAppli }) => {
+    await ouvrirMetro(ouvrirAppli, ['Gamme'], { reglages: DEJA_EPINGLE });
+    await boutonMetronome(page).click();
+    const plus = volet(page).getByRole('button', { name: "Monter le tempo d'un BPM" }), lu = async () => Number(/\d+/.exec(await tempoBarre(page).innerText())![0]);
+    await expect(plus).toBeVisible();
+    await plus.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+    await expect.poll(lu).toBeGreaterThanOrEqual(105);
+    await plus.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+    await plus.dispatchEvent('click');   // le navigateur envoie un clic au lâcher : il ne doit pas ajouter un BPM de plus
+    const v = await lu();
+    await attendreEtat(page, (m) => m.bpm, v);
+    expect(await lu()).toBe(v);
+  });
+
+  test('déplié par ▴ puis fermé et rouvert, il redevient une petite barre', async ({ page, ouvrirAppli }) => {
+    await ouvrirMetro(ouvrirAppli, ['Gamme'], { reglages: DEJA_EPINGLE });
+    await boutonMetronome(page).click();
+    await expect(volet(page).locator('.metro-dial')).toBeHidden();
+    await volet(page).getByRole('button', { name: 'Agrandir le métronome' }).click();
+    await expect(volet(page).locator('.metro-dial')).toBeVisible();
+    await volet(page).getByRole('button', { name: 'Fermer le métronome' }).click();
+    await expect(volet(page)).toBeHidden();
+    await boutonMetronome(page).click();
+    await expect(volet(page).getByRole('button', { name: 'Agrandir le métronome' })).toBeVisible();
+    await expect(volet(page).locator('.metro-dial')).toBeHidden();
+    await expect(jouer(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('épinglé, régler le métronome d\'un exercice (engrenage) montre tout le volet, avec « Enregistrer » et « Annuler »', async ({ page, ouvrirAppli }) => {
+    await ouvrirMetro(ouvrirAppli, ['Gamme'], { reglages: DEJA_EPINGLE });
+    await ouvrirTechnique(page);
+    await fiche(page, 'Gamme').getByText('Gamme').or(fiche(page, 'Gamme').locator('.exercise-row')).first().tap();   // la fiche est fermée au départ
+    await boutonOptionsMetro(fiche(page, 'Gamme')).click();
+    await expect(metro(page).getByText('Réglage pour « Gamme »')).toBeVisible();
+    await expect(metro(page).getByRole('button', { name: 'Enregistrer', exact: true })).toBeVisible();
+    await expect(metro(page).locator('.metro-dial')).toBeVisible();
+    await metro(page).getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(metro(page)).toHaveCount(0);
   });
 });

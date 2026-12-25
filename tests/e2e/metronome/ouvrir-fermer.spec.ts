@@ -2,7 +2,7 @@
 // « Fermer » la ferme ET arrête la lecture (le chrono repart de zéro à la réouverture) ; la punaise l'épingle dans un volet de la page (à droite ≥ 1 100 px, en bas au-dessous) et ce choix est retenu
 // (`trainhub.metroDock.v1`) : le bouton rouvre ensuite le volet, même après un rechargement ; Paramètres › Métronome règle la position et la taille de la fenêtre flottante.
 import { test, expect } from '../support/fixtures';
-import { accentsAffiches, alArret, boutonMetronome, chrono, enLecture, flottant, jouer, metro, ouvrir, ouvrirEtEpingler, ouvrirMetro, pastilles, punaise, saisirTempo, tempoAffiche, valeurTempo, volet } from './aide-metronome';
+import { accentsAffiches, deplierVolet, alArret, boutonMetronome, chrono, enLecture, flottant, jouer, metro, ouvrir, ouvrirEtEpingler, ouvrirMetro, pastilles, punaise, saisirTempo, tempoAffiche, valeurTempo, volet } from './aide-metronome';
 
 const rechargee = async (page: import('@playwright/test').Page) => { await page.reload(); await expect(page.locator('#folder-container')).toBeAttached(); };
 
@@ -100,6 +100,7 @@ test.describe('Métronome : ouvrir, fermer, épingler @metronome', () => {
     await enLecture(page);
     await punaise(page).click();
     await expect(volet(page)).toBeVisible();
+    await deplierVolet(page);
     await enLecture(page);
     await punaise(page).click();
     await expect(flottant(page)).toBeVisible();
@@ -115,6 +116,7 @@ test.describe('Métronome : ouvrir, fermer, épingler @metronome', () => {
     await expect.poll(async () => Number((await chrono(page).innerText()).split(':')[1])).toBeGreaterThanOrEqual(3);
     await punaise(page).click();
     await expect(volet(page)).toBeVisible();
+    await deplierVolet(page);
     await enLecture(page);
     // Le chrono continue à partir de ≥ 3 s (v286, ME-01). On attend d'abord qu'il soit AFFICHÉ (le volet est posé en `visibility: hidden` pendant une image, d'où un texte lu vide sur iPad), puis on le lit une seule fois.
     await expect(chrono(page)).toBeVisible();
