@@ -22,6 +22,26 @@ test.describe('Audio : « Modifier le son » @audio', () => {
     await expect.poll(async () => (await A.media(page)).paused).toBe(true);
   });
 
+  test('la forme d\'onde est exacte : dans une minute de silence, dix pics d\'UN SEUL échantillon se voient tous (v303) @critique', async ({ page, ouvrirAppli }) => {
+    const sr = 44100, n = sr * 60, b = Buffer.alloc(44 + n * 2);
+    b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < 10; i++) b.writeInt16LE(30000, 44 + 2 * (sr * 3 + i * (sr * 6 - 7919) + 1));   // une tranche de pixel compte plus de 4 000 échantillons : lire un échantillon sur n en manquerait
+    await A.espionnerSon(page);
+    await ouvrirAppli({ accueil: 'jamais', etat: A.etatFiche(['Backing']) });
+    await A.ouvrirTechnique(page);
+    const f = A.fiche(page, 'Backing');
+    await A.ajouterFichier(page, f, { name: 'pics.wav', mimeType: 'audio/wav', buffer: b });
+    await f.getByTitle(/^Modifier le son \(couper une intro/).click();
+    const cv = A.editeur(page).locator('canvas.rec-wave-cv');
+    await expect(cv).toBeVisible();
+    const pics = () => cv.evaluate((c: HTMLCanvasElement) => {   // colonnes où le signal monte à mi-hauteur au moins (le repère rouge, à 0 s, ne compte pas), regroupées par pic
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data, y = Math.round(c.height * 0.2); let nb = 0, avant = false;
+      for (let x = Math.round(c.width * 0.02); x < c.width; x++) { const o = (y * c.width + x) * 4, vert = d[o + 3] > 150 && d[o + 1] > d[o] + 60; if (vert && !avant) nb++; avant = vert; }
+      return nb;
+    });
+    await expect.poll(pics).toBe(10);
+  });
+
   test('trois façons d\'ouvrir : le bouton du lecteur, le ciseau de la puce du fichier, le menu « Modifier le son… » du fichier (clic droit) @ordinateur', async ({ page, ouvrirAppli }) => {
     const f = await A.ouvrirLecteurAvecFichier(page, ouvrirAppli);
     await A.fermer(page).click();

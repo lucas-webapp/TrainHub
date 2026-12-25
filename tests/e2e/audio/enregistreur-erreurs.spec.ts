@@ -52,7 +52,7 @@ test.describe('Audio : enregistreur sans micro @audio', () => {
     await A.retablirMicro(page);
     await rec.getByRole('button', { name: 'Réessayer' }).click();
     await expect(A.messagePrise(rec)).toBeHidden();
-    await expect(A.declencheur(rec)).toHaveAttribute('aria-label', 'Enregistrer une prise');
+    await expect(A.declencheur(rec)).toHaveText('S\'enregistrer');
     await A.priseDe(page, rec, 3);
     await expect(A.enregistrerSon(rec)).toBeEnabled();
   });
@@ -61,7 +61,7 @@ test.describe('Audio : enregistreur sans micro @audio', () => {
     await A.espionnerSon(page);
     await ouvrirAppli({ accueil: 'jamais', etat: A.etatFiche(['Gamme']) });
     const rec = await A.ouvrirEnregistreur(page);
-    await expect(A.declencheur(rec)).toHaveAttribute('aria-label', 'Enregistrer une prise');
+    await expect(A.declencheur(rec)).toHaveText('S\'enregistrer');
     await expect.poll(() => A.pistesMicroActives(page), { message: 'l\'entrée est allumée tant que la fenêtre est ouverte' }).toBeGreaterThan(0);
     await rec.getByRole('button', { name: "Fermer l'enregistreur" }).click();
     await expect(A.enregistreur(page)).toHaveCount(0);

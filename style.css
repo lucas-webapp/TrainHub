@@ -5668,3 +5668,74 @@ button.panel-x:hover { color: var(--text-main); border-color: var(--text-muted);
 :root[data-theme="light"] :is(.folder-note-add, .ex-note-add) { opacity: 1; }
 /* Premier niveau d'un chapitre : le grand titre suffit, le fil d'Ariane ne répète plus le même nom */
 @media (min-width: 880px) { .breadcrumb:not(:has(.crumb-sep)):has(+ .content-heading > h2) { display: none; } }
+
+/* ===== v303 : enregistreur en trois écrans (prêt, en cours, prise finie) ===== */
+/* La fenêtre ne défile plus d'un bloc : le corps défile, l'en-tête et le pied (le gros bouton de l'étape) restent toujours en vue. */
+.backups-panel.recorder-panel { overflow: hidden; display: flex; flex-direction: column; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+.recorder-panel > .rec-title { flex: none; }
+.rec-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; margin: 0 -14px; padding: 2px 14px; }
+.rec-body > * { flex: none; }
+.rec-foot { flex: none; display: grid; gap: 8px; margin: 0 -14px; padding: 10px 14px 0; border-top: 1px solid var(--border); }
+.recorder-panel [hidden] { display: none !important; }
+.rec-foot button.rec-go, .rec-foot button.rec-save { width: 100%; height: 52px; justify-content: center; gap: 10px; font-size: var(--fs-md); font-weight: 800; }
+.rec-foot button.rec-go { border-radius: var(--radius); }
+.rec-foot button.rec-save { display: inline-flex; align-items: center; }
+.rec-foot button.rec-save .icon { width: 20px; height: 20px; }
+.rec-foot .rec-take-acts { display: grid; grid-template-columns: 1fr 1fr; }
+.rec-foot .rec-take-acts button { height: 38px; border: 1px solid var(--border); }
+.recorder-panel .rec-time { font-size: 40px; line-height: 1.1; font-weight: 800; text-align: center; color: var(--text-main); }
+.recorder-panel .rec-time.rec-counting { color: #ff5252; }
+.rec-level, .rec-field { display: grid; gap: 5px; min-width: 0; }
+.rec-level .rec-meter { flex: none; width: 100%; }
+.rec-field-lab { font-size: var(--fs-xs); color: var(--text-muted); }
+.recorder-panel .rec-field select, .recorder-panel .rec-field input { width: 100%; min-width: 0; height: 38px; box-sizing: border-box; }
+.recorder-panel .rec-take { padding: 0; border: 0; background: none; gap: 12px; }
+.recorder-panel canvas.rec-live-cv { height: 120px; }
+/* boîtes repliables : « Micro et métronome », « Retouches fines », « Mes prises » */
+.rec-fold { border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(var(--ov), .03); padding: 0 12px; }
+.recorder-panel .rec-fold > summary { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text-main); cursor: pointer; list-style: none; }
+.rec-fold > summary::-webkit-details-marker { display: none; }
+.rec-fold > summary::before { content: "▸"; color: var(--text-muted); }
+.rec-fold[open] > summary::before { content: "▾"; }
+.rec-setup > .rec-setup-body, .rec-fine-body { display: flex; flex-direction: column; gap: 10px; padding: 0 0 12px; }
+.rec-fine-info { font-size: var(--fs-sm); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.recorder-panel .rec-wave-grp + .rec-wave-grp { margin-left: 0; }
+.recorder-panel .rec-wave > .rec-wave-tools > .rec-wave-grp { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; }
+.recorder-panel .rec-wave > .rec-wave-tools button.rec-wave-btn { height: 40px; }
+.recorder-panel .rec-wave-headread { margin-left: 0; }
+.recorder-panel .rec-wave-rng { font-size: var(--fs-sm); color: var(--text-dim); min-height: 0; }
+.recorder-panel .rec-wave-edges { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.recorder-panel .rec-wave-edge { display: grid; gap: 6px; }
+.recorder-panel .rec-wave-edge > input { width: 100%; min-width: 0; box-sizing: border-box; order: 1; }
+.recorder-panel .rec-wave-arrow { display: none; }
+/* « Retouches fines » ouvertes : elles viennent juste sous l'onde, et l'onde reste en vue pendant qu'on descend */
+.rec-take:has(> .rec-fine[open]) > .rec-wave { display: contents; }
+.rec-take:has(> .rec-fine[open]) .rec-wavebox { position: sticky; top: -2px; z-index: 3; background: var(--rec-solid); }
+.rec-take > .rec-fine[open] { order: 1; }
+.rec-take:has(> .rec-fine[open]) > .rec-field { order: 2; }
+.recorder-panel { --rec-solid: #1c1c1c; }
+:root[data-theme="light"] .recorder-panel { --rec-solid: #f3f6f4; }
+.rec-done { display: grid; gap: 8px; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.rec-done-txt { font-weight: 700; overflow-wrap: anywhere; }
+.rec-done-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.rec-done-acts button { height: 34px; padding: 0 12px; border: 1px solid var(--border); font-size: var(--fs-sm); font-weight: 700; }
+/* « Mes prises » : deux lignes par prise (écouter + nom, puis où et quand + actions) */
+.recorder-panel .rec-lib-list { display: flex; flex-direction: column; gap: 10px; max-height: none; padding: 0 0 12px; overflow: visible; }
+.recorder-panel .rec-lib-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px 8px; align-items: center; padding: 0; }
+.recorder-panel .rec-lib-row + .rec-lib-row { border-top: 1px solid var(--border); padding-top: 10px; }
+.recorder-panel .rec-lib-row input.rec-lib-name { width: 100%; min-width: 0; height: 34px; box-sizing: border-box; }
+.recorder-panel button.rec-lib-play { width: 36px; height: 34px; padding: 0; border: 1px solid var(--border); }
+.rec-lib-sub { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.rec-lib-where { flex: 1 1 110px; min-width: 0; font-size: var(--fs-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-lib-sub button, button.rec-lib-more { height: 30px; width: auto; padding: 0 9px; border: 1px solid var(--border); font-size: var(--fs-xs); font-weight: 700; }
+@media (max-width: 700px) { /* au doigt : 44 px */
+    .recorder-panel :is(.rec-foot .rec-take-acts button, .rec-prev, .rec-retry, .rec-done-acts button, .rec-lib-sub button, .rec-lib-more, .rec-lib-play, input.rec-lib-name, .rec-field select, .rec-field input, .rec-select, .rec-toggle, .rec-bpm-wrap .num-stepper, input.rec-wave-t, .rec-fold > summary) { height: auto; min-height: 44px; }
+    .recorder-panel .rec-wave button.rec-wave-btn, .recorder-panel .rec-fine-body button.rec-wave-btn, .recorder-panel .rec-wave > .rec-wave-tools button.rec-wave-btn { height: 44px; min-width: 44px; }
+    .recorder-panel .rec-lib-row { grid-template-columns: 44px minmax(0, 1fr); }
+    .recorder-panel button.rec-lib-play { width: 44px; }
+    .recorder-panel input.rec-wave-vrange { min-height: 36px; }
+}
+/* boutons de l'éditeur d'onde hors de `.rec-wave` (« Retouches fines ») : même aspect */
+.rec-fine-body button.rec-wave-btn { flex: none; height: 32px; min-width: 0; padding: 0 11px; font-size: var(--fs-sm); font-weight: 700; border: 1px solid var(--border); background: transparent; color: var(--text-main); border-radius: var(--radius-sm); }
+.rec-fine-body button.rec-wave-btn:disabled { opacity: .42; cursor: not-allowed; }
+.rec-fine-body button.rec-wave-btn.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }

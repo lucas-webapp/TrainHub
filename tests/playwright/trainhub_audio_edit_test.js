@@ -404,7 +404,7 @@ const rng = page => panneau(page).locator('.rec-wave-rng').innerText();
         await ctx.close();
     }
 
-    // ===================== I. L'enregistreur n'a pas bougé (même éditeur, version sobre) =====================
+    // ===================== I. L'enregistreur (même éditeur, écran simple + « Retouches fines », v303) =====================
     {
         const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['microphone'] });
         const page = await ctx.newPage();
@@ -422,19 +422,24 @@ const rng = page => panneau(page).locator('.rec-wave-rng').innerText();
         await page.waitForTimeout(2200);
         await page.click('.recorder-panel .rec-go');
         await page.locator('.recorder-panel canvas.rec-wave-cv').waitFor({ timeout: 15000 });
-        const n = await page.locator('.recorder-panel .rec-wave-tools button').allInnerTexts();
-        check(n.map(t => t.trim()).join('|') === '▶ Écouter|⟲ Boucle|Écouter la coupe|Tout|Garder|Couper|↶', `I. enregistreur : la même barre d'outils que « Modifier le son » (${JSON.stringify(n)})`);
-        check(await page.locator('.recorder-panel .rec-wave-edges').count() === 1 && await page.locator('.recorder-panel .rec-wave-zoom').count() === 1 && await page.locator('.recorder-panel canvas.rec-wave-ruler').count() === 1 && await page.locator('.recorder-panel canvas.rec-wave-over').count() === 1, "I. enregistreur : mêmes outils précis que le ciseau (zoom, début/fin, règle de temps, vue d'ensemble)");
-        const dur0 = (await page.locator('.recorder-panel .rec-wave-rng').innerText()).trim();
-        await page.locator('.recorder-panel button').filter({ hasText: /^Tout$/ }).click();
-        await page.locator('.recorder-panel button').filter({ hasText: /^Garder$/ }).click();
-        check(/^0:0\d\.\d$/.test((await page.locator('.recorder-panel .rec-wave-rng').innerText()).trim()), `I. enregistreur : sélectionner / garder fonctionnent (${dur0})`);
+        // v303 : l'écran de la prise ne montre que « Réécouter » et « Raccourcir » ; les outils de montage sont dans « Retouches fines »
+        const visibles = async sel => (await page.locator(sel).evaluateAll(l => l.filter(b => b.checkVisibility()).map(b => b.textContent.trim()))).join('|');
+        const n = await visibles('.recorder-panel .rec-wave-tools button');
+        check(n === '▶ Réécouter|Raccourcir', `I. enregistreur : deux boutons sous l'onde (${n})`);
+        await page.locator('.recorder-panel .rec-fine > summary').click(); await page.waitForTimeout(200);
+        const f = await visibles('.recorder-panel .rec-fine-body button');
+        check(f === "⟲ En boucle|Passage dès ici|Passage jusqu'ici|Enlever ce passage|Écouter le raccord|Ne garder que ce passage|↶ Annuler|Au plus fort|Raccords sans « clac »" && await page.locator('.recorder-panel .rec-wave-zoom').isVisible() && await page.locator('.recorder-panel canvas.rec-wave-ruler').count() === 1 && await page.locator('.recorder-panel canvas.rec-wave-over').count() === 1, `I. enregistreur : « Retouches fines » garde tous les outils précis (${f})`);
+        const infos = async () => (await page.locator('.recorder-panel .rec-wave-rng').innerText()).trim() + ' / ' + (await page.locator('.recorder-panel .rec-fine-info').innerText()).trim();
         const cv = page.locator('.recorder-panel canvas.rec-wave-cv'); const bx = await cv.boundingBox();
         await page.mouse.move(bx.x + bx.width * 0.2, bx.y + 40); await page.mouse.down(); await page.mouse.move(bx.x + bx.width * 0.6, bx.y + 40, { steps: 6 }); await page.mouse.up();
-        check(/Sélection/.test(await page.locator('.recorder-panel .rec-wave-rng').innerText()), "I. enregistreur : on sélectionne à la souris");
-        await page.locator('.recorder-panel button').filter({ hasText: /^Couper$/ }).click();
-        check(!/Sélection/.test(await page.locator('.recorder-panel .rec-wave-rng').innerText()), "I. enregistreur : couper fonctionne");
-        await page.locator('.recorder-panel button').filter({ hasText: /^↶$/ }).click();
+        const i1 = await infos();
+        check(/^Toute la prise : 0:0\d\.\d \/ Passage : /.test(i1), `I. enregistreur : un passage se choisit à la souris, toute la prise reste gardée (${i1})`);
+        const duree = t => Number((/(\d\d\.\d)(?= \/)/.exec(t) || [])[1]);
+        await page.getByRole('button', { name: 'Enlever ce passage' }).click();
+        const i2 = await infos();
+        check(duree(i2) < duree(i1) * 0.75 && !/Passage :/.test(i2), `I. enregistreur : « Enlever ce passage » fonctionne (${i2})`);
+        await page.getByRole('button', { name: 'Annuler la dernière coupe' }).click();
+        check(duree(await infos()) === duree(i1), 'I. enregistreur : « Annuler » rend la durée');
         await page.screenshot({ path: path.join(SHOTS, 'edit-6-enregistreur.png') });
         check(erreurs.length === 0, 'I. aucune erreur JavaScript ' + JSON.stringify(erreurs));
         await ctx.close();

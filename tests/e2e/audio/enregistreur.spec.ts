@@ -1,6 +1,6 @@
-// MODULE « audio » — ENREGISTREUR RAPIDE (`#rec-btn`) avec le FAUX MICRO du navigateur (Chromium, Edge, Firefox ; pas WebKit : tests `@micro`). Observé en boîte noire (13/12/2026) : « Enregistrer une prise » → « Arrêter
-// l'enregistrement » ; la prise s'édite (même bande d'onde que « Modifier le son »), RIEN n'est rangé tout seul : « Où ranger l'enregistrement » (Exercice en cours / Mes enregistrements / Un autre exercice… / Nouvel exercice
-// dans un dossier…) + « Enregistrer » ; Supprimer demande confirmation ; la prise non rangée survit au rechargement ; l'enregistrement continue fenêtre fermée (le bouton de la barre clignote) ; le métronome de l'appli peut
+// MODULE « audio » — ENREGISTREUR RAPIDE (`#rec-btn`) avec le FAUX MICRO du navigateur (Chromium, Edge, Firefox ; pas WebKit : tests `@micro`). Observé en boîte noire (13/12/2026) : « S'enregistrer » → « Arrêter »
+// (v303) ; la prise s'édite (même bande d'onde que « Modifier le son »), RIEN n'est rangé tout seul : « Ranger dans » (Exercice en cours / Mes enregistrements / Un autre exercice… / Nouvel exercice
+// dans un dossier…) + « Ranger la prise » ; « Jeter » demande confirmation ; la prise non rangée survit au rechargement ; l'enregistrement continue fenêtre fermée (le bouton de la barre clignote) ; le métronome de l'appli peut
 // accompagner la prise (décompte de 4 temps). On vérifie l'état (boutons, minuteur, fichiers rangés), jamais le son : le faux micro de Chromium ne joue qu'un bip.
 import { test, expect } from '../support/fixtures';
 import * as A from './aide-audio';
@@ -13,7 +13,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await ouvrirAppli(depart());
     const rec = await A.ouvrirEnregistreur(page);
     await expect(rec.locator('.rec-title-text')).toHaveText('Enregistreur');
-    await expect(A.declencheur(rec)).toHaveAttribute('aria-label', /^(Enregistrer une prise|Activer l'entrée audio et enregistrer)$/);
+    await expect(A.declencheur(rec)).toHaveText('S\'enregistrer');
     await expect(A.tempsPrise(rec)).toHaveText('00:00');
     const entrees = rec.getByLabel('Entrée audio (micro ou carte son)');
     await expect(entrees.locator('option').first()).toHaveText('Entrée par défaut du système');
@@ -29,7 +29,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await ouvrirAppli(depart());
     const rec = await A.ouvrirEnregistreur(page);
     await A.declencheur(rec).click();
-    await expect(A.declencheur(rec)).toHaveAttribute('aria-label', "Arrêter l'enregistrement");
+    await expect(A.declencheur(rec)).toHaveText('Arrêter');
     await expect(A.boutonEnregistreur(page)).toHaveClass(/rec-live/);
     await expect(rec.getByLabel('Entrée audio (micro ou carte son)')).toBeDisabled();
     await expect.poll(() => A.tempsPrise(rec).innerText()).toMatch(/^00:0[2-9]$/);
@@ -44,7 +44,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     expect(dureeOnde).toBeLessThanOrEqual(5);
     await expect(A.destinationPrise(rec)).toHaveValue('ctx');
     await expect(A.enregistrerSon(rec)).toBeEnabled();
-    await expect(A.boutonOnde(rec, 'Supprimer')).toBeVisible();
+    await expect(A.boutonOnde(rec, 'Jeter')).toBeVisible();
   });
 
   test('ranger une prise dans « Mes enregistrements » : un chapitre est créé, la prise y devient un exercice avec son fichier audio @critique', async ({ page, ouvrirAppli }) => {
@@ -55,7 +55,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await A.destinationPrise(rec).selectOption('lib');
     await A.nomPrise(rec).fill('Ma prise');
     await A.enregistrerSon(rec).click();
-    await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Mes enregistrements » : « Ma prise »' })).toBeVisible();
+    await expect(A.priseRangee(rec)).toContainText('« Ma prise » : rangée dans « Mes enregistrements »');
     await expect(A.priseEditable(rec)).toBeHidden();
     await expect(A.boutonEnregistreur(page)).not.toHaveClass(/rec-pending/);
     const etat = await A.lireEtat(page);
@@ -68,7 +68,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     expect(chapitre.exercises[0].files[0].type).toMatch(/^audio\//);
     expect(chapitre.exercises[0].files[0].size).toBeGreaterThan(1000);
     // La liste de l'enregistreur annonce la prise.
-    await expect(rec.locator('summary.rec-lib-sum, .rec-lib summary')).toContainText('Mes enregistrements (1)');
+    await expect(rec.locator('summary.rec-lib-sum, .rec-lib summary')).toContainText('Mes prises (1)');
   });
 
   test('ranger une prise dans l\'exercice en cours (la fiche ouverte) : le fichier s\'ajoute à l\'exercice sans rien chercher dans les dossiers @critique', async ({ page, ouvrirAppli }) => {
@@ -81,7 +81,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await A.priseDe(page, rec, 3);
     await A.nomPrise(rec).fill('Idée de gamme');
     await A.enregistrerSon(rec).click();
-    await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Gamme » : « Idée de gamme »' })).toBeVisible();
+    await expect(A.priseRangee(rec)).toContainText('« Idée de gamme » : rangée dans « Gamme »');
     await expect.poll(async () => (await A.exo(page, 'Gamme')).files.map((f: any) => f.name)).toEqual(['Idée de gamme.mp3']);   // AU-02 (v291) : extension gardée
     expect((await A.exo(page, 'Gamme')).files[0].type).toMatch(/^audio\//);
     // Dans la fiche : la puce du fichier (clic = lecteur).
@@ -101,24 +101,24 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await expect(A.destinationPrise(rec).locator('option:checked')).toHaveText('Un exercice : « Arpèges »');
     await A.nomPrise(rec).fill('Essai');
     await A.enregistrerSon(rec).click();
-    await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Arpèges » : « Essai »' })).toBeVisible();
+    await expect(A.priseRangee(rec)).toContainText('« Essai » : rangée dans « Arpèges »');
     expect((await A.exo(page, 'Arpèges')).files.map((f: any) => f.name)).toEqual(['Essai.mp3']);   // AU-02 (v291) : extension gardée
     expect((await A.exo(page, 'Gamme')).files).toEqual([]);
   });
 
-  test('« Supprimer » demande confirmation : « Annuler » garde la prise, « Supprimer » la jette sans rien ranger @critique', async ({ page, ouvrirAppli }) => {
+  test('« Jeter » demande confirmation : « Annuler » garde la prise, « Jeter » l\'enlève sans rien ranger @critique', async ({ page, ouvrirAppli }) => {
     await A.espionnerSon(page);
     await ouvrirAppli(depart());
     const rec = await A.ouvrirEnregistreur(page);
     await A.priseDe(page, rec, 3);
-    await A.boutonOnde(rec, 'Supprimer').click();
-    const boite = page.getByRole('dialog', { name: 'Supprimer cet enregistrement ?' });
+    await A.boutonOnde(rec, 'Jeter').click();
+    const boite = page.getByRole('dialog', { name: 'Jeter cette prise ?' });
     await expect(boite).toBeVisible();
     await boite.getByRole('button', { name: 'Annuler' }).click();
     await expect(boite).toBeHidden();
     await expect(A.priseEditable(rec)).toBeVisible();
-    await A.boutonOnde(rec, 'Supprimer').click();
-    await boite.getByRole('button', { name: 'Supprimer' }).click();
+    await A.boutonOnde(rec, 'Jeter').click();
+    await boite.getByRole('button', { name: 'Jeter' }).click();
     await expect(A.priseEditable(rec)).toBeHidden();
     await expect(A.boutonEnregistreur(page)).not.toHaveClass(/rec-pending/);
     await expect(A.tempsPrise(rec)).toHaveText('00:00');
@@ -153,7 +153,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await expect(A.enregistreur(page)).toHaveCount(0);
     await expect(A.boutonEnregistreur(page)).toHaveClass(/rec-live/);
     const rec2 = await A.ouvrirEnregistreur(page);
-    await expect(A.declencheur(rec2)).toHaveAttribute('aria-label', "Arrêter l'enregistrement");
+    await expect(A.declencheur(rec2)).toHaveText('Arrêter');
     await expect.poll(() => A.tempsPrise(rec2).innerText()).toMatch(/^00:0[1-9]$/);
     await A.declencheur(rec2).click();
     await expect(A.priseEditable(rec2)).toBeVisible();
@@ -163,6 +163,7 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await A.espionnerSon(page);
     await ouvrirAppli(depart());
     const rec = await A.ouvrirEnregistreur(page);
+    await A.deplier(rec, '.rec-setup');
     const metro = rec.getByRole('checkbox', { name: 'Métronome' });
     await metro.check();
     await expect(rec.getByLabel('Tempo du métronome (BPM)')).toBeVisible();
@@ -170,9 +171,9 @@ test.describe('Audio : enregistreur rapide (faux micro) @audio @micro', () => {
     await rec.getByLabel('Tempo du métronome (BPM)').fill('240');   // 4 temps en une seconde
     await rec.getByLabel('Tempo du métronome (BPM)').press('Enter');
     await A.declencheur(rec).click();
-    await expect(A.declencheur(rec)).toHaveAttribute('aria-label', 'Annuler le décompte');
+    await expect(A.declencheur(rec)).toHaveText('Annuler le décompte');
     await expect(A.tempsPrise(rec)).toHaveText(/^[1-4]$/);
-    await expect(A.declencheur(rec)).toHaveAttribute('aria-label', "Arrêter l'enregistrement");
+    await expect(A.declencheur(rec)).toHaveText('Arrêter');
     await expect.poll(() => A.lignesDuJournal(page, /métronome lancé/)).not.toHaveLength(0);
     await expect.poll(() => A.tempsPrise(rec).innerText()).toMatch(/^00:0[1-9]$/);
     await A.declencheur(rec).click();

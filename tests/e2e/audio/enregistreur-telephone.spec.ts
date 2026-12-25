@@ -17,9 +17,9 @@ test.describe('Audio : enregistreur au téléphone @audio @mobile @micro', () =>
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vue.width);
     await A.priseDe(page, rec, 3);
     await A.destinationPrise(rec).selectOption('lib');
-    await A.enregistrerSon(rec).scrollIntoViewIfNeeded();
+    await expect(A.enregistrerSon(rec), 'v303 : visible sans défiler').toBeInViewport({ ratio: 1 });
     await A.enregistrerSon(rec).click();
-    await expect(page.locator('.toast').filter({ hasText: 'Enregistré dans « Mes enregistrements »' })).toBeVisible();
+    await expect(A.priseRangee(rec)).toContainText('rangée dans « Mes enregistrements »');
     await expect.poll(async () => (await A.lireEtat(page)).instruments[0].categories.map((c: any) => c.name)).toContain('Mes enregistrements');
   });
 });

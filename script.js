@@ -2727,6 +2727,7 @@
             getFileBlob(f.id).then(function (blob) { if (blob) storeFileBlob(newId, blob); });
             var copy = { id: newId, name: f.name, type: f.type, size: f.size };
             if (f.addedAt) copy.addedAt = f.addedAt;
+            if (f.rec) copy.rec = true;
             if (shareCloud && f.cloud && f.chunks) { copy.cloud = true; copy.chunks = f.chunks; copy.cid = f.cid || f.id; }
             return copy;
         });
@@ -11057,7 +11058,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v302"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v303"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -17071,19 +17072,19 @@
     // ---------- enregistreur rapide ----------
     // Enregistre ce que capte le micro ou la carte son (choix de l'entrée), avec le métronome en fond si on veut (et, en option, son clic dans
     // l'enregistrement). À l'arrêt, RIEN n'est rangé tout seul : on réécoute, on ajuste, on peut refaire une prise (la précédente reste
-    // récupérable), puis le bouton « Enregistrer » (disquette) range la prise — dans l'exercice en cours (celui de la session, du chrono libre
+    // récupérable), puis le bouton « Ranger la prise » la range — dans l'exercice en cours (celui de la session, du chrono libre
     // ou ouvert à l'écran : sans rien chercher dans les dossiers), dans un autre exercice, ou dans un NOUVEL exercice d'un dossier au choix.
     // L'enregistrement continue même fenêtre fermée (le bouton de la barre clignote) ; une prise non rangée est gardée, même si l'appli se
     // ferme, jusqu'à ce qu'on la range ou la supprime. Le fichier est une pièce jointe audio comme les autres (lecteur, renommer, cloud).
     // Le métronome est CELUI de l'appli (même tempo, même moteur) : déjà lancé, il continue ; sinon il démarre et s'arrête avec la prise.
-    var REC_KEYS = { device: "trainhub.recDevice.v1", dest: "trainhub.recDest.v1", metro: "trainhub.recMetro.v1", click: "trainhub.recClick.v1", count: "trainhub.recCount.v1", pending: "trainhub.recPending.v1" };
+    var REC_KEYS = { device: "trainhub.recDevice.v1", dest: "trainhub.recDest.v1", metro: "trainhub.recMetro.v1", click: "trainhub.recClick.v1", count: "trainhub.recCount.v1", pending: "trainhub.recPending.v1", setup: "trainhub.recSetup.v1", orig: "trainhub.recOrig.v1" };
     function recPref(k, d) { try { var v = localStorage.getItem(REC_KEYS[k]); return v === null ? d : v; } catch (e) { return d; } }
     function recSetPref(k, v) { try { localStorage.setItem(REC_KEYS[k], v); } catch (e) {} }
     var REC_PENDING_BLOB = "rec-pending";
     var REC_MIC_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2.5" width="6" height="11" rx="3"/><path d="M4.5 11a7 7 0 0 0 13 3.6"/><path d="M11.5 18v3.5"/><path d="M8.5 21.5h6"/><circle cx="19" cy="5.5" r="2.3" fill="#ff5252" stroke="none"/></svg>';
     var REC_SAVE_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
-    var rec = { phase: "idle", stream: null, ctx: null, analyser: null, src: null, mr: null, chunks: [], startedAt: 0, ms: 0, timer: null, mime: "", take: null, prevTake: null, startedMetro: false, clickDest: null,
-        dest: { mode: "", exId: null, folderId: null }, error: "", listeners: [], panelClose: null, meterRaf: null, peaks: [], peakT: [], t0: 0, tEnd: 0, peakTimer: null, saving: false, stopPlay: null,
+    var rec = { phase: "idle", stream: null, ctx: null, analyser: null, src: null, mr: null, chunks: [], startedAt: 0, ms: 0, timer: null, mime: "", take: null, prevs: [], done: null, startedMetro: false, clickDest: null,
+        dest: { mode: "", exId: null, folderId: null }, error: "", listeners: [], panelClose: null, meterRaf: null, sig: { t: [], lo: [], hi: [] }, t0: 0, tEnd: 0, peakTimer: null, saving: false, stopPlay: null,
         split: null, anL: null, anR: null, pkL: 0, pkR: 0, mix: null, openTok: 0, count: null };
     function recEmit() {
         var b = document.getElementById("rec-btn");
@@ -17099,10 +17100,10 @@
     function recExt(mime) { return /mp4/.test(mime) ? ".m4a" : /ogg/.test(mime) ? ".ogg" : ".webm"; }
     function recFmtTime(ms) { var t = Math.floor(ms / 1000), m = Math.floor(t / 60), sc = t % 60; return (m < 10 ? "0" : "") + m + ":" + (sc < 10 ? "0" : "") + sc; }
     // ---------- bande audio : forme d'onde en direct, puis édition de la prise ----------
-    // Pendant la prise : une barre par ~40 ms (niveau crête), dessinée comme sur GarageBand. Ensuite la prise est décodée et s'édite :
-    // sélection à la souris ou au doigt, « garder » / « couper » la sélection, annuler, volume, normaliser. Export en MP3
-    // (encodeur lamejs, chargé à la demande) ou, à défaut, en WAV.
-    var REC_PEAK_MS = 40;
+    // Pendant la prise : le signal lui-même, qui défile (v303 ; des barres de niveau avant). Ensuite la prise est décodée et s'édite : « Raccourcir » (début et
+    // fin), puis « Retouches fines » (enlever un passage, volume…). Export en MP3 (encodeur lamejs, chargé à la demande) ou, à défaut, en WAV.
+    var REC_PEAK_MS = 40;                  // lecture du signal toutes les 40 ms…
+    var REC_SEG_MS = 4;                    // … découpée en tranches de 4 ms (un tiers de pixel), minimum et maximum de chacune
     var REC_EDIT_MAX_MS = 20 * 60 * 1000;  // au-delà, la prise décodée serait trop lourde en mémoire : pas d'édition
     var REC_HIST_MAX = 8;
     var recLamePromise = null;
@@ -17216,13 +17217,17 @@
     }
     // Modèle d'édition d'une prise (sans interface) : PCM courant, sélection, repère de lecture, historique pour annuler, volume.
     function makeRecEditor(pcm) {
-        var ed = { pcm: pcm, sel: null, head: 0, hist: [], gainDb: 0, listeners: [] };
+        // `sel` = passage choisi (Modifier le son : c'est lui qu'on enregistre). `take` (enregistreur, v303) : ce qui sera rangé est `trim`, posé par « Raccourcir »
+        // (null = toute la prise) ; un passage choisi n'y change rien, on ne peut plus perdre le reste de la prise par une sélection oubliée.
+        var ed = { pcm: pcm, sel: null, trim: null, take: false, head: 0, hist: [], gainDb: 0, listeners: [] };
         ed.len = function () { return ed.pcm.chans[0].length; };
         ed.dur = function () { return ed.len() / ed.pcm.sr; };
         ed.emit = function () { ed.listeners.slice().forEach(function (fn) { try { fn(); } catch (e) {} }); };
         ed.lin = function () { return Math.pow(10, ed.gainDb / 20); };
-        ed.dirty = function () { return ed.hist.length > 0 || ed.gainDb !== 0 || !!ed.sel; };
-        function push() { ed.hist.push({ pcm: ed.pcm, sel: ed.sel, head: ed.head }); if (ed.hist.length > (ed.histMax || REC_HIST_MAX)) ed.hist.shift(); }
+        ed.dirty = function () { return ed.hist.length > 0 || ed.gainDb !== 0 || !!ed.region(); };
+        ed.region = function () { return ed.take ? ed.trim : ed.sel; };              // ce qui sera enregistré (null = tout)
+        ed.playRegion = function () { return ed.sel || (ed.take ? ed.trim : null); }; // ce qu'on écoute
+        function push() { ed.hist.push({ pcm: ed.pcm, sel: ed.sel, trim: ed.trim, head: ed.head }); if (ed.hist.length > (ed.histMax || REC_HIST_MAX)) ed.hist.shift(); }
         ed.setSel = function (a, b) {
             var n = ed.len();
             a = Math.max(0, Math.min(n, Math.round(a))); b = Math.max(0, Math.min(n, Math.round(b)));
@@ -17231,10 +17236,17 @@
             ed.emit();
         };
         ed.clearSel = function () { ed.sel = null; ed.emit(); };
+        ed.setTrim = function (a, b) {
+            var n = ed.len(); a = Math.max(0, Math.min(n, Math.round(a))); b = Math.max(0, Math.min(n, Math.round(b)));
+            ed.trim = b > a && (a > 0 || b < n) ? { a: a, b: b } : null;
+            ed.emit();
+        };
         ed.keep = function () { if (!ed.sel) return; push(); ed.pcm = recSlicePcm(ed.pcm, ed.sel.a, ed.sel.b); ed.sel = null; ed.head = 0; ed.emit(); };
-        ed.cut = function () { if (!ed.sel || (ed.sel.b - ed.sel.a >= ed.len())) return; push(); var at = ed.sel.a; ed.pcm = recCutPcm(ed.pcm, ed.sel.a, ed.sel.b); ed.sel = null; ed.head = Math.min(at, ed.len()); ed.emit(); };
-        ed.undo = function () { var h = ed.hist.pop(); if (!h) return; ed.pcm = h.pcm; ed.sel = h.sel; ed.head = h.head; ed.emit(); };
-        ed.exportPcm = function () { return ed.sel ? recSlicePcm(ed.pcm, ed.sel.a, ed.sel.b) : ed.pcm; };
+        ed.cut = function () { if (!ed.sel || (ed.sel.b - ed.sel.a >= ed.len())) return; push(); var at = ed.sel.a, end = ed.sel.b, tr = ed.trim; ed.pcm = recCutPcm(ed.pcm, at, end); ed.sel = null;
+            if (tr) { var mv = function (t) { return t <= at ? t : t >= end ? t - (end - at) : at; }, ta = mv(tr.a), tb = mv(tr.b); ed.trim = tb > ta && (ta > 0 || tb < ed.len()) ? { a: ta, b: tb } : null; } // les bords de « Raccourcir » restent au même endroit du son
+           ed.head = Math.min(at, ed.len()); ed.emit(); };
+        ed.undo = function () { var h = ed.hist.pop(); if (!h) return; ed.pcm = h.pcm; ed.sel = h.sel; ed.trim = h.trim; ed.head = h.head; ed.emit(); };
+        ed.exportPcm = function () { var g = ed.region(); return g ? recSlicePcm(ed.pcm, g.a, g.b) : ed.pcm; };
         // Normaliser : amène la crête de ce qui sera exporté à −1 dB (dans la limite de −12…+24 dB de gain).
         ed.normalize = function () {
             var pk = recPeakOf(ed.exportPcm());
@@ -17253,7 +17265,8 @@
         if (audioCtl) { try { audioCtl.audio.pause(); } catch (e) {} } // et le lecteur se tait : deux sons superposés empêchent de juger une coupure
         var loop = !!(opts && opts.loop);
         var Ctor = window.AudioContext || window.webkitAudioContext, ctx, src, stopped = false, raf = null;
-        var n = ed.len(), sr = ed.pcm.sr, a = ed.sel ? ed.sel.a : (loop ? 0 : (ed.head >= n - sr * 0.05 ? 0 : ed.head)), b = ed.sel ? ed.sel.b : n;
+        var reg = ed.playRegion ? ed.playRegion() : ed.sel;
+        var n = ed.len(), sr = ed.pcm.sr, a = reg ? reg.a : (loop ? 0 : (ed.head >= n - sr * 0.05 ? 0 : ed.head)), b = reg ? reg.b : n;
         var s0 = opts && opts.from != null && opts.from >= a && opts.from < b - sr * 0.05 ? Math.round(opts.from) : a; // départ de la lecture
         function stop(fromEnd) {
             if (stopped) return; stopped = true;
@@ -17288,10 +17301,10 @@
         rec.stopPlay = stop;
         return stop;
     }
-    // Dessin de la prise en cours : une bande qui DÉFILE à vitesse constante (comme GarageBand). Chaque barre est posée d'après l'instant où elle a
-    // été mesurée — la plus récente à droite, sous le repère rouge — et glisse vers la gauche à chaque image : rien n'est jamais regroupé ni recalculé.
-    var REC_LIVE_PX_MS = 0.075; // 75 px par seconde (une barre de 2 px toutes les 40 ms)
-    var recLiveCol = { at: 0, accent: "#00e676", muted: "#888", red: "#ff5252", line: "#444", fg: "#eee" };
+    // Dessin de la prise en cours : le signal DÉFILE à vitesse constante (comme GarageBand). Chaque tranche est posée d'après l'instant où elle a été mesurée,
+    // la plus récente à droite, sous le repère rouge, et glisse vers la gauche à chaque image : rien n'est jamais regroupé ni recalculé.
+    var REC_LIVE_PX_MS = 0.075; // 75 px par seconde
+    var recLiveCol = { at: 0, accent: "#00e676", blue: "#4dabf7", muted: "#888", red: "#ff5252", line: "#444", fg: "#eee" };
     function recCanvasPrep(cv) {
         var r = cv.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(40, Math.round(r.width)), h = Math.max(30, Math.round(r.height));
         if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
@@ -17299,25 +17312,52 @@
         var now = Date.now();
         if (now - recLiveCol.at > 1000) { // couleurs relues une fois par seconde seulement (le thème peut changer, mais pas à chaque image)
             var cs = getComputedStyle(cv);
-            recLiveCol.accent = (cs.getPropertyValue("--accent") || "#00e676").trim(); recLiveCol.muted = (cs.getPropertyValue("--text-muted") || "#888").trim(); recLiveCol.line = (cs.getPropertyValue("--border") || "#444").trim(); recLiveCol.fg = (cs.getPropertyValue("--text-main") || "#eee").trim(); recLiveCol.at = now;
+            recLiveCol.accent = (cs.getPropertyValue("--accent") || "#00e676").trim(); recLiveCol.muted = (cs.getPropertyValue("--text-muted") || "#888").trim(); recLiveCol.line = (cs.getPropertyValue("--border") || "#444").trim(); recLiveCol.fg = (cs.getPropertyValue("--text-main") || "#eee").trim(); recLiveCol.blue = (cs.getPropertyValue("--c-blue") || "#4dabf7").trim(); recLiveCol.at = now;
         }
-        return { g: g, w: w, h: h, dpr: dpr, accent: recLiveCol.accent, muted: recLiveCol.muted, red: recLiveCol.red, line: recLiveCol.line, fg: recLiveCol.fg };
+        return { g: g, w: w, h: h, dpr: dpr, accent: recLiveCol.accent, muted: recLiveCol.muted, red: recLiveCol.red, line: recLiveCol.line, fg: recLiveCol.fg, blue: recLiveCol.blue };
     }
-    function recBar(g, x, w, h, a, color) { var bh = Math.max(2, Math.pow(a, 0.6) * (h - 6)), y = (h - bh) / 2; g.fillStyle = color; g.fillRect(x, y, w, bh); }
     // Instant (ms depuis le début de la prise) auquel la bande est dessinée : figé à l'arrêt.
     function recLiveNow() { return (rec.phase === "recording" ? performance.now() : (rec.tEnd || performance.now())) - rec.t0; }
-    function recDrawLive(cv) {
-        var c = recCanvasPrep(cv), g = c.g, T = rec.peakT, P = rec.peaks, n = Math.min(T.length, P.length), now = recLiveNow(), right = c.w - 8;
-        g.fillStyle = c.muted; g.globalAlpha = 0.25; g.fillRect(0, c.h / 2 - 0.5, c.w, 1); g.globalAlpha = 1;
-        if (n) {
-            var tMin = now - (right + 4) / REC_LIVE_PX_MS, lo = 0, hi = n; // première barre encore visible (les instants sont croissants)
-            while (lo < hi) { var mid = (lo + hi) >> 1; if (T[mid] < tMin) lo = mid + 1; else hi = mid; }
-            for (var i = lo; i < n; i++) {
-                var x = Math.round((right - (now - T[i]) * REC_LIVE_PX_MS) * c.dpr) / c.dpr; // aligné sur les pixels de l'écran : défilement net
-                recBar(g, x, 2, c.h, P[i], P[i] > 0.92 ? c.red : c.accent);
-            }
+    // Lit le signal arrivé depuis la dernière lecture (au plus une fenêtre de l'analyseur) et le range en tranches { instant, minimum, maximum }.
+    function recReadSignal(st) {
+        var an = rec.analyser, now = performance.now();
+        if (!an) return;
+        var N = an.fftSize, rate = rec.ctx ? rec.ctx.sampleRate : 48000;
+        if (!st.buf || st.buf.length !== N) { st.buf = new Float32Array(N); st.bytes = null; }
+        if (an.getFloatTimeDomainData) an.getFloatTimeDomainData(st.buf);
+        else { if (!st.bytes) st.bytes = new Uint8Array(N); an.getByteTimeDomainData(st.bytes); for (var q = 0; q < N; q++) st.buf[q] = (st.bytes[q] - 128) / 128; }
+        var el = Math.min(now - st.last, N / rate * 1000), cnt = Math.min(N, Math.round(el / 1000 * rate)), k = Math.max(1, Math.round(el / REC_SEG_MS)), from = N - cnt, S = rec.sig;
+        st.last = now;
+        for (var j = 0; j < k; j++) {
+            var i0 = from + Math.floor(j * cnt / k), i1 = Math.max(i0 + 1, from + Math.floor((j + 1) * cnt / k)), mn = 1, mx = -1;
+            for (var i = Math.max(0, i0 - 1); i < i1 && i < N; i++) { var v = st.buf[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+            if (mn > mx) mn = mx = 0;
+            S.t.push(now - rec.t0 - el + (j + 1) * el / k); S.lo.push(Math.max(-1, mn)); S.hi.push(Math.min(1, mx));
         }
-        g.fillStyle = c.red; g.globalAlpha = 0.85; g.fillRect(right + 3, 0, 1.5, c.h); g.globalAlpha = 1; // repère : « maintenant »
+        if (S.t.length > 20000) { S.t.splice(0, 10000); S.lo.splice(0, 10000); S.hi.splice(0, 10000); } // seules les dernières secondes se voient : la mémoire ne grandit pas avec la prise
+    }
+    function recDrawLive(cv) {
+        var c = recCanvasPrep(cv), g = c.g, S = rec.sig, T = S.t, n = T.length, now = recLiveNow(), right = c.w - 8, mid = c.h / 2, amp = c.h / 2 - 4;
+        g.fillStyle = c.muted; g.globalAlpha = 0.25; g.fillRect(0, mid - 0.5, c.w, 1); g.globalAlpha = 1;
+        var tMin = now - (right + 4) / REC_LIVE_PX_MS, lo = 0, hi = n; // première tranche encore visible (les instants sont croissants)
+        while (lo < hi) { var m = (lo + hi) >> 1; if (T[m] < tMin) lo = m + 1; else hi = m; }
+        var X = function (i) { return right - (now - T[i]) * REC_LIVE_PX_MS; }, thin = 0.75; // au silence, une ligne nette
+        // Une seule forme pleine : le contour des maxima à l'aller, celui des minima au retour. Un trou (onglet endormi) coupe la forme.
+        g.fillStyle = c.accent;
+        for (var i = lo; i < n;) {
+            var e = i; while (e + 1 < n && T[e + 1] - T[e] < 60) e++;
+            if (e > i) {
+                // chaque point prend l'extrême de sa tranche et de ses voisines (12 ms, à peine un pixel) : le contour reste plein, sans hachures
+                g.beginPath();
+                for (var k = i; k <= e; k++) { var y = mid - recSc(Math.max(S.hi[k], S.hi[Math.max(i, k - 1)], S.hi[Math.min(e, k + 1)])) * amp - thin; if (k === i) g.moveTo(X(k), y); else g.lineTo(X(k), y); }
+                for (var k2 = e; k2 >= i; k2--) g.lineTo(X(k2), mid - recSc(Math.min(S.lo[k2], S.lo[Math.max(i, k2 - 1)], S.lo[Math.min(e, k2 + 1)])) * amp + thin);
+                g.closePath(); g.fill();
+            }
+            i = e + 1;
+        }
+        g.fillStyle = c.red; // saturation : la tranche est en rouge
+        for (var r = lo; r < n; r++) if (S.hi[r] > 0.92 || S.lo[r] < -0.92) { var yt = mid - recSc(S.hi[r]) * amp; g.fillRect(X(r) - 1, yt, 1, Math.max(1, mid - recSc(S.lo[r]) * amp - yt)); }
+        g.globalAlpha = 0.85; g.fillRect(right + 3, 0, 1.5, c.h); g.globalAlpha = 1; // repère : « maintenant »
     }
     function recFmtT(sec) { var t = Math.max(0, Math.round(sec * 10)), m = Math.floor(t / 600), s = (t % 600) / 10; return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1); }
     // Même temps au centième (champs de début et de fin) : de quoi caler une boucle sur un temps de mesure.
@@ -17362,28 +17402,42 @@
         if (f && create) { if (!state.settings.recLib || typeof state.settings.recLib !== "object") state.settings.recLib = {}; state.settings.recLib[inst.id] = f.id; }
         return f;
     }
-    // Les prises rangées dans « Mes enregistrements » : [{ ex, meta }] (l'exercice et son fichier audio), la plus récente en premier.
+    // « Mes prises » (v303) : toutes les prises, où qu'elles soient rangées, dans tous les espaces : [{ ex, meta, lib }], la plus récente en premier.
+    // `meta.rec` marque les prises depuis la v303 ; pour les anciennes : celles du dossier « Mes enregistrements », et celles qui portent encore le nom donné d'office.
+    var REC_AUTO_NAME = /^Enregistrement \d{1,2} \S+ \d{1,2}:\d\d(\.[a-z0-9]+)?$/i;
     function recLibItems() {
-        var f = recLibFolder(false), out = [];
-        if (!f) return out;
-        (f.exercises || []).forEach(function (ex) {
-            var meta = (ex.files || []).filter(function (m) { return isAudioFile(m); })[0];
-            if (meta) out.push({ ex: ex, meta: meta });
+        var out = [], seen = {}, map = state.settings.recLib && typeof state.settings.recLib === "object" ? state.settings.recLib : {};
+        (state.instruments || []).forEach(function (inst) {
+            var f = map[inst.id] ? findFolderById(inst, map[inst.id]) : null;
+            if (!f) f = inst.categories.filter(function (c) { return (c.name || "").trim().toLowerCase() === REC_LIB_NAME.toLowerCase(); })[0] || null;
+            var inLib = f ? f.exercises || [] : [];
+            collectExercises(inst, function (ex) { return ex.files && ex.files.length; }).forEach(function (hit) {
+                var ex = hit.ex, lib = inLib.indexOf(ex) !== -1, first = true;
+                ex.files.forEach(function (m) {
+                    if (!isAudioFile(m) || seen[m.id]) return;
+                    if (m.rec || (lib && first) || REC_AUTO_NAME.test(m.name || "")) { seen[m.id] = 1; out.push({ ex: ex, meta: m, lib: lib && first }); }
+                    first = false;
+                });
+            });
         });
         return out.sort(function (a, b) { return (b.meta.addedAt || 0) - (a.meta.addedAt || 0); });
     }
+    function recNameExt(n) { var m = /\.[A-Za-z0-9]{2,4}$/.exec(n || ""); return m ? m[0] : ""; }
+    function recNameBase(n) { n = n || ""; return n.slice(0, n.length - recNameExt(n).length); }
+    function recItemName(it) { return it.lib ? it.ex.title : recNameBase(it.meta.name); }
     // Une prise de « Mes enregistrements » renommée comme n'importe quel exercice (titre dans la liste, menu « Renommer ») : son fichier audio suit,
-    // s'il portait encore le nom d'origine.
+    // s'il portait encore le nom d'origine (son extension reste).
     function recSyncAudioName(ex, oldTitle) {
         var f = recLibFolder(false);
         if (!f || (f.exercises || []).indexOf(ex) === -1) return;
-        (ex.files || []).forEach(function (m) { if (isAudioFile(m) && m.name === oldTitle) m.name = ex.title; });
+        (ex.files || []).forEach(function (m) { if (isAudioFile(m) && (m.name === oldTitle || recNameBase(m.name) === oldTitle)) m.name = ex.title + (m.name === oldTitle ? "" : recNameExt(m.name)); });
     }
-    // Renomme une prise : le titre de l'exercice ET le nom du fichier audio (un seul geste).
+    // Renomme une prise : le nom du fichier audio (l'extension reste) et, dans « Mes enregistrements », le titre de son exercice.
     function recRenameItem(it, name) {
         name = (name || "").trim().slice(0, 80);
-        if (!name || (it.ex.title === name && it.meta.name === name)) return false;
-        it.ex.title = name; it.meta.name = name;
+        if (!name || recItemName(it) === name) return false;
+        if (it.lib) it.ex.title = name;
+        it.meta.name = name + recNameExt(it.meta.name);
         touchExercise(it.ex); save(); render();
         return true;
     }
@@ -17436,7 +17490,7 @@
             rec.ctx = new (window.AudioContext || window.webkitAudioContext)();
             try { rec.ctx.resume(); } catch (e) {}
             rec.src = rec.ctx.createMediaStreamSource(stream);
-            rec.analyser = rec.ctx.createAnalyser(); rec.analyser.fftSize = 2048; // ~45 ms : couvre l'intervalle des barres de la forme d'onde
+            rec.analyser = rec.ctx.createAnalyser(); rec.analyser.fftSize = 4096; // ~85 ms : couvre l'intervalle entre deux lectures du signal, même un peu en retard
             rec.src.connect(rec.analyser);
             // Une carte son range souvent l'instrument sur UNE seule entrée (la 1 = oreille gauche) : on mesure chaque voie pendant le réglage
             // du niveau, pour enregistrer ensuite un son centré (voir recBuildMix).
@@ -17562,24 +17616,35 @@
         if (rec.count) { rec.error = ""; rec.phase = "counting"; recEmit(); } // 4 temps de clic, puis recBegin()
         else recBegin();
     }
+    // Mettre une prise de côté (« Recommencer », ou reprise d'un original) : elle n'est pas perdue, « ↶ Prise précédente » la rappelle. Sa forme d'onde décodée
+    // (lourde en mémoire) est lâchée si on n'y a pas touché, elle sera recalculée au retour. On en garde quatre.
+    var REC_PREV_MAX = 4;
+    function recStash() {
+        var t = rec.take;
+        if (!t) return;
+        if (rec.stopPlay) rec.stopPlay();
+        if (t.ed && !t.ed.dirty()) { t.ed = null; t.edFail = false; t.edLoading = false; }
+        rec.prevs.push(t); if (rec.prevs.length > REC_PREV_MAX) rec.prevs.shift();
+        rec.take = null;
+    }
+    // « Recommencer » : retour à l'écran de départ, prise mise de côté (elle reste aussi la prise gardée si l'appli se ferme).
+    function recRedo() {
+        if (!rec.take || recBusy() || rec.saving) return;
+        recStash();
+        rec.phase = rec.stream ? "armed" : "idle";
+        recEmit();
+    }
     function recBegin() {
         if (!rec.mr || (rec.phase !== "counting" && rec.phase !== "armed" && rec.phase !== "review")) return;
         recCountOff();
-        // refaire une prise : celle d'avant n'est pas perdue, elle passe en « prise précédente » (récupérable d'un geste) ; sa forme d'onde décodée
-        // (lourde en mémoire) est lâchée si on n'y a pas touché, elle sera recalculée au retour
-        if (rec.take) { if (rec.stopPlay) rec.stopPlay(); if (rec.take.ed && !rec.take.ed.dirty()) { rec.take.ed = null; rec.take.edFail = false; rec.take.edLoading = false; } rec.prevTake = rec.take; rec.take = null; }
-        rec.error = "";
+        recStash();
+        rec.error = ""; rec.done = null;
         rec.startedAt = Date.now(); rec.ms = 0;
         rec.mr.start(1000);
         rec.phase = "recording";
-        rec.peaks = []; rec.peakT = []; rec.t0 = performance.now(); rec.tEnd = 0;
-        var pbuf = new Uint8Array(rec.analyser ? rec.analyser.fftSize : 2048);
-        rec.peakTimer = setInterval(function () { // une barre de la forme d'onde toutes les 40 ms, même fenêtre fermée ; datée, pour un défilement à vitesse constante
-            if (!rec.analyser) return;
-            rec.analyser.getByteTimeDomainData(pbuf);
-            var pk = 0; for (var i = 0; i < pbuf.length; i++) { var v = Math.abs(pbuf[i] - 128) / 128; if (v > pk) pk = v; }
-            rec.peaks.push(pk); rec.peakT.push(performance.now() - rec.t0);
-        }, REC_PEAK_MS);
+        rec.sig = { t: [], lo: [], hi: [] }; rec.t0 = performance.now(); rec.tEnd = 0;
+        var st = { last: rec.t0, buf: null, bytes: null };
+        rec.peakTimer = setInterval(function () { recReadSignal(st); }, REC_PEAK_MS); // même fenêtre fermée ; chaque tranche est datée, pour un défilement à vitesse constante
         rec.timer = setInterval(function () { rec.ms = Date.now() - rec.startedAt; recEmit(); }, 250);
         wakeLockSync(); // écran gardé allumé pendant la prise (sur téléphone, l'écran qui se verrouille coupe le micro)
         recEmit();
@@ -17599,7 +17664,7 @@
         var blob = new Blob(rec.chunks, { type: rec.mime || "audio/webm" });
         rec.chunks = []; rec.mr = null;
         if (!blob.size) { // rien de capté : on retrouve la prise d'avant, s'il y en avait une
-            if (rec.prevTake) { rec.take = rec.prevTake; rec.prevTake = null; rec.phase = "review"; } else rec.phase = rec.stream ? "armed" : "idle";
+            if (rec.prevs.length) { rec.take = rec.prevs.pop(); rec.phase = "review"; } else rec.phase = rec.stream ? "armed" : "idle";
             rec.error = "Rien n'a été enregistré."; wakeLockSync(); recEmit(); return;
         }
         var d = new Date(), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
@@ -17610,26 +17675,27 @@
         recPersistPending(); // gardée même si l'appli se ferme avant qu'on la range
         recEmit(); // rien n'est rangé tout seul : on réécoute, on ajuste, on refait si besoin, puis « Enregistrer »
     }
-    function recPersistPending() {
-        var t = rec.take;
+    function recPersistPending(prev) {
+        var t = prev || rec.take;
         if (!t) return;
-        storeFileBlob(REC_PENDING_BLOB, t.blob).then(function () { if (rec.take === t) recSetPref("pending", JSON.stringify({ name: t.name, mime: t.mime, ms: t.ms, at: t.at, size: t.blob.size })); }, function () {});
+        storeFileBlob(REC_PENDING_BLOB, t.blob).then(function () { if (rec.take === (prev ? null : t)) recSetPref("pending", JSON.stringify({ name: t.name, mime: t.mime, ms: t.ms, at: t.at, size: t.blob.size })); }, function () {});
     }
     function recClearPending() { recSetPref("pending", ""); try { localStorage.removeItem(REC_KEYS.pending); } catch (e) {} deleteFileBlob(REC_PENDING_BLOB); }
     function recDiscard() {
         if (rec.stopPlay) rec.stopPlay();
         rec.take = null;
         rec.phase = rec.stream ? "armed" : "idle";
-        recClearPending();
+        if (rec.prevs.length) recPersistPending(rec.prevs[rec.prevs.length - 1]); // celle d'avant redevient la prise gardée si l'appli se ferme
+        else recClearPending();
         recEmit();
     }
-    // « Reprendre la prise précédente » : échange la prise affichée et celle d'avant (on peut comparer, ou revenir à la meilleure).
+    // « ↶ Prise précédente » : montre celle d'avant ; la prise affichée passe au bout de la file (avec deux prises, le bouton les échange : on compare).
     function recSwapPrev() {
-        if (!rec.prevTake || recBusy() || rec.saving) return;
+        if (!rec.prevs.length || recBusy() || rec.saving) return;
         if (rec.stopPlay) rec.stopPlay();
         var cur = rec.take;
-        rec.take = rec.prevTake; rec.prevTake = cur || null;
-        rec.phase = "review";
+        rec.take = rec.prevs.pop(); if (cur) rec.prevs.unshift(cur);
+        rec.phase = "review"; rec.done = null;
         recPersistPending();
         recEmit();
     }
@@ -17638,7 +17704,7 @@
         if (rec.take || recBusy()) return Promise.resolve();
         var meta = null;
         try { meta = JSON.parse(localStorage.getItem(REC_KEYS.pending) || "null"); } catch (e) {}
-        if (!meta || !meta.name) return Promise.resolve();
+        if (!meta || !meta.name || rec.prevs.some(function (t) { return t.at === meta.at; })) return Promise.resolve(); // mise de côté par « Recommencer » : « ↶ Prise précédente » la rappelle
         return getFileBlob(REC_PENDING_BLOB).then(function (blob) {
             if (!blob) { recClearPending(); return; }
             if (rec.take || recBusy()) return; // une prise est arrivée entre-temps
@@ -17657,12 +17723,40 @@
             return recEncodeMp3(pcm, lin, onProgress).then(function (b) { return { blob: b, mime: "audio/mpeg", ext: ".mp3", how: "mp3" }; }, function () { return { blob: recToWav(pcm, lin), mime: "audio/wav", ext: ".wav", how: "wav" }; });
         }, function (err) { if (edited) throw err; return orig; });
     }
+    // Originaux des prises raccourcies ou retouchées : gardés sur cet appareil (pas dans le compte), les 20 derniers. On les reprend depuis « Mes prises ».
+    var REC_ORIG_MAX = 20;
+    function recOrigs() { try { var l = JSON.parse(localStorage.getItem(REC_KEYS.orig) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+    function recOrigBlobId(id) { return "rec-orig-" + id; }
+    function recKeepOriginal(meta, take, name) {
+        return storeFileBlob(recOrigBlobId(meta.id), take.blob).then(function () {
+            var l = recOrigs().filter(function (o) { return o.id !== meta.id; });
+            l.unshift({ id: meta.id, name: name, mime: take.mime, ms: take.ms, at: Date.now() });
+            l.splice(REC_ORIG_MAX).forEach(function (o) { deleteFileBlob(recOrigBlobId(o.id)); });
+            localStorage.setItem(REC_KEYS.orig, JSON.stringify(l));
+            return true;
+        }).catch(function () { return false; });
+    }
+    // Reprend la prise entière d'avant les coupes : elle revient à l'écran comme une prise neuve ; le fichier déjà rangé n'est pas touché.
+    function recTakeOriginal(id) {
+        var o = recOrigs().filter(function (x) { return x.id === id; })[0];
+        if (!o || recBusy() || rec.saving) return Promise.resolve(false);
+        return getFileBlob(recOrigBlobId(id)).then(function (blob) {
+            if (!blob) { showToast("L'original n'est plus sur cet appareil.", 4000); return false; }
+            if (recBusy() || rec.saving) return false;
+            recStash();
+            rec.take = { blob: blob, mime: o.mime || blob.type, ms: o.ms || 0, name: o.name + " (entière)", at: Date.now() };
+            rec.phase = "review"; rec.done = null;
+            recPersistPending(); recEmit();
+            return true;
+        }, function () { return false; });
+    }
     // Range la prise : pièce jointe audio de l'exercice visé, ou d'un nouvel exercice créé dans le dossier visé (« Mes enregistrements » sans exercice à viser).
     function recSave(name) {
         var take = rec.take;
         if (!take || rec.saving) return;
         var target = recResolveTarget(rec.dest);
         name = (name || take.name || "Enregistrement").trim().slice(0, 80) || "Enregistrement";
+        var edited = !!(take.ed && take.ed.dirty());
         rec.saving = true; rec.progress = 0;
         if (rec.stopPlay) rec.stopPlay();
         recEmit();
@@ -17673,16 +17767,23 @@
             var isLib = target.kind === "lib", folder = isLib ? recLibFolder(true) : target.kind === "folder" ? target.folder : null;
             var ex = target.kind === "ex" ? target.f.ex : { id: uid(), title: name, notes: "", favorite: false, archived: false, links: [], files: [], tempoGoal: false, collapsed: true, updatedAt: Date.now() };
             return attachFileToExercise(ex, file, name + out.ext).then(function (meta) { // AU-02 : le nom enregistré garde l'extension (sinon « Enregistrer le fichier… » donne un fichier que le système ne sait pas ouvrir)
+                meta.rec = true; // une prise de l'enregistreur : elle figure dans « Mes prises », où qu'elle soit rangée
                 if (folder) folder.exercises.push(ex);
                 exerciseMediaTab[ex.id] = "links";
                 touchExercise(ex);
                 save();
                 if (target.kind === "ex") refreshExerciseMedia(ex); else render();
                 var where = target.kind === "ex" ? "« " + ex.title + " »" : isLib ? "« " + REC_LIB_NAME + " »" : "le dossier « " + folder.name + " » (nouvel exercice)";
+                // Raccourcie ou retouchée : la prise entière est gardée à part AVANT de lâcher celle-ci.
+                return (edited ? recKeepOriginal(meta, take, name) : Promise.resolve(false)).then(function (kept) { return { meta: meta, where: where, kept: kept }; });
+            }).then(function (d) {
+                var meta = d.meta, where = d.where;
                 rec.take = null; rec.phase = rec.stream ? "armed" : "idle"; rec.saving = false;
+                rec.done = { exId: ex.id, meta: meta, name: name, where: where, orig: d.kept, wav: out.how === "wav" };
                 recClearPending();
+                if (edited && !d.kept) { rec.prevs.push(take); if (rec.prevs.length > REC_PREV_MAX) rec.prevs.shift(); } // pas pu garder l'original (stockage plein) : il reste au moins récupérable tant que l'appli est ouverte
                 recEmit();
-                showToast("Enregistré dans " + where + " : « " + name + " »" + (out.how === "wav" ? " (WAV : encodeur MP3 indisponible)" : "") + ".", 6000, isLib ? { label: "Voir", run: function () { revealExercise(ex.id); } } : { label: "Écouter", run: function () { openAudioWindow(meta); } });
+                if (!rec.panelClose) showToast("Enregistré dans " + where + " : « " + name + " »" + (out.how === "wav" ? " (WAV : encodeur MP3 indisponible)" : "") + ".", 6000, isLib ? { label: "Voir", run: function () { revealExercise(ex.id); } } : { label: "Écouter", run: function () { openAudioWindow(meta); } });
             });
         }).catch(fail);
     }
@@ -17699,28 +17800,50 @@
     function recFmtT3(sec) { var t = Math.max(0, Math.round(sec * 1000)), m = Math.floor(t / 60000), s = (t % 60000) / 1000; return m + ":" + (s < 10 ? "0" : "") + s.toFixed(3); }
     function recFmtRuler(sec, dec) { var m = Math.floor(sec / 60), s = sec - m * 60; return m + ":" + (s < 10 ? "0" : "") + s.toFixed(dec); }
     function recSc(v) { return v < 0 ? -Math.pow(-v, 0.6) : Math.pow(v, 0.6); } // même échelle « douce » que les barres du niveau : les sons faibles restent visibles
-    // Minimum et maximum (moyenne des voies) de chaque colonne de pixels ; au plus ~128 échantillons lus par colonne.
+    // Forme d'onde EXACTE (v303 ; un échantillon sur n avant, qui pouvait sauter une attaque) : minimum et maximum de TOUS les échantillons (moyenne des voies) de
+    // chaque colonne. Pour rester instantané sur une longue prise, les extrêmes sont d'abord calculés une fois par blocs de 64 échantillons ; les bords d'une
+    // colonne, eux, sont lus échantillon par échantillon. Chaque colonne repart du dernier échantillon de la précédente : le tracé est continu, sans trou.
+    var REC_BLOCK = 64, recBlocks = window.WeakMap ? new WeakMap() : null;
+    function recBlocksOf(pcm) {
+        var B = recBlocks && recBlocks.get(pcm);
+        if (B) return B;
+        var ch = pcm.chans, nc = ch.length, len = ch[0].length, nb = Math.ceil(len / REC_BLOCK);
+        B = { lo: new Float32Array(nb), hi: new Float32Array(nb) };
+        for (var b = 0; b < nb; b++) {
+            var mn = Infinity, mx = -Infinity;
+            for (var k = b * REC_BLOCK, e = Math.min(len, k + REC_BLOCK); k < e; k++) { var v = ch[0][k]; for (var c = 1; c < nc; c++) v += ch[c][k]; if (nc > 1) v /= nc; if (v < mn) mn = v; if (v > mx) mx = v; }
+            B.lo[b] = mn; B.hi[b] = mx;
+        }
+        if (recBlocks) recBlocks.set(pcm, B);
+        return B;
+    }
     function recWaveMinMax(pcm, n, a, b) {
-        var out = new Float32Array(n * 2), ch = pcm.chans, nc = ch.length, len = ch[0].length, per = (b - a) / n;
+        var out = new Float32Array(n * 2), ch = pcm.chans, nc = ch.length, len = ch[0].length, per = (b - a) / n, B = per > REC_BLOCK * 2 ? recBlocksOf(pcm) : null;
         for (var x = 0; x < n; x++) {
-            var s0 = Math.max(0, Math.floor(a + x * per)), s1 = Math.max(s0 + 1, Math.floor(a + (x + 1) * per)), inc = Math.max(1, Math.floor((s1 - s0) / 128)), mn = 1, mx = -1;
-            for (var k = s0; k < s1 && k < len; k += inc) { var v = ch[0][k]; for (var c = 1; c < nc; c++) v += ch[c][k]; if (nc > 1) v /= nc; if (v < mn) mn = v; if (v > mx) mx = v; }
+            var s0 = Math.max(0, Math.floor(a + x * per) - 1), s1 = Math.min(len, Math.max(s0 + 1, Math.floor(a + (x + 1) * per))), mn = Infinity, mx = -Infinity, k = s0;
+            while (k < s1) {
+                if (B && k % REC_BLOCK === 0 && k + REC_BLOCK <= s1) { var q = k / REC_BLOCK; if (B.lo[q] < mn) mn = B.lo[q]; if (B.hi[q] > mx) mx = B.hi[q]; k += REC_BLOCK; continue; }
+                var v = ch[0][k]; for (var c = 1; c < nc; c++) v += ch[c][k]; if (nc > 1) v /= nc; if (v < mn) mn = v; if (v > mx) mx = v; k++;
+            }
             if (mn > mx) { mn = 0; mx = 0; }
             out[x * 2] = mn; out[x * 2 + 1] = mx;
         }
         return out;
     }
+    // v303 — `o.take` (enregistreur) : deux gestes séparés. « Raccourcir » pose deux bords (`ed.trim`), ce qui est dehors passe en gris et ne sera pas gardé ; le passage choisi
+    // (`ed.sel`, en bleu) n'existe que dans « Retouches fines » (`o.fine`, boîte repliée qui reçoit les outils de montage) et ne change jamais ce qui est rangé.
     function recMountWave(wave, ed, o) {
         o = o || {};
+        var T = !!o.take, fine = o.fine || wave, fineOn = false, trimming = !!ed.trim, lastEdge = null;
         wave.innerHTML = ""; wave.hidden = false;
         var snapOn = true; try { snapOn = localStorage.getItem(REC_SNAP_KEY) !== "0"; } catch (e) {}
 
         // -- 1. rangée du haut : écoute (à gauche) · modification (au milieu) · repère (à droite)
-        var tools = recEl("div", "rec-wave-tools"); wave.appendChild(tools);
+        var tools = recEl("div", "rec-wave-tools"); if (!T) wave.appendChild(tools);
         var gListen = recEl("div", "rec-wave-grp"), gEdit = recEl("div", "rec-wave-grp");
-        tools.appendChild(gListen); tools.appendChild(gEdit);
+        tools.appendChild(gListen); (T ? fine : tools).appendChild(gEdit);
         function tb(label, title, fn, aria, parent) { var b = recEl("button", "btn-ghost rec-wave-btn", label); b.type = "button"; b.title = title; if (aria) b.setAttribute("aria-label", aria); b.addEventListener("click", fn); (parent || tools).appendChild(b); return b; }
-        var headRead = recEl("span", "rec-wave-headread"); tools.appendChild(headRead);
+        var headRead = recEl("span", "rec-wave-headread"); if (!T) tools.appendChild(headRead);
 
         // -- 2. forme d'onde : règle · onde · vue d'ensemble
         var box = recEl("div", "rec-wavebox"); wave.appendChild(box);
@@ -17729,32 +17852,37 @@
         cv.setAttribute("aria-label", (o.aria || "Forme d'onde : glisser pour sélectionner une partie, cliquer pour placer le repère") + ". Flèches : déplacer le repère de 10 ms (Maj : 100 ms, Alt : 1 ms). + et − : zoomer.");
         var cvO = recEl("canvas", "rec-wave-over"); cvO.setAttribute("aria-label", "Vue d'ensemble : glisser le cadre pour se déplacer, tirer ses bords pour zoomer");
         box.appendChild(cvR); box.appendChild(cv); box.appendChild(cvO);
+        if (T) { wave.appendChild(tools); }
+        var tRow = recEl("div", "rec-wave-edges rec-trim-edges"), trimInfo = recEl("div", "rec-wave-rng"); // enregistreur : début et fin de « Raccourcir »
+        if (T) { wave.appendChild(trimInfo); wave.appendChild(tRow); }
 
         // -- 3. zoom, aimantation
         var zRow = recEl("div", "rec-wave-zoom"); wave.appendChild(zRow);
         function zb(label, title, fn) { var b = recEl("button", "btn-ghost rec-wave-btn rec-wave-zb", label); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.addEventListener("click", fn); zRow.appendChild(b); return b; }
         var zOut = zb("−", "Dézoomer", function () { zoomBy(0.5); });
         var zIn = zb("+", "Zoomer (autour de la sélection, ou du repère)", function () { zoomBy(2); });
-        var zSel = zb("Sélection", "Zoomer sur la sélection", function () { if (ed.sel) zoomTo(ed.sel.a, ed.sel.b); });
+        var zSel = zb(T ? "Passage" : "Sélection", T ? "Zoomer sur le passage choisi" : "Zoomer sur la sélection", function () { if (ed.sel) zoomTo(ed.sel.a, ed.sel.b); });
         var zAll = zb("Tout voir", "Voir tout le son", function () { fitView(); redraw(); });
-        var snapB = zb("Aimanter", "Aimanter les poignées et le repère au passage par zéro (la coupe ne fait pas de « clac »). À fort zoom, ces points sont marqués d'un petit trait.", function () {
+        var snapB = zb(T ? "Raccords sans « clac »" : "Aimanter", "Aimanter les poignées et le repère au passage par zéro (la coupe ne fait pas de « clac »). À fort zoom, ces points sont marqués d'un petit trait.", function () {
             snapOn = !snapOn; try { localStorage.setItem(REC_SNAP_KEY, snapOn ? "1" : "0"); } catch (e) {} redraw();
         });
         snapB.classList.remove("rec-wave-zb");
+        if (T) zRow.removeChild(snapB); // rangé plus bas, avec les retouches
         var zoomRead = recEl("span", "rec-wave-zoomread"); zRow.appendChild(zoomRead);
 
         // -- 4. début et fin de la sélection (champs au millième de seconde)
-        var eRow = recEl("div", "rec-wave-edges"); wave.appendChild(eRow);
-        var rng = recEl("div", "rec-wave-rng"); wave.appendChild(rng);
+        var eRow = recEl("div", "rec-wave-edges"), rng = recEl("div", T ? "rec-fine-info" : "rec-wave-rng");
+        if (T) { fine.insertBefore(rng, gEdit); fine.insertBefore(eRow, gEdit); } else { wave.appendChild(eRow); wave.appendChild(rng); }
 
         // -- 5. volume
         var vRow = recEl("div", "rec-wave-vol");
         vRow.appendChild(recEl("span", "rec-lab", "Volume"));
         var vIn = recEl("input", "rec-wave-vrange"); vIn.type = "range"; vIn.min = "-12"; vIn.max = "24"; vIn.step = "1"; vIn.value = String(ed.gainDb); vIn.setAttribute("aria-label", "Volume de l'enregistrement (dB)");
         var vVal = recEl("span", "rec-wave-vval");
-        var normB = recEl("button", "btn-ghost rec-wave-btn", "Normaliser"); normB.type = "button"; normB.title = "Amener le son le plus fort juste sous la saturation (sur la partie qui sera enregistrée)";
+        var normB = recEl("button", "btn-ghost rec-wave-btn", T ? "Au plus fort" : "Normaliser"); normB.type = "button"; normB.title = "Amener le son le plus fort juste sous la saturation (sur la partie qui sera enregistrée)";
         vRow.appendChild(vIn); vRow.appendChild(vVal); vRow.appendChild(normB);
-        wave.appendChild(vRow);
+        fine.appendChild(vRow);
+        if (T) { var lastRow = recEl("div", "rec-wave-grp"); lastRow.appendChild(snapB); lastRow.appendChild(headRead); fine.appendChild(lastRow); }
         paintRange(vIn);
         vIn.addEventListener("input", function () { ed.gainDb = parseInt(vIn.value, 10) || 0; paintRange(vIn); redraw(); });
         normB.addEventListener("click", function () { ed.normalize(); });
@@ -17767,7 +17895,7 @@
         function fitView() { view.a = 0; view.b = ed.len(); }
         function zoomTo(a, b) { var span = Math.max(minSpan(), (b - a) * 1.2), c = (a + b) / 2; view.a = c - span / 2; view.b = c + span / 2; clampView(); redraw(); }
         function zoomBy(f, center) {
-            var span = view.b - view.a, c = center != null ? center : ed.sel ? (ed.sel.a + ed.sel.b) / 2 : (ed.head >= view.a && ed.head <= view.b ? ed.head : view.a + span / 2);
+            var span = view.b - view.a, c = center != null ? center : T && trimming && lastEdge && !ed.sel ? edgeAt(lastEdge) : ed.sel ? (ed.sel.a + ed.sel.b) / 2 : (ed.head >= view.a && ed.head <= view.b ? ed.head : view.a + span / 2);
             var ns = Math.max(minSpan(), Math.min(ed.len(), span / f)), rel = (c - view.a) / span;
             view.a = c - rel * ns; view.b = view.a + ns; clampView(); redraw();
         }
@@ -17791,12 +17919,20 @@
             return best >= 0 ? best : s;
         }
         var minSel = function () { return Math.round(sr() * 0.02); };
+        // -- enregistreur : les deux bords de « Raccourcir » (sans coupe : le début et la fin de la prise)
+        function edgeAt(w) { return w === "a" ? (ed.trim ? ed.trim.a : 0) : (ed.trim ? ed.trim.b : ed.len()); }
+        function setTrimming(on) {
+            if (rec.stopPlay) rec.stopPlay();
+            trimming = on; lastEdge = null;
+            if (!on) { ed.trim = null; fitView(); }
+            ed.emit();
+        }
 
         // -- écoute (avec le volume choisi) ; en boucle, sans coupure, sur la sélection ou sur tout
         var playing = false, looping = false;
         function startPlay() {
             playing = true;
-            var stop = recPlayPreview(ed, function (pos) { ed.head = pos; followHead(pos); drawOnly(); }, function (fromEnd) { playing = false; if (fromEnd && !ed.sel) ed.head = 0; redraw(); }, { loop: looping, from: ed.sel ? ed.head : null });
+            var stop = recPlayPreview(ed, function (pos) { ed.head = pos; followHead(pos); drawOnly(); }, function (fromEnd) { playing = false; if (fromEnd && !ed.sel) ed.head = T ? edgeAt("a") : 0; redraw(); }, { loop: looping, from: ed.playRegion() ? ed.head : null });
             if (!stop) playing = false;
             redraw();
         }
@@ -17813,67 +17949,85 @@
             if (!stop) playing = false;
             redraw();
         }
-        var playB = tb("▶ Écouter", "Écouter la sélection, ou depuis le repère jusqu'à la fin (avec le volume choisi). Espace dans « Modifier le son ».", function () {
+        var LISTEN = T ? "▶ Réécouter" : "▶ Écouter";
+        var playB = tb(LISTEN, T ? "Réécouter ce qui sera gardé (ou le passage choisi), à partir du trait rouge" : "Écouter la sélection, ou depuis le repère jusqu'à la fin (avec le volume choisi). Espace dans « Modifier le son ».", function () {
             if (playing) { if (rec.stopPlay) rec.stopPlay(); return; }
             startPlay();
         }, null, gListen);
         playB.classList.add("rec-wave-play");
-        var loopB = tb("⟲ Boucle", "Écouter en boucle, sans coupure : la sélection, ou tout le son si rien n'est sélectionné — pour juger un raccord avant d'enregistrer", function () {
+        var trimB = T ? tb("Raccourcir", "Enlever du son au début ou à la fin : tire les deux bords verts. La prise entière reste récupérable.", function () { setTrimming(!trimming); }, null, gListen) : null;
+        var gFine = recEl("div", "rec-wave-grp"); if (T) fine.insertBefore(gFine, fine.firstChild);
+        var loopB = tb(T ? "⟲ En boucle" : "⟲ Boucle", "Écouter en boucle, sans coupure : la sélection, ou tout le son si rien n'est sélectionné — pour juger un raccord avant d'enregistrer", function () {
             looping = !looping;
             if (playing) { if (rec.stopPlay) rec.stopPlay(); startPlay(); } else redraw();
-        }, null, gListen);
-        var listenB = tb("Écouter la coupe", "Joue 0,5 s avant et 0,5 s après la sélection, collées : on entend le raccord avant de couper", function () {
+        }, null, T ? gFine : gListen);
+        var listenB = tb(T ? "Écouter le raccord" : "Écouter la coupe", "Joue 0,5 s avant et 0,5 s après la sélection, collées : on entend le raccord avant de couper", function () {
             if (playing) { if (rec.stopPlay) rec.stopPlay(); return; }
             startListenCut();
-        }, null, gListen);
-        var allB = tb("Tout", "Sélectionner toute la prise", function () { if (rec.stopPlay) rec.stopPlay(); ed.setSel(0, ed.len()); }, "Tout sélectionner", gEdit);
-        var keepB = tb("Garder", "Garder la sélection : tout le reste est coupé", function () { if (rec.stopPlay) rec.stopPlay(); ed.keep(); }, "Garder la sélection", gEdit);
-        var cutB = tb("Couper", "Couper la sélection (le début et la fin se rejoignent)", function () { if (rec.stopPlay) rec.stopPlay(); ed.cut(); }, "Couper la sélection", gEdit);
-        var undoB = tb("↶", "Annuler la dernière coupe", function () { if (rec.stopPlay) rec.stopPlay(); ed.undo(); }, "Annuler la dernière coupe", gEdit);
+        }, null, T ? gEdit : gListen);
+        var allB = T ? null : tb("Tout", "Sélectionner toute la prise", function () { if (rec.stopPlay) rec.stopPlay(); ed.setSel(0, ed.len()); }, "Tout sélectionner", gEdit);
+        var keepB = T ? tb("Ne garder que ce passage", "Le passage choisi devient ce qui sera rangé (les bords de « Raccourcir » se posent autour)", function () { if (!ed.sel) return; if (rec.stopPlay) rec.stopPlay(); var g = ed.sel; ed.sel = null; trimming = true; ed.head = g.a; ed.setTrim(g.a, g.b); }, null, gEdit)
+            : tb("Garder", "Garder la sélection : tout le reste est coupé", function () { if (rec.stopPlay) rec.stopPlay(); ed.keep(); }, "Garder la sélection", gEdit);
+        var cutB = tb(T ? "Enlever ce passage" : "Couper", T ? "Enlever le passage choisi : ce qui précède et ce qui suit se rejoignent" : "Couper la sélection (le début et la fin se rejoignent)", function () { if (rec.stopPlay) rec.stopPlay(); ed.cut(); }, T ? null : "Couper la sélection", gEdit);
+        if (T) gEdit.insertBefore(cutB, gEdit.firstChild);
+        var undoB = tb(T ? "↶ Annuler" : "↶", "Annuler la dernière coupe", function () { if (rec.stopPlay) rec.stopPlay(); ed.undo(); }, "Annuler la dernière coupe", gEdit);
 
-        // -- début et fin de la sélection : champs au millième, ↑ ↓ = ±0,01 s (Maj : ±0,1 s, Alt : ±0,001 s) ; boutons « ici » = repère rouge
-        var applyEdge = function (which, sec) {
-            var rate = sr(), n = ed.len(), min = minSel(), s = Math.max(0, Math.min(n, Math.round(sec * rate))), a = ed.sel ? ed.sel.a : 0, b = ed.sel ? ed.sel.b : n;
-            if (which === "a") { a = s; if (b - a < min) b = Math.min(n, a + min); if (b - a < min) a = Math.max(0, b - min); }
-            else { b = s; if (b - a < min) a = Math.max(0, b - min); if (b - a < min) b = Math.min(n, a + min); }
-            ed.setSel(a, b);
-        };
-        var mkT = function (aria, ph) { var i = recEl("input", "rec-wave-t"); i.type = "text"; i.inputMode = "decimal"; i.autocomplete = "off"; i.spellcheck = false; i.setAttribute("aria-label", aria); i.placeholder = ph; return i; };
-        var bindT = function (inp, which) {
-            function commit() { delete inp.dataset.typing; var v = recParseT(inp.value); if (v == null) redraw(); else applyEdge(which, v); }
-            inp.addEventListener("input", function () { inp.dataset.typing = "1"; });
-            inp.addEventListener("change", commit);
-            inp.addEventListener("blur", function () { if (inp.dataset.typing) commit(); });
-            inp.addEventListener("keydown", function (e) {
-                e.stopPropagation(); // les raccourcis de l'appli (espace, flèches…) ne doivent pas prendre la main dans ce champ
-                if (e.key === "Enter") { e.preventDefault(); commit(); inp.blur(); }
-                else if (e.key === "Escape") { delete inp.dataset.typing; redraw(); inp.blur(); }
-                else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                    e.preventDefault();
-                    var cur = recParseT(inp.value); if (cur == null) cur = (which === "a" ? (ed.sel ? ed.sel.a : 0) : (ed.sel ? ed.sel.b : ed.len())) / sr();
-                    delete inp.dataset.typing;
-                    applyEdge(which, cur + (e.altKey ? 0.001 : e.shiftKey ? 0.1 : 0.01) * (e.key === "ArrowUp" ? 1 : -1));
-                }
-            });
-        };
-        var aBtn = recEl("button", "btn-ghost rec-wave-btn", "Début ici"); aBtn.type = "button"; aBtn.title = "Poser le début de la sélection sur le repère rouge (même pendant l'écoute : on peut « taper » au bon moment)";
-        aBtn.addEventListener("click", function () { var h = Math.round(ed.head), n = ed.len(); if (h > n - minSel()) return; ed.setSel(h, ed.sel && ed.sel.b - h >= minSel() ? ed.sel.b : n); });
-        var aIn = mkT("Début de la sélection (minutes:secondes)", "0:00.000"); bindT(aIn, "a");
-        var bIn = mkT("Fin de la sélection (minutes:secondes)", "fin"); bindT(bIn, "b");
-        var bBtn = recEl("button", "btn-ghost rec-wave-btn", "Fin ici"); bBtn.type = "button"; bBtn.title = "Poser la fin de la sélection sur le repère rouge (même pendant l'écoute)";
-        bBtn.addEventListener("click", function () { var h = Math.round(ed.head); if (h < minSel()) return; ed.setSel(ed.sel && h - ed.sel.a >= minSel() ? ed.sel.a : 0, h); });
-        var gA = recEl("div", "rec-wave-edge"), gB = recEl("div", "rec-wave-edge"); // deux groupes : début (bouton + champ), fin (champ + bouton) ; côte à côte, ou en grille sur téléphone
-        gA.appendChild(aBtn); gA.appendChild(aIn); gB.appendChild(bIn); gB.appendChild(bBtn);
-        eRow.appendChild(gA); eRow.appendChild(recEl("span", "rec-wave-arrow", "→")); eRow.appendChild(gB);
+        // -- début et fin (de la sélection ; de « Raccourcir » dans l'enregistreur) : champs au millième, ↑ ↓ = ±0,01 s (Maj : ±0,1 s, Alt : ±0,001 s) ; boutons « ici » = repère rouge
+        function mkEdges(row, get, set, lab) {
+            var applyEdge = function (which, sec) {
+                var rate = sr(), n = ed.len(), min = minSel(), s = Math.max(0, Math.min(n, Math.round(sec * rate))), g = get(), a = g ? g.a : 0, b = g ? g.b : n;
+                if (which === "a") { a = s; if (b - a < min) b = Math.min(n, a + min); if (b - a < min) a = Math.max(0, b - min); }
+                else { b = s; if (b - a < min) a = Math.max(0, b - min); if (b - a < min) b = Math.min(n, a + min); }
+                set(a, b, which);
+            };
+            var mkT = function (aria, ph) { var i = recEl("input", "rec-wave-t"); i.type = "text"; i.inputMode = "decimal"; i.autocomplete = "off"; i.spellcheck = false; i.setAttribute("aria-label", aria); i.placeholder = ph; return i; };
+            var bindT = function (inp, which) {
+                function commit() { delete inp.dataset.typing; var v = recParseT(inp.value); if (v == null) redraw(); else applyEdge(which, v); }
+                inp.addEventListener("input", function () { inp.dataset.typing = "1"; });
+                inp.addEventListener("change", commit);
+                inp.addEventListener("blur", function () { if (inp.dataset.typing) commit(); });
+                inp.addEventListener("keydown", function (e) {
+                    e.stopPropagation(); // les raccourcis de l'appli (espace, flèches…) ne doivent pas prendre la main dans ce champ
+                    if (e.key === "Enter") { e.preventDefault(); commit(); inp.blur(); }
+                    else if (e.key === "Escape") { delete inp.dataset.typing; redraw(); inp.blur(); }
+                    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                        e.preventDefault();
+                        var g = get(), cur = recParseT(inp.value); if (cur == null) cur = (which === "a" ? (g ? g.a : 0) : (g ? g.b : ed.len())) / sr();
+                        delete inp.dataset.typing;
+                        applyEdge(which, cur + (e.altKey ? 0.001 : e.shiftKey ? 0.1 : 0.01) * (e.key === "ArrowUp" ? 1 : -1));
+                    }
+                });
+            };
+            var aBtn = recEl("button", "btn-ghost rec-wave-btn", lab.aBtn); aBtn.type = "button"; aBtn.title = "Poser le début " + lab.of + " sur le repère rouge (même pendant l'écoute : on peut « taper » au bon moment)";
+            aBtn.addEventListener("click", function () { var h = Math.round(ed.head), n = ed.len(), g = get(); if (h > n - minSel()) return; set(h, g && g.b - h >= minSel() ? g.b : n, "a"); });
+            var aIn = mkT("Début " + lab.of + " (minutes:secondes)", "0:00.000"); bindT(aIn, "a");
+            var bIn = mkT("Fin " + lab.of + " (minutes:secondes)", "fin"); bindT(bIn, "b");
+            var bBtn = recEl("button", "btn-ghost rec-wave-btn", lab.bBtn); bBtn.type = "button"; bBtn.title = "Poser la fin " + lab.of + " sur le repère rouge (même pendant l'écoute)";
+            bBtn.addEventListener("click", function () { var h = Math.round(ed.head), g = get(); if (h < minSel()) return; set(g && h - g.a >= minSel() ? g.a : 0, h, "b"); });
+            var gA = recEl("div", "rec-wave-edge"), gB = recEl("div", "rec-wave-edge"); // deux groupes : début (bouton + champ), fin (champ + bouton) ; côte à côte, ou en grille sur téléphone
+            gA.appendChild(aBtn); gA.appendChild(aIn); gB.appendChild(bIn); gB.appendChild(bBtn);
+            row.appendChild(gA); row.appendChild(recEl("span", "rec-wave-arrow", "→")); row.appendChild(gB);
+            return function () { // affichage
+                var g = get(), rate = sr();
+                if (!aIn.dataset.typing) aIn.value = g ? recFmtT3(g.a / rate) : "";
+                if (!bIn.dataset.typing) bIn.value = g ? recFmtT3(g.b / rate) : "";
+                bIn.placeholder = recFmtT3(ed.len() / rate);
+            };
+        }
+        var paintSelEdges = mkEdges(eRow, function () { return ed.sel; }, ed.setSel, T ? { of: "du passage", aBtn: "Passage dès ici", bBtn: "Passage jusqu'ici" } : { of: "de la sélection", aBtn: "Début ici", bBtn: "Fin ici" });
+        var paintTrimEdges = T ? mkEdges(tRow, function () { return { a: edgeAt("a"), b: edgeAt("b") }; }, function (a, b, which) { lastEdge = which; ed.setTrim(a, b); }, { of: "de la prise gardée", aBtn: "Début ici", bBtn: "Fin ici" }) : null;
 
         // -- souris : glisser dans le vide = nouvelle sélection ; glisser une poignée = l'ajuster (Maj : dix fois plus lent) ; glisser le repère = le déplacer ;
         //    clic = placer le repère ; double-clic dans la sélection = zoomer dessus ; Ctrl + molette = zoom sous le curseur, molette seule = défilement
         var drag = null, hover = null, nudgeUntil = 0;
-        function hit(x, w) {
-            var best = null, bd = 1e9;
-            function test(name, s, tol) { var d = Math.abs(sampleX(s, w) - x); if (d <= tol && d < bd) { bd = d; best = name; } }
-            test("head", ed.head, 8);
+        function hit(x, w, y, touch) { // au doigt, la zone de prise est plus large ; en haut de l'onde (le triangle), le repère passe devant les bords
+            var best = null, bd = 1e9, k = T && touch ? 2.4 : 1;
+            function test(name, s, tol) { var d = Math.abs(sampleX(s, w) - x); if (d <= tol * k && d < bd) { bd = d; best = name; } }
+            var top = !T || y < 24;
+            if (top) test("head", ed.head, 8);
+            if (T && trimming) { test("ta", edgeAt("a"), 9); test("tb", edgeAt("b"), 9); }
             if (ed.sel) { test("a", ed.sel.a, 9); test("b", ed.sel.b, 9); }
+            if (!top) test("head", ed.head, 8);
             return best;
         }
         cv.addEventListener("pointerdown", function (e) {
@@ -17881,17 +18035,24 @@
             try { cv.setPointerCapture(e.pointerId); } catch (er) {}
             var r = cv.getBoundingClientRect(), w = r.width, x = e.clientX - r.left, sm = xSample(e.clientX), sel = ed.sel;
             if (e.detail >= 2 && sel && sm > sel.a && sm < sel.b) { drag = null; zoomTo(sel.a, sel.b); return; }
-            var h = hit(x, w);
+            var h = hit(x, w, e.clientY - r.top, e.pointerType === "touch");
+            if (T && (h === "ta" || h === "tb")) { lastEdge = h === "ta" ? "a" : "b"; drag = { kind: "trim", which: lastEdge, x0: e.clientX, s0: edgeAt(lastEdge), moved: false, touch: e.pointerType === "touch" }; drawOnly(); return; }
             if (h === "head") drag = { kind: "head", x0: e.clientX, s0: ed.head, moved: false };
             else if (h === "a" || h === "b") drag = { kind: "handle", which: h, x0: e.clientX, s0: h === "a" ? sel.a : sel.b, moved: false };
+            else if (T && !fineOn) drag = { kind: "scrub", anchor: sm, x0: e.clientX, moved: false }; // sans « Retouches fines », glisser déplace le repère : rien ne se sélectionne par mégarde
             else drag = { kind: "new", anchor: sm, x0: e.clientX, moved: false };
         });
         cv.addEventListener("pointermove", function (e) {
             var r = cv.getBoundingClientRect(), w = r.width, x = e.clientX - r.left;
-            if (!drag) { var h = hit(x, w); if (h !== hover) { hover = h; drawOnly(); } cv.style.cursor = h ? "ew-resize" : "crosshair"; return; }
+            if (!drag) { var h = hit(x, w, e.clientY - r.top, false); if (h !== hover) { hover = h; drawOnly(); } cv.style.cursor = h ? "ew-resize" : "crosshair"; return; }
             var slow = e.shiftKey ? 0.1 : 1, dS = (e.clientX - drag.x0) * sppx() * slow;
             if (!drag.moved) { if (Math.abs(e.clientX - drag.x0) < 4 && drag.kind !== "handle") return; drag.moved = true; if (rec.stopPlay) rec.stopPlay(); }
             if (drag.kind === "head") { ed.head = snapSample(drag.s0 + dS); ed.emit(); }
+            else if (drag.kind === "scrub") { ed.head = snapSample(xSample(e.clientX)); ed.emit(); }
+            else if (drag.kind === "trim") {
+                var at = snapSample(drag.s0 + dS);
+                if (drag.which === "a") ed.setTrim(Math.min(at, edgeAt("b") - minSel()), edgeAt("b")); else ed.setTrim(edgeAt("a"), Math.max(at, edgeAt("a") + minSel()));
+            }
             else if (drag.kind === "handle") {
                 var cur = snapSample(drag.s0 + dS), other = drag.which === "a" ? ed.sel.b : ed.sel.a;
                 if (Math.abs(cur - other) >= minSel()) { ed.setSel(cur, other); drag.which = cur < other ? "a" : "b"; }
@@ -17900,13 +18061,16 @@
         function endDrag() {
             if (!drag) return;
             var d = drag; drag = null;
-            if (d.kind === "new" && !d.moved) { // simple clic : repère de lecture ; hors de la sélection elle s'efface (dedans elle reste : on pose « Début ici » puis « Fin ici »)
+            if (d.kind === "trim") { if (d.moved) ed.head = edgeAt("a"); ed.emit(); } // « Réécouter » repart du nouveau début
+            else if ((d.kind === "new" || d.kind === "scrub") && !d.moved) { // simple clic : repère de lecture ; hors de la sélection elle s'efface (dedans elle reste : on pose « Début ici » puis « Fin ici »)
                 var s = snapSample(d.anchor);
                 if (!(ed.sel && d.anchor > ed.sel.a && d.anchor < ed.sel.b)) ed.sel = null;
                 ed.head = s; ed.emit();
             } else if (d.kind === "new" && ed.sel && ed.sel.b - ed.sel.a < sr() * 0.05) ed.clearSel(); // sélection minuscule : écartée
             else ed.emit();
         }
+        // « Retouches fines » ouvertes ou refermées : refermées, plus de passage choisi
+        function setFine(on) { fineOn = on; if (!on && ed.sel) { if (rec.stopPlay) rec.stopPlay(); ed.sel = null; } if (!on) looping = false; redraw(); }
         cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
         cv.addEventListener("pointerleave", function () { if (!drag && hover) { hover = null; drawOnly(); } });
         cv.addEventListener("wheel", function (e) {
@@ -17953,7 +18117,7 @@
         function bubble(g, x, y, text, color, w) {
             g.font = "11px system-ui, sans-serif"; var tw = g.measureText(text).width + 10, bx = Math.max(2, Math.min(w - tw - 2, x - tw / 2));
             g.fillStyle = color; g.beginPath(); if (g.roundRect) g.roundRect(bx, y, tw, 17, 4); else g.rect(bx, y, tw, 17); g.fill();
-            g.fillStyle = "#06120c"; g.textBaseline = "middle"; g.fillText(text, bx + 5, y + 9);
+            g.fillStyle = document.documentElement.getAttribute("data-theme") === "light" ? "#fff" : "#06120c"; g.textBaseline = "middle"; g.fillText(text, bx + 5, y + 9);
         }
         function drawRuler() {
             var c = recCanvasPrep(cvR), g = c.g, span = (view.b - view.a) / sr(), step = REC_STEPS[REC_STEPS.length - 1];
@@ -17967,34 +18131,49 @@
             }
         }
         function drawMain() {
-            var c = recCanvasPrep(cv), g = c.g, w = c.w, h = c.h, n = ed.len(), a = view.a, b = view.b, span = b - a, rate = sr(), nc = Math.floor(w);
+            var c = recCanvasPrep(cv), g = c.g, w = c.w, h = c.h, n = ed.len(), a = view.a, b = view.b, span = b - a, rate = sr(), nc = Math.floor(w * c.dpr), pw = 1 / c.dpr; // une colonne par pixel RÉEL de l'écran
             if (cache.pcm !== ed.pcm || cache.w !== nc || cache.a !== a || cache.b !== b) cache = { pcm: ed.pcm, w: nc, a: a, b: b, v: recWaveMinMax(ed.pcm, nc, a, b) };
             var px = function (s) { return (s - a) / span * w; }, mid = h / 2, amp = h / 2 - 8, sa = ed.sel ? px(ed.sel.a) : -1, sb = ed.sel ? px(ed.sel.b) : -1;
+            var selCol = T ? c.blue : c.accent, ka = T ? px(edgeAt("a")) : sa, kb = T ? px(edgeAt("b")) : sb, all = T ? !ed.trim : !ed.sel; // ka…kb : ce qui sera gardé (en vert) ; le reste en gris
             g.fillStyle = c.muted; g.globalAlpha = 0.25; g.fillRect(0, mid - 0.5, w, 1); g.globalAlpha = 1;
-            if (ed.sel && sb > 0 && sa < w) { var x0 = Math.max(0, sa), x1 = Math.min(w, sb); g.fillStyle = c.accent; g.globalAlpha = 0.18; g.fillRect(x0, 0, x1 - x0, h); g.globalAlpha = 1; }
-            if (span <= w * 1.2) { // zoom au niveau de l'échantillon : on relie les échantillons par une ligne (et on les marque quand il y a la place)
-                g.lineWidth = 1.5; g.beginPath();
-                var s0 = Math.max(0, Math.floor(a) - 1), s1 = Math.min(n - 1, Math.ceil(b) + 1);
-                for (var k = s0; k <= s1; k++) { var m = 0, ch = ed.pcm.chans; for (var q = 0; q < ch.length; q++) m += ch[q][k]; m /= ch.length; var X = px(k), Y = mid - recSc(Math.max(-1, Math.min(1, m))) * amp; if (k === s0) g.moveTo(X, Y); else g.lineTo(X, Y); }
-                g.strokeStyle = c.accent; g.stroke();
-                if (w / span >= 6) { g.fillStyle = c.accent; for (var k2 = s0; k2 <= s1; k2++) { var m2 = 0, ch2 = ed.pcm.chans; for (var q2 = 0; q2 < ch2.length; q2++) m2 += ch2[q2][k2]; m2 /= ch2.length; g.fillRect(px(k2) - 1.5, mid - recSc(Math.max(-1, Math.min(1, m2))) * amp - 1.5, 3, 3); } }
-            } else {
-                for (var x = 0; x < nc; x++) {
-                    var on = !ed.sel || (x >= sa && x <= sb), y0 = mid - recSc(Math.min(1, cache.v[x * 2 + 1])) * amp, y1 = mid - recSc(Math.max(-1, cache.v[x * 2])) * amp;
-                    g.fillStyle = on ? c.accent : c.muted; g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+            if (ed.sel && sb > 0 && sa < w) { var x0 = Math.max(0, sa), x1 = Math.min(w, sb); g.fillStyle = selCol; g.globalAlpha = T ? 0.28 : 0.18; g.fillRect(x0, 0, x1 - x0, h); g.globalAlpha = 1; }
+            var drawSignal = function (col, from, to, alpha) { // le signal entre deux abscisses
+                if (to <= from) return;
+                g.save(); g.globalAlpha = alpha || 1; g.beginPath(); g.rect(from, 0, to - from, h); g.clip(); g.fillStyle = g.strokeStyle = col;
+                if (span <= w * 1.2) { // zoom au niveau de l'échantillon : on relie les échantillons par une ligne (et on les marque quand il y a la place)
+                    g.lineWidth = 1.5; g.beginPath();
+                    var s0 = Math.max(0, Math.floor(a) - 1), s1 = Math.min(n - 1, Math.ceil(b) + 1), ch = ed.pcm.chans, val = function (k) { var m = 0; for (var q = 0; q < ch.length; q++) m += ch[q][k]; return mid - recSc(Math.max(-1, Math.min(1, m / ch.length))) * amp; };
+                    for (var k = s0; k <= s1; k++) { if (k === s0) g.moveTo(px(k), val(k)); else g.lineTo(px(k), val(k)); }
+                    g.stroke();
+                    if (w / span >= 6) for (var k2 = s0; k2 <= s1; k2++) g.fillRect(px(k2) - 1.5, val(k2) - 1.5, 3, 3);
+                } else for (var i = Math.max(0, Math.floor(from * c.dpr)), e = Math.min(nc, Math.ceil(to * c.dpr)); i < e; i++) {
+                    var y0 = mid - recSc(Math.min(1, cache.v[i * 2 + 1])) * amp, y1 = mid - recSc(Math.max(-1, cache.v[i * 2])) * amp;
+                    g.fillRect(i * pw, y0, pw, Math.max(pw, y1 - y0));
                 }
-            }
+                g.restore();
+            };
+            if (all) drawSignal(c.accent, 0, w);
+            else { drawSignal(c.muted, 0, Math.min(w, ka), T ? 0.6 : 1); drawSignal(c.accent, Math.max(0, ka), Math.min(w, kb)); drawSignal(c.muted, Math.max(0, kb), w, T ? 0.6 : 1); }
+            if (T && ed.trim) { g.fillStyle = c.muted; g.globalAlpha = 0.14; if (ka > 0) g.fillRect(0, 0, Math.min(w, ka), h); if (kb < w) g.fillRect(Math.max(0, kb), 0, w - Math.max(0, kb), h); g.globalAlpha = 1; }
             if (snapOn && span < w * 6) { // passages par zéro : de petits traits sur la ligne du milieu
                 g.fillStyle = c.fg; g.globalAlpha = 0.5;
                 for (var z = Math.max(1, Math.floor(a)); z < Math.min(n - 1, Math.ceil(b)); z++) { var p = mixAt(z - 1), qv = mixAt(z); if (p !== 0 && (p < 0) !== (qv < 0)) g.fillRect(Math.round(px(Math.abs(p) <= Math.abs(qv) ? z - 1 : z)) - 0.5, mid - 3, 1, 6); }
                 g.globalAlpha = 1;
             }
+            if (T && trimming) [[px(edgeAt("a")), edgeAt("a"), "a"], [px(edgeAt("b")), edgeAt("b"), "b"]].forEach(function (p) { // les deux bords à tirer : toujours entiers dans le dessin
+                if (p[0] < -6 || p[0] > w + 6) return;
+                var gx = Math.max(6, Math.min(w - 6, p[0])), on = drag && drag.kind === "trim" && drag.which === p[2];
+                g.fillStyle = c.accent; g.fillRect(Math.max(0, Math.min(w - 3, p[0] - 1.5)), 0, 3, h);
+                g.beginPath(); if (g.roundRect) g.roundRect(gx - 6, mid - 20, 12, 40, 4); else g.rect(gx - 6, mid - 20, 12, 40); g.fill();
+                g.fillStyle = "#06120c"; g.globalAlpha = 0.6; g.fillRect(gx - 2, mid - 8, 1, 16); g.fillRect(gx + 1, mid - 8, 1, 16); g.globalAlpha = 1;
+                if (on || (!drag && hover === "t" + p[2])) bubble(g, p[0], on && drag.touch ? 14 : h - 24, recFmtT3(p[1] / rate), c.accent, w);
+            });
             if (ed.sel) {
-                g.fillStyle = c.accent;
+                g.fillStyle = selCol;
                 [[sa, ed.sel.a, "a"], [sb, ed.sel.b, "b"]].forEach(function (p) {
                     if (p[0] < -6 || p[0] > w + 6) return;
                     g.fillRect(p[0] - 1, 0, 2, h); g.fillRect(p[0] - 5, mid - 13, 10, 26);
-                    if ((drag && drag.kind === "handle" && drag.which === p[2]) || (!drag && hover === p[2]) || (drag && drag.kind === "new" && drag.moved)) bubble(g, p[0], h - 24, recFmtT3(p[1] / rate), c.accent, w);
+                    if ((drag && drag.kind === "handle" && drag.which === p[2]) || (!drag && hover === p[2]) || (drag && drag.kind === "new" && drag.moved)) bubble(g, p[0], h - 24, recFmtT3(p[1] / rate), selCol, w), g.fillStyle = selCol;
                 });
             }
             var hx = px(ed.head);
@@ -18003,17 +18182,18 @@
                 g.beginPath(); g.moveTo(hx - 6, 0); g.lineTo(hx + 6, 0); g.lineTo(hx, 9); g.fill();
                 if ((drag && drag.kind === "head") || (!drag && hover === "head") || Date.now() < nudgeUntil) bubble(g, hx, 12, recFmtT3(ed.head / rate), c.red, w);
             }
+            if (T) return;
             var msPx = span / rate / w * 1000;
             g.fillStyle = c.muted; g.globalAlpha = 0.8; g.font = "10px system-ui, sans-serif"; g.textBaseline = "alphabetic";
             g.fillText("1 px = " + (msPx < 0.1 ? msPx.toFixed(3) : msPx < 10 ? msPx.toFixed(1) : msPx.toFixed(0)) + " ms", 6, h - 6); g.globalAlpha = 1;
         }
         function drawOver() {
-            var c = recCanvasPrep(cvO), g = c.g, w = c.w, h = c.h, n = ed.len(), nc = Math.floor(w);
+            var c = recCanvasPrep(cvO), g = c.g, w = c.w, h = c.h, n = ed.len(), nc = Math.floor(w * c.dpr), pw = 1 / c.dpr, ta = T && ed.trim ? edgeAt("a") / n * nc : -1, tz = T && ed.trim ? edgeAt("b") / n * nc : -1;
             if (ovCache.pcm !== ed.pcm || ovCache.w !== nc) ovCache = { pcm: ed.pcm, w: nc, v: recWaveMinMax(ed.pcm, nc, 0, n) };
             g.fillStyle = c.muted; g.globalAlpha = 0.9;
-            for (var x = 0; x < nc; x++) { var y0 = h / 2 - recSc(Math.min(1, ovCache.v[x * 2 + 1])) * (h / 2 - 4), y1 = h / 2 - recSc(Math.max(-1, ovCache.v[x * 2])) * (h / 2 - 4); g.fillRect(x, y0, 1, Math.max(1, y1 - y0)); }
+            for (var x = 0; x < nc; x++) { if (T) g.fillStyle = !ed.trim || (x >= ta && x <= tz) ? c.accent : c.muted; var y0 = h / 2 - recSc(Math.min(1, ovCache.v[x * 2 + 1])) * (h / 2 - 4), y1 = h / 2 - recSc(Math.max(-1, ovCache.v[x * 2])) * (h / 2 - 4); g.fillRect(x * pw, y0, pw, Math.max(pw, y1 - y0)); }
             g.globalAlpha = 1;
-            if (ed.sel) { g.fillStyle = c.accent; g.globalAlpha = 0.3; g.fillRect(ed.sel.a / n * w, 0, Math.max(1, (ed.sel.b - ed.sel.a) / n * w), h); g.globalAlpha = 1; }
+            if (ed.sel) { g.fillStyle = T ? c.blue : c.accent; g.globalAlpha = T ? 0.45 : 0.3; g.fillRect(ed.sel.a / n * w, 0, Math.max(1, (ed.sel.b - ed.sel.a) / n * w), h); g.globalAlpha = 1; }
             var x0 = view.a / n * w, x1 = view.b / n * w, zoomed = view.b - view.a < n - 1;
             if (zoomed) { g.fillStyle = "#000"; g.globalAlpha = 0.4; g.fillRect(0, 0, x0, h); g.fillRect(x1, 0, w - x1, h); g.globalAlpha = 1; }
             g.strokeStyle = c.accent; g.lineWidth = 2; g.strokeRect(x0 + 1, 1, Math.max(6, x1 - x0) - 2, h - 2);
@@ -18025,20 +18205,25 @@
             if (viewPcm !== ed.pcm) { viewPcm = ed.pcm; fitView(); } else clampView();
             drawOnly();
             var n = ed.len(), rate = sr(), span = view.b - view.a, zoomed = span < n - 1;
-            rng.textContent = ed.sel ? "Sélection " + recFmtT(ed.sel.a / rate) + " → " + recFmtT(ed.sel.b / rate) + " · " + recFmtT((ed.sel.b - ed.sel.a) / rate) : recFmtT(n / rate);
-            headRead.textContent = "Repère " + recFmtT3(ed.head / rate);
+            if (T) {
+                var reg = ed.trim, zoomRow = trimming || fineOn;
+                trimInfo.textContent = reg ? "Gardé : " + recFmtT((reg.b - reg.a) / rate) + " sur " + recFmtT(n / rate) : trimming ? "Tire les bords verts. Toute la prise : " + recFmtT(n / rate) : "Toute la prise : " + recFmtT(n / rate);
+                trimB.textContent = trimming ? "Remettre entier" : "Raccourcir"; trimB.classList.toggle("on", trimming);
+                tRow.hidden = !trimming; zRow.hidden = !zoomRow; zSel.hidden = !fineOn;
+                rng.textContent = ed.sel ? "Passage : " + recFmtT(ed.sel.a / rate) + " → " + recFmtT(ed.sel.b / rate) + " · " + recFmtT((ed.sel.b - ed.sel.a) / rate) : "Glisse sur le dessin pour choisir un passage.";
+                paintTrimEdges();
+            } else rng.textContent = ed.sel ? "Sélection " + recFmtT(ed.sel.a / rate) + " → " + recFmtT(ed.sel.b / rate) + " · " + recFmtT((ed.sel.b - ed.sel.a) / rate) : recFmtT(n / rate);
+            headRead.textContent = (T ? "Trait rouge : " : "Repère ") + recFmtT3(ed.head / rate);
             zoomRead.textContent = zoomed ? "zoom ×" + (n / span).toFixed(n / span < 10 ? 1 : 0) + " · " + recFmtT2(view.a / rate) + " → " + recFmtT2(view.b / rate) : "tout le son";
-            playB.textContent = playing ? "■ Arrêter" : "▶ Écouter";
+            playB.textContent = playing ? "■ Arrêter" : LISTEN;
             loopB.classList.toggle("on", looping); loopB.setAttribute("aria-pressed", looping ? "true" : "false");
             snapB.classList.toggle("on", snapOn); snapB.setAttribute("aria-pressed", snapOn ? "true" : "false");
-            keepB.disabled = !ed.sel; cutB.disabled = !ed.sel || (ed.sel.b - ed.sel.a >= n); allB.disabled = !!(ed.sel && ed.sel.a === 0 && ed.sel.b === n);
+            keepB.disabled = !ed.sel; cutB.disabled = !ed.sel || (ed.sel.b - ed.sel.a >= n); if (allB) allB.disabled = !!(ed.sel && ed.sel.a === 0 && ed.sel.b === n);
             listenB.disabled = !ed.sel || (ed.sel.b - ed.sel.a >= n);
             undoB.disabled = !ed.hist.length;
             vVal.textContent = (ed.gainDb > 0 ? "+" : ed.gainDb < 0 ? "−" : "") + Math.abs(ed.gainDb) + " dB";
             if (parseInt(vIn.value, 10) !== ed.gainDb) vIn.value = String(ed.gainDb);
-            if (!aIn.dataset.typing) aIn.value = ed.sel ? recFmtT3(ed.sel.a / rate) : "";
-            if (!bIn.dataset.typing) bIn.value = ed.sel ? recFmtT3(ed.sel.b / rate) : "";
-            bIn.placeholder = recFmtT3(n / rate);
+            paintSelEdges();
             zOut.disabled = !zoomed; zIn.disabled = span <= minSpan() + 1; zSel.disabled = !ed.sel; zAll.disabled = !zoomed;
             if (o.onRedraw) o.onRedraw();
         }
@@ -18048,6 +18233,7 @@
         redraw();
         return {
             redraw: redraw,
+            setFine: setFine,
             detach: function () {
                 ed.listeners = ed.listeners.filter(function (fn) { return fn !== redraw; });
                 if (observer) { observer.disconnect(); observer = null; }
@@ -18251,6 +18437,8 @@
         return closeFn;
     }
 
+    // v303 — trois écrans, un gros bouton par étape, toujours visible dans le pied (`.rec-foot`) : PRÊT (niveau du micro, « S'enregistrer », réglages et « Mes prises » repliés),
+    // EN COURS (temps, signal, « Arrêter »), PRISE FINIE (signal, « Réécouter », « Raccourcir », nom, « Ranger dans », « Retouches fines » repliées, « Ranger la prise »).
     function openRecorderPanel() {
         if (rec.panelClose) { rec.panelClose(); return; }
         var closeFn = openModal("recorder-panel", function (panel, close) {
@@ -18262,12 +18450,15 @@
             x.addEventListener("click", function () { close(); });
             head.appendChild(x);
             panel.appendChild(head);
+            var body = el("div", "rec-body"), foot = el("div", "rec-foot"); // seul le corps défile
+            panel.appendChild(body); panel.appendChild(foot);
 
-            // -- réglages (entrée, métronome) : dépliés tant qu'il n'y a pas de prise, repliés ensuite pour laisser la place à la prise
-            var setup = el("details", "rec-setup"); setup.open = !rec.take;
-            var setupSum = el("summary", "rec-setup-sum", "Entrée et métronome");
+            // -- réglages (micro, métronome) : repliés d'office, le choix est retenu
+            var setup = el("details", "rec-setup rec-fold"); setup.open = recPref("setup", "0") === "1";
+            setup.addEventListener("toggle", function () { recSetPref("setup", setup.open ? "1" : "0"); });
+            var setupSum = el("summary", "rec-setup-sum", "Micro et métronome");
             var setupBody = el("div", "rec-setup-body");
-            setup.appendChild(setupSum); setup.appendChild(setupBody); panel.appendChild(setup);
+            setup.appendChild(setupSum); setup.appendChild(setupBody);
             // -- entrée (micro / carte son)
             var srcRow = el("div", "rec-row");
             var srcSel = el("select", "rec-select"); srcSel.setAttribute("aria-label", "Entrée audio (micro ou carte son)");
@@ -18307,7 +18498,7 @@
             mRow.appendChild(mT.lab); mRow.appendChild(bpmWrap); mRow.appendChild(kT.lab); mRow.appendChild(cT.lab);
             setupBody.appendChild(mRow);
             function paintSetupSum() {
-                var t = "Entrée et métronome" + (mCb.checked ? " · " + state.settings.metronome.bpm + " BPM" : "");
+                var t = "Micro et métronome" + (mCb.checked ? " · " + state.settings.metronome.bpm + " BPM" : "");
                 if (setupSum.textContent !== t) setupSum.textContent = t;
             }
             function paintMetro() {
@@ -18323,8 +18514,8 @@
             paintMetro();
 
             // -- où ranger (dans la zone de la prise, à côté du bouton « Enregistrer »)
-            var dRow = el("div", "rec-row rec-dest-row");
-            var dSel = el("select", "rec-select rec-dest"); dSel.setAttribute("aria-label", "Où ranger l'enregistrement");
+            var dRow = el("label", "rec-field rec-dest-row"); dRow.appendChild(el("span", "rec-field-lab", "Ranger dans"));
+            var dSel = el("select", "rec-select rec-dest"); dSel.setAttribute("aria-label", "Ranger dans");
             dRow.appendChild(dSel);
             var destSig = "";
             if (!rec.dest.mode) { var m0 = recPref("dest", "ctx"); rec.dest.mode = ["ctx", "lib", "pick", "folder"].indexOf(m0) === -1 ? "ctx" : m0; } // l'ancien « me demander » devient « exercice en cours »
@@ -18350,26 +18541,24 @@
                 else { rec.dest.mode = v; recSetPref("dest", v); paintDest(); }
             });
 
-            // -- enregistrement : bouton, durée, niveau
-            var main = el("div", "rec-main");
+            // -- le gros bouton (pied), la durée, le niveau, le signal en direct
             var go = el("button", "rec-go"); go.type = "button";
-            var timeEl = el("span", "rec-time", "00:00");
-            var meter = el("div", "rec-meter"); var fill = el("div", "rec-meter-fill"); meter.appendChild(fill);
-            main.appendChild(go); main.appendChild(timeEl); main.appendChild(meter);
-            panel.appendChild(main);
+            var timeEl = el("div", "rec-time", "00:00");
+            var level = el("div", "rec-level"); level.appendChild(el("span", "rec-field-lab", "Niveau du micro"));
+            var meter = el("div", "rec-meter"); var fill = el("div", "rec-meter-fill"); meter.appendChild(fill); level.appendChild(meter);
+            var doneBox = el("div", "rec-done"); doneBox.hidden = true;
             var prevB = el("button", "btn-ghost rec-prev"); prevB.type = "button"; prevB.hidden = true;
             prevB.addEventListener("click", recSwapPrev);
-            panel.appendChild(prevB);
             var live = el("div", "rec-live-wave"); live.hidden = true;
-            var liveCv = el("canvas", "rec-live-cv"); liveCv.setAttribute("aria-label", "Forme d'onde de l'enregistrement en cours"); live.appendChild(liveCv);
-            panel.appendChild(live);
+            var liveCv = el("canvas", "rec-live-cv"); liveCv.setAttribute("aria-label", "Signal de l'enregistrement en cours"); live.appendChild(liveCv);
             var msgRow = el("div", "rec-msg-row");
             var msg = el("div", "rec-msg"); msg.setAttribute("role", "status"); msgRow.appendChild(msg);
             var retry = el("button", "btn-ghost rec-retry", "Réessayer"); retry.type = "button"; retry.hidden = true; msgRow.appendChild(retry);
-            panel.appendChild(msgRow);
+            [doneBox, timeEl, live, msgRow, level, setup].forEach(function (e) { body.appendChild(e); });
+            foot.appendChild(go);
             function reopen() { return recOpenStream().then(function (ok) { fillDevices(); paint(); return ok; }); }
             retry.addEventListener("click", reopen);
-            // Le point rouge : lance la prise (ou l'arrête). Entrée éteinte ou coupée par le système : il la rallume, puis lance la prise.
+            // Le gros bouton : lance la prise (ou l'arrête). Entrée éteinte ou coupée par le système : il la rallume, puis lance la prise.
             go.addEventListener("click", function () {
                 if (rec.phase === "recording") { recStop(); return; }
                 if (rec.phase === "counting") { recCancelCount(); return; } // pendant les 4 temps, le même bouton annule
@@ -18383,20 +18572,29 @@
             var audio = el("audio", "rec-audio"); audio.controls = true; audio.preload = "metadata";
             var nameIn = el("input", "rec-name"); nameIn.type = "text"; nameIn.maxLength = 80; nameIn.setAttribute("aria-label", "Nom de l'enregistrement"); nameIn.placeholder = "Nom de l'enregistrement";
             var info = el("div", "rec-take-info"); info.hidden = true; // seulement pour prévenir d'une prise trop lourde pour le compte
-            var acts = el("div", "rec-take-acts");
-            var save = el("button", "btn-accent rec-save"); save.type = "button";
-            save.innerHTML = REC_SAVE_SVG + '<span class="rec-save-lab">Enregistrer</span>';
-            var saveLab = save.querySelector(".rec-save-lab");
+            var nameRow = el("label", "rec-field"); nameRow.appendChild(el("span", "rec-field-lab", "Nom")); nameRow.appendChild(nameIn);
             var wave = el("div", "rec-wave"); wave.hidden = true;
-            var del = el("button", "btn-ghost rec-del", "Supprimer"); del.type = "button";
-            acts.appendChild(del); acts.appendChild(save);
-            take.appendChild(wave); take.appendChild(audio); take.appendChild(nameIn); take.appendChild(dRow); take.appendChild(info); take.appendChild(acts);
-            panel.appendChild(take);
+            var fine = el("details", "rec-fine rec-fold"); fine.hidden = true; // outils de montage : rien n'y change la prise tant qu'on ne les ouvre pas
+            fine.appendChild(el("summary", "", "Retouches fines"));
+            var fineBody = el("div", "rec-fine-body"); fine.appendChild(fineBody);
+            fine.addEventListener("toggle", function () { if (edHandle) edHandle.setFine(fine.open); });
+            [wave, audio, nameRow, dRow, info, fine].forEach(function (e) { take.appendChild(e); });
+            body.appendChild(take); body.appendChild(prevB);
+            // pied, prise finie : « Ranger la prise », puis « Recommencer » et « Jeter »
+            var save = el("button", "btn-accent rec-save"); save.type = "button";
+            save.innerHTML = REC_SAVE_SVG + '<span class="rec-save-lab">Ranger la prise</span>';
+            var saveLab = save.querySelector(".rec-save-lab");
+            var acts = el("div", "rec-take-acts");
+            var redo = el("button", "btn-ghost rec-redo", "Recommencer"); redo.type = "button"; redo.title = "Refaire une prise (celle-ci reste récupérable : « ↶ Prise précédente »)";
+            var del = el("button", "btn-ghost rec-del", "Jeter"); del.type = "button";
+            acts.appendChild(redo); acts.appendChild(del);
+            foot.appendChild(save); foot.appendChild(acts);
             var shownTake = null, audioUrl = null;
             save.addEventListener("click", function () { recSave(nameIn.value); });
+            redo.addEventListener("click", recRedo);
             nameIn.addEventListener("input", function () { if (rec.take) rec.take.name = nameIn.value; }); // le nom tapé suit la prise (si on bascule sur la prise précédente puis qu'on revient)
             nameIn.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); recSave(nameIn.value); } });
-            del.addEventListener("click", function () { dlgConfirm({ title: "Supprimer cet enregistrement ?", message: (nameIn.value || "Enregistrement") + " · " + recFmtTime(rec.take ? rec.take.ms : 0), confirmLabel: "Supprimer", danger: true }, recDiscard); });
+            del.addEventListener("click", function () { dlgConfirm({ title: "Jeter cette prise ?", message: (nameIn.value || "Enregistrement") + " · " + recFmtTime(rec.take ? rec.take.ms : 0), confirmLabel: "Jeter", danger: true }, recDiscard); });
 
             function paintLevel() {
                 if (!rec.analyser) { fill.style.width = "0%"; return; }
@@ -18414,59 +18612,87 @@
                 if (edHandle) edHandle.detach();
                 if (rec.stopPlay) rec.stopPlay();
                 builtEd = null; edHandle = null;
+                fineBody.innerHTML = ""; fine.hidden = true;
             }
             function buildEdUI(ed) {
                 detachEd();
                 builtEd = ed;
                 audio.hidden = true;
-                edHandle = recMountWave(wave, ed, { aria: "Forme d'onde de la prise : glisser pour sélectionner une partie, cliquer pour placer le repère", onRedraw: paintSave });
+                fine.hidden = false;
+                edHandle = recMountWave(wave, ed, { take: true, fine: fineBody, aria: "Forme d'onde de la prise : cliquer pour placer le trait rouge, tirer les bords verts pour raccourcir", onRedraw: paintSave });
+                edHandle.setFine(fine.open);
             }
-            // Libellé du bouton d'enregistrement : la sélection (si elle existe) est ce qui sera rangé ; progression de l'encodage.
+            // Libellé du bouton de rangement : la durée gardée si la prise est raccourcie ; progression de l'encodage.
             function paintSave() {
                 var ed = rec.take && rec.take.ed;
-                if (rec.saving) { save.disabled = true; saveLab.textContent = "Encodage… " + Math.round((rec.progress || 0) * 100) + " %"; }
-                else { save.disabled = false; saveLab.textContent = ed && ed.sel ? "Enregistrer la sélection (" + recFmtT((ed.sel.b - ed.sel.a) / ed.pcm.sr) + ")" : "Enregistrer"; }
-                del.disabled = nameIn.disabled = dSel.disabled = !!rec.saving;
+                if (rec.saving) { save.disabled = true; saveLab.textContent = "Rangement… " + Math.round((rec.progress || 0) * 100) + " %"; }
+                else { save.disabled = false; saveLab.textContent = ed && ed.trim ? "Ranger la prise (" + recFmtT((ed.trim.b - ed.trim.a) / ed.pcm.sr) + ")" : "Ranger la prise"; }
+                redo.disabled = del.disabled = nameIn.disabled = dSel.disabled = !!rec.saving;
+            }
+            function showEx(id) { revealExercise(id); if (isMobilePanelLayout()) close(); } // au téléphone, la fenêtre cacherait l'exercice
+
+            // -- prise rangée : où, réécouter, voir l'exercice, reprendre la prise entière si elle a été raccourcie
+            var doneShown = null;
+            function paintDone() {
+                doneBox.hidden = !rec.done;
+                if (rec.done === doneShown) return;
+                doneShown = rec.done; doneBox.innerHTML = "";
+                if (!rec.done) return;
+                var d = rec.done, row = el("div", "rec-done-acts");
+                doneBox.appendChild(el("div", "rec-done-txt", "« " + d.name + " » : rangée dans " + d.where + (d.wav ? " (WAV : encodeur MP3 indisponible)" : "")));
+                function b(txt, fn) { var e = el("button", "btn-ghost", txt); e.type = "button"; e.addEventListener("click", fn); row.appendChild(e); }
+                b("▶ Réécouter", function () { openAudioWindow(d.meta); });
+                b("Voir l'exercice", function () { showEx(d.exId); });
+                if (d.orig) b("Reprendre la prise entière", function () { recTakeOriginal(d.meta.id); });
+                doneBox.appendChild(row);
             }
 
-            // -- « Mes enregistrements » : les prises rangées là, à renommer d'un clic (le nom de l'exercice ET du fichier audio)
-            var lib = el("details", "rec-lib"); lib.open = recLibOpen;
-            var libSum = el("summary", "", REC_LIB_NAME); lib.appendChild(libSum);
+            // -- « Mes prises » : toutes les prises rangées, où qu'elles soient ; à renommer d'un clic
+            var lib = el("details", "rec-lib rec-fold"); lib.open = recLibOpen;
+            var libSum = el("summary", "", "Mes prises"); lib.appendChild(libSum);
             var libList = el("div", "rec-lib-list"); lib.appendChild(libList);
             lib.addEventListener("toggle", function () { recLibOpen = lib.open; });
-            panel.appendChild(lib);
-            var libSig = null;
+            body.appendChild(lib);
+            var libSig = null, LIB_STEP = 30, libMax = LIB_STEP;
             function paintLib() {
-                var items = recLibItems();
+                if (rec.take || recBusy()) { lib.hidden = true; return; } // écran « Prêt » seulement
+                var items = recLibItems(), origs = {};
+                recOrigs().forEach(function (o) { origs[o.id] = 1; });
                 lib.hidden = !items.length;
-                libSum.textContent = REC_LIB_NAME + (items.length ? " (" + items.length + ")" : "");
-                var sig = items.map(function (it) { return it.ex.id + "|" + it.ex.title; }).join(";");
+                libSum.textContent = "Mes prises" + (items.length ? " (" + items.length + ")" : "");
+                var sig = libMax + ";" + items.map(function (it) { return it.meta.id + "|" + recItemName(it) + "|" + it.ex.title + "|" + (origs[it.meta.id] || 0); }).join(";");
                 if (sig === libSig) return;
                 if (libList.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // en pleine saisie : on ne reconstruit pas
                 libSig = sig; libList.innerHTML = "";
-                items.slice(0, 60).forEach(function (it) {
-                    var row = el("div", "rec-lib-row");
-                    var play = el("button", "btn-ghost rec-lib-play", "▶"); play.type = "button"; play.title = "Écouter"; play.setAttribute("aria-label", "Écouter " + it.ex.title);
-                    play.addEventListener("click", function () { openAudioWindow(it.meta); });
-                    var inp = el("input", "rec-lib-name"); inp.type = "text"; inp.maxLength = 80; inp.value = it.ex.title; inp.setAttribute("aria-label", "Nom de l'enregistrement");
-                    inp.addEventListener("change", function () { if (recRenameItem(it, inp.value)) recEmit(); else inp.value = it.ex.title; });
-                    inp.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); inp.blur(); } else if (e.key === "Escape") { inp.value = it.ex.title; inp.blur(); } });
-                    var go = el("button", "btn-ghost rec-lib-go", "↗"); go.type = "button"; go.title = "Voir dans le dossier"; go.setAttribute("aria-label", "Voir " + it.ex.title + " dans le dossier");
-                    go.addEventListener("click", function () { revealExercise(it.ex.id); });
-                    row.appendChild(play); row.appendChild(inp); row.appendChild(go); libList.appendChild(row);
+                items.slice(0, libMax).forEach(function (it) {
+                    var name = recItemName(it), row = el("div", "rec-lib-row"), sub = el("div", "rec-lib-sub");
+                    function b(cls, txt, title, aria, fn, into) { var e = el("button", "btn-ghost " + cls, txt); e.type = "button"; e.title = title; if (aria) e.setAttribute("aria-label", aria); e.addEventListener("click", fn); into.appendChild(e); }
+                    b("rec-lib-play", "▶", "Réécouter", "Réécouter " + name, function () { openAudioWindow(it.meta); }, row);
+                    var inp = el("input", "rec-lib-name"); inp.type = "text"; inp.maxLength = 80; inp.value = name; inp.setAttribute("aria-label", "Nom de l'enregistrement");
+                    inp.addEventListener("change", function () { if (recRenameItem(it, inp.value)) recEmit(); else inp.value = recItemName(it); });
+                    inp.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); inp.blur(); } else if (e.key === "Escape") { inp.value = recItemName(it); inp.blur(); } });
+                    row.appendChild(inp);
+                    var d = new Date(it.meta.addedAt || 0);
+                    sub.appendChild(el("span", "rec-lib-where", (it.lib ? REC_LIB_NAME : it.ex.title) + (it.meta.addedAt ? " · " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "")));
+                    if (origs[it.meta.id]) b("rec-lib-orig", "Prise entière", "Reprendre la prise d'avant les coupes (gardée sur cet appareil)", "Prise entière de " + name, function () { recTakeOriginal(it.meta.id); }, sub);
+                    b("rec-lib-go", "Voir l'exercice", "Ouvrir l'exercice où la prise est rangée", "Voir l'exercice de " + name, function () { showEx(it.ex.id); }, sub);
+                    row.appendChild(sub); libList.appendChild(row);
                 });
+                if (items.length > libMax) { var more = el("button", "btn-ghost rec-lib-more", "Voir les " + Math.min(LIB_STEP, items.length - libMax) + " suivantes"); more.type = "button"; more.addEventListener("click", function () { libMax += LIB_STEP; paintLib(); }); libList.appendChild(more); }
             }
             function paint() {
                 var ph = rec.phase, recording = ph === "recording", counting = ph === "counting", busy = recBusy(), reviewing = ph === "review";
                 panel.classList.toggle("rec-is-live", recording);
                 live.hidden = !(recording || ph === "finishing");
-                // le point rouge reste là, même avec une prise à ranger : on peut refaire une prise (la précédente reste récupérable)
-                var goLab = recording ? "Arrêter l'enregistrement" : counting ? "Annuler le décompte" : ph === "finishing" ? "Finalisation…" : recStreamAlive() ? "Enregistrer une prise" : "Activer l'entrée audio et enregistrer";
+                var showTake = reviewing && rec.take;
+                panel.dataset.step = showTake ? "take" : busy ? "live" : "ready";
+                var goLab = recording ? "Arrêter" : counting ? "Annuler le décompte" : ph === "finishing" ? "Un instant…" : rec.done ? "Nouvelle prise" : "S'enregistrer";
                 go.className = "rec-go" + (recording || counting ? " rec-go-stop" : "");
-                var goHtml = recording || counting ? '<span class="rec-go-sq"></span>' : '<span class="rec-go-dot"></span>';
-                if (go.innerHTML !== goHtml) go.innerHTML = goHtml;
-                go.title = goLab; go.setAttribute("aria-label", goLab);
+                var goHtml = '<span class="' + (recording || counting ? "rec-go-sq" : "rec-go-dot") + '" aria-hidden="true"></span><span>' + goLab + "</span>";
+                if (go.dataset.lab !== goLab) { go.dataset.lab = goLab; go.innerHTML = goHtml; }
                 go.disabled = ph === "finishing" || !!rec.saving;
+                go.hidden = !!showTake; save.hidden = acts.hidden = !showTake;
+                timeEl.hidden = !!showTake || (ph !== "recording" && !busy && !!rec.done); level.hidden = !!showTake || recording || ph === "finishing"; setup.hidden = !!showTake || busy;
                 timeEl.textContent = counting ? String(Math.min(REC_COUNT_BEATS, Math.max(1, rec.count ? rec.count.n : 1))) : recFmtTime(recording || ph === "finishing" ? rec.ms : rec.take ? rec.take.ms : 0); // décompte : le numéro du temps, 1 à 4
                 timeEl.classList.toggle("rec-counting", counting);
                 srcSel.disabled = busy; mCb.disabled = busy; cCb.disabled = busy; bpmIn.disabled = busy || !mCb.checked;
@@ -18475,18 +18701,17 @@
                 msg.textContent = rec.error; // rien d'autre : pas de consigne ni de légende, seulement ce qui ne va pas
                 msgRow.hidden = !rec.error;
                 retry.hidden = !rec.error || busy;
-                prevB.hidden = !rec.prevTake || busy;
-                if (rec.prevTake) prevB.textContent = "↶ Prise précédente (" + recFmtTime(rec.prevTake.ms) + ")";
-                var showTake = reviewing && rec.take;
+                var pv = rec.prevs[rec.prevs.length - 1];
+                prevB.hidden = !pv || busy; prevB.disabled = !!rec.saving;
+                if (pv) prevB.textContent = "↶ Prise précédente (" + recFmtTime(pv.ms) + ")";
                 take.hidden = !showTake;
                 if (showTake && shownTake !== rec.take) {
-                    if (!shownTake) setup.open = false; // une prise est là : les réglages se replient pour lui laisser la place
-                    shownTake = rec.take;
+                    shownTake = rec.take; fine.open = false; // chaque prise s'ouvre sur l'essentiel
                     detachEd(); wave.innerHTML = ""; wave.hidden = true; audio.hidden = false;
                     var tk = rec.take;
                     if (!tk.ed && !tk.edFail && !tk.edLoading && tk.ms <= REC_EDIT_MAX_MS) { // décodage de la prise pour dessiner sa forme d'onde
                         tk.edLoading = true;
-                        recDecode(tk.blob).then(function (pcm) { tk.ed = makeRecEditor(pcm); tk.edLoading = false; recEmit(); }, function () { tk.edFail = true; tk.edLoading = false; recEmit(); });
+                        recDecode(tk.blob).then(function (pcm) { tk.ed = makeRecEditor(pcm); tk.ed.take = true; tk.edLoading = false; recEmit(); }, function () { tk.edFail = true; tk.edLoading = false; recEmit(); });
                     }
                     if (audioUrl) URL.revokeObjectURL(audioUrl);
                     audioUrl = URL.createObjectURL(rec.take.blob); audio.src = audioUrl;
@@ -18494,13 +18719,16 @@
                     info.hidden = rec.take.blob.size <= CLOUD_FILE_MAX_BYTES;
                     info.textContent = info.hidden ? "" : "Plus de 30 Mo : restera sur cet appareil";
                 }
-                if (!showTake) { if (shownTake && !busy) setup.open = true; shownTake = null; detachEd(); } // prise rangée ou supprimée : les réglages reviennent
+                if (!showTake) { shownTake = null; detachEd(); }
                 else if (rec.take.ed && builtEd !== rec.take.ed) { buildEdUI(rec.take.ed); requestAnimationFrame(function () { clampPanelToViewport(panel); }); } // la fenêtre a grandi : on la rentre dans l'écran
                 else if (rec.take.edLoading) { wave.hidden = false; if (!wave.firstChild) wave.appendChild(el("div", "rec-wave-load", "Analyse de la prise…")); }
                 if (metering() && !rec.meterRaf) loop();
-                paintDest(); paintLib(); paintSave();
+                paintDest(); paintDone(); paintLib(); paintSave();
                 requestAnimationFrame(function () { if (panel.isConnected) clampPanelToViewport(panel); }); // la fenêtre a changé de hauteur : on la rentre dans l'écran (un seul déplacement, vers le haut)
             }
+            // la fenêtre grandit (« Raccourcir », une boîte dépliée…) : on la rentre dans l'écran, le pied reste visible
+            var growObs = window.ResizeObserver ? new ResizeObserver(function () { if (panel.isConnected && panel.style.top) clampPanelToViewport(panel); }) : null;
+            if (growObs) growObs.observe(panel);
             rec.listeners.push(paint);
             rec.panelClose = close;
             recEmit();
@@ -18519,11 +18747,12 @@
             var ctxTimer = setInterval(function () { if (rec.phase !== "finishing") { paintDest(); paintMetro(); } }, 1500);
             return function () {
                 clearInterval(ctxTimer);
+                if (growObs) growObs.disconnect();
                 document.removeEventListener("visibilitychange", onVisible);
                 if (md && md.removeEventListener) md.removeEventListener("devicechange", fillDevices);
                 detachEd();
                 rec.listeners = rec.listeners.filter(function (fn) { return fn !== paint; });
-                rec.panelClose = null;
+                rec.panelClose = null; rec.done = null;
                 if (audioUrl) URL.revokeObjectURL(audioUrl);
                 // fenêtre fermée : le micro s'éteint (sauf prise en cours) ; une prise à ranger reste gardée, l'entrée se rallume à la réouverture
                 if (!recBusy()) { recCloseStream(); if (rec.phase === "armed") rec.phase = "idle"; }

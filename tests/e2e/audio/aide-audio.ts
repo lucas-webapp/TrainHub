@@ -283,7 +283,15 @@ export const tempsPrise = (zone: Locator) => zone.locator('.rec-time');
 export const messagePrise = (zone: Locator) => zone.locator('.rec-msg');
 export const priseEditable = (zone: Locator) => zone.locator('.rec-take');
 export const nomPrise = (zone: Locator) => zone.getByRole('textbox', { name: "Nom de l'enregistrement" }).first();
-export const destinationPrise = (zone: Locator) => zone.getByLabel("Où ranger l'enregistrement");
+export const destinationPrise = (zone: Locator) => zone.getByLabel('Ranger dans', { exact: true });
+/** v303 : la carte « « Nom » : rangée dans … » affichée dans la fenêtre après « Ranger la prise » (le message en bas de l'écran ne sort que fenêtre fermée). */
+export const priseRangee = (zone: Locator) => zone.locator('.rec-done');
+/** Déplie une boîte de l'enregistreur (« Micro et métronome », « Retouches fines », « Mes prises »). */
+export async function deplier(zone: Locator, boite: '.rec-setup' | '.rec-fine' | '.rec-lib') {
+  const d = zone.locator(boite);
+  if (!(await d.evaluate((e: HTMLDetailsElement) => e.open))) await d.locator('summary').click();
+  await expect(d).toHaveAttribute('open', '');
+}
 /** Ouvre l'enregistreur par le bouton de la barre du haut. */
 export async function ouvrirEnregistreur(page: Page) {
   await boutonEnregistreur(page).click();
@@ -292,15 +300,16 @@ export async function ouvrirEnregistreur(page: Page) {
 }
 /** Lance une prise, la laisse durer `secondes` d'horloge de prise, l'arrête, et attend que la prise soit prête à éditer (forme d'onde décodée). */
 export async function priseDe(page: Page, zone: Locator, secondes = 3) {
+  if (await priseEditable(zone).isVisible()) await zone.getByRole('button', { name: 'Recommencer' }).click();   // prise finie à l'écran : « Recommencer » ramène à l'écran de départ
   await declencheur(zone).click();
-  await expect(declencheur(zone)).toHaveAttribute('aria-label', "Arrêter l'enregistrement");
+  await expect(declencheur(zone)).toHaveText('Arrêter');
   await expect.poll(async () => { const m = /^(\d\d):(\d\d)$/.exec((await tempsPrise(zone).innerText()).trim()); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; }, { message: `la prise dure au moins ${secondes} s` }).toBeGreaterThanOrEqual(secondes);
   await declencheur(zone).click();
   await expect(priseEditable(zone)).toBeVisible();
   await expect(zone.locator('.rec-wave-load')).toHaveCount(0);
-  await expect(boutonOnde(zone, '▶ Écouter')).toBeVisible();
+  await expect(boutonOnde(zone, '▶ Réécouter')).toBeVisible();
 }
-/** La durée de la prise lue sur la bande d'onde (« 0:02.3 » ou « Sélection … · 0:02.3 »), en secondes. ⚠ Dans la VM, le faux micro livre MOINS de son que le temps écoulé (le contexte audio met ≈ 1 à 2 s à démarrer : 3 s au minuteur donnent 1,1 à 2,3 s d'onde, mesuré
+/** La durée de la prise ENTIÈRE lue sous la bande d'onde (« Toute la prise : 0:02.3 » ou « Gardé : 0:01.0 sur 0:02.3 »), en secondes. ⚠ Dans la VM, le faux micro livre MOINS de son que le temps écoulé (le contexte audio met ≈ 1 à 2 s à démarrer : 3 s au minuteur donnent 1,1 à 2,3 s d'onde, mesuré
  *  le 13/12/2026, même avec un son fourni) : on exige une prise non vide et pas plus longue que le minuteur, pas une durée exacte (ENV-AU-01). */
 export async function dureeDeLaPrise(zone: Locator): Promise<number> {
   const m = /(\d+):(\d\d\.\d)$/.exec((await lectureSelection(zone).innerText()).trim());
