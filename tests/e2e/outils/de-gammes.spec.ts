@@ -2,7 +2,7 @@
 // qu'aucune ne revienne, les 4 gammes de base une fois chacune tous les 4 tirages), réglages (ce qu'on tire, tonalités, gammes possibles), préréglages, historique. Observé le 04/12/2026.
 // Le dé d'un EXERCICE (allumer, tirer, retirer) est testé dans le module `fiche` (de.spec.ts).
 import { test, expect } from '../support/fixtures';
-import { boutonGamme, choixTonique, de, gammes, hauteur, lireCle, lireResume, ongletDe, ouvrirOutil, ouvrirOutils, tirage, tirer, tirerN, CLE_GAMMES, CLE_SAC, GAMMES } from './aide-outils';
+import { auTelephone, boutonGamme, choixTonique, de, gammes, hauteur, lireCle, lireResume, ongletDe, ouvrirOutil, ouvrirOutils, tirage, tirer, tirerN, CLE_GAMMES, CLE_SAC, GAMMES } from './aide-outils';
 import type { Page } from '@playwright/test';
 
 const BASE = ['Majeur', 'Mineur naturel', 'Pentatonique majeure', 'Pentatonique mineure'];
@@ -91,12 +91,14 @@ test.describe('Outils : dé de gammes, tirage @outils', () => {
     await expect(choixTonique(gammes(page))).toHaveValue(String(hauteur(cle)));
   });
 
-  test('« Voir sur le manche » ferme le dé et montre la gamme tirée', async ({ ouvrirAppli }) => {
+  test('la gamme tirée est sur le manche : aussitôt sur ordinateur, par « Voir sur le manche » (qui ferme le dé) au téléphone', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
     await tirer(page).click();
     const { cle, gamme } = decouper((await tirage(page).innerText()).trim());
-    await de(page).getByRole('button', { name: 'Voir sur le manche' }).click();
+    const voir = de(page).getByRole('button', { name: 'Voir sur le manche' });
+    if (auTelephone(page)) { await voir.click(); await expect(de(page)).toBeHidden(); }
+    else await expect(voir, 'déjà affichée : le bouton ne ferait rien').toBeHidden();
     await expect(gammes(page)).toBeVisible();
     await expect(boutonGamme(gammes(page))).toHaveText(gamme);
     expect((await lireResume(page)).titre).toBe(`${cle} ${gamme}`.replace(/^(\S+) /, '$1 '));
@@ -121,9 +123,9 @@ test.describe('Outils : dé de gammes, réglages et préréglages @outils', () =
     await ouvrirDe(page);
     await reglage(page, 'Ce qu\'on tire au sort');
     await expect(pop(page)).toContainText('Tonalité');
-    await expect(pop(page)).toContainText('12 faces');
+    await expect(pop(page)).toContainText('12 choix');
     await expect(pop(page)).toContainText('Mode');
-    await expect(pop(page)).toContainText('Exercice');
+    await expect(pop(page)).toContainText('Notes à jouer');
     await pop(page).getByText('Gamme', { exact: true }).click();
     await pop(page).getByRole('button', { name: 'OK' }).click();
     await expect(rubrique(page, 'Ce qu\'on tire au sort')).toContainText('Tonalité');
@@ -196,6 +198,10 @@ test.describe('Outils : dé de gammes, réglages et préréglages @outils', () =
     await pop(page).getByText('Mode', { exact: true }).click();
     await pop(page).getByRole('button', { name: 'OK' }).click();
     await expect(rubrique(page, 'Ce qu\'on tire au sort')).toContainText('Mode');
+    // sans « Majeur » ni « Mineur naturel » : aucun mode ne peut faire doublon avec la gamme, les sept sortent donc toujours chacun une fois
+    await reglage(page, 'Gammes possibles');
+    for (const g of ['Majeur', 'Mineur naturel']) await pop(page).getByText(g, { exact: true }).click();
+    await pop(page).getByRole('button', { name: 'OK' }).click();
     await ongletDe(page, 'Tirage').click();
     await expect(de(page).locator('.dice-count')).toContainText('tonalité, gamme, mode');
     const modes: string[] = [];   // sur une touche noire le nom du mode est précédé de la note (« C♯ Locrien »)

@@ -1,6 +1,6 @@
 // MODULE « outils » — DÉ D'HARMONIE (bouton « Dé » de l'outil Harmonie) : tire une tonalité, une progression, un type d'accords, une consigne à jouer et une aide, SANS REMISE par dimension, selon un NIVEAU
 // (1 Découverte à 4 Avancé) ou un préréglage ; « Voir dans Harmonie » applique le tirage à l'outil ; « Revenir à mes réglages » le défait. Observé le 04/12/2026 ; nombre de tirages possibles =
-// tonalités × progressions × types d'accords × consignes (calcul vérifié pour chaque niveau).
+// tonalités × types d'accords × couples (progression, consigne) qui vont ensemble : une consigne propre aux gammes harmonisées n'est tirée qu'avec une grille qui parcourt les degrés (v307).
 import { test, expect } from '../support/fixtures';
 import { choixProgression, de, harmonie, hauteur, lireCle, ongletDe, ouvrirHarmonie, ouvrirOutils, tirer, CLE_HARMONIE } from './aide-outils';
 import type { Page } from '@playwright/test';
@@ -20,14 +20,14 @@ async function tirerN(page: Page, n: number): Promise<Tirage[]> { const r: Tirag
 const nomsDuNiveau = (page: Page, rang: number) => choixProgression(harmonie(page)).locator('optgroup').nth(rang).locator('option').evaluateAll((l) => l.map((o) => o.textContent!.trim()));
 
 test.describe('Outils : dé d\'harmonie @outils', () => {
-  test('le bouton « Dé » ouvre « Dé d\'harmonie » : niveau 1 par défaut, aucun tirage, 1 092 tirages possibles @critique', async ({ ouvrirAppli }) => {
+  test('le bouton « Dé » ouvre « Dé d\'harmonie » : niveau 1 par défaut, aucun tirage, 948 tirages possibles @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDeHarmonie(page);
     await expect(de(page).locator('.dice-title')).toHaveText('Dé d\'harmonie');
     await expect(de(page).getByRole('tab')).toHaveText(['Tirage', 'Réglages', 'Préréglages']);
     await expect(de(page).locator('.harm-level-txt')).toHaveText('Niveau 1 · Découverte · consignes pour la basse');
     await expect(de(page).locator('.dice-empty-title')).toHaveText('Pas encore de tirage');
-    await expect(compte(page)).toHaveText('Tire : tonalité, progression, accords, consigne · 1 092 tirages possibles');
+    await expect(compte(page)).toHaveText('Tire : tonalité, progression, accords, consigne · 948 tirages possibles');
   });
 
   test('un tirage de niveau 1 : tonalité majeure, une grille du niveau 1, triades, une consigne, le diagramme complet @critique', async ({ ouvrirAppli }) => {
@@ -56,10 +56,10 @@ test.describe('Outils : dé d\'harmonie @outils', () => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDeHarmonie(page);
     const attendu: Array<[string, string, string, string]> = [
-      ['Niveau 1 · Découverte', '1 092', 'Triades', 'Diagramme complet'],
-      ['Niveau 2 · Base', '2 880', 'Tétrades', 'Notes-cibles seules'],
-      ['Niveau 3 · Intermédiaire', '2 880', 'Tétrades', 'Masqué'],
-      ['Niveau 4 · Avancé', '11 520', 'Tétrades, Extensions', 'Aucune aide'],
+      ['Niveau 1 · Découverte', '948', 'Triades', 'Diagramme complet'],
+      ['Niveau 2 · Base', '2 376', 'Tétrades', 'Notes-cibles seules'],
+      ['Niveau 3 · Intermédiaire', '2 556', 'Tétrades', 'Masqué'],
+      ['Niveau 4 · Avancé', '10 440', 'Tétrades, Extensions', 'Aucune aide'],
     ];
     for (const [nom, n, accords, aide] of attendu) {
       await niveau(page, nom);
@@ -72,10 +72,12 @@ test.describe('Outils : dé d\'harmonie @outils', () => {
     }
   });
 
-  test('le nombre de tirages possibles = tonalités × grilles × types d\'accords × consignes (niveaux 1, 2, 3, 4) et « Gamme harmonisée »', async ({ ouvrirAppli }) => {
+  test('le nombre de tirages possibles ne compte que les consignes jouables avec la grille (niveaux 1, 2, 3, 4) et « Gamme harmonisée »', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDeHarmonie(page);
-    for (const nom of ['Niveau 1 · Découverte', 'Niveau 2 · Base', 'Niveau 3 · Intermédiaire', 'Niveau 4 · Avancé', 'Gamme harmonisée']) {
+    // grilles du niveau qui ne parcourent pas les degrés × consignes réservées aux gammes harmonisées : ces couples ne sortent jamais
+    const exclus: Record<string, number> = { 'Niveau 1 · Découverte': 12 * 1, 'Niveau 2 · Base': 14 * 3, 'Niveau 3 · Intermédiaire': 9 * 3, 'Niveau 4 · Avancé': 15 * 3, 'Gamme harmonisée': 0 };
+    for (const nom of Object.keys(exclus)) {
       await niveau(page, nom);
       await ongletDe(page, 'Réglages').click();
       const nb = async (r: string) => Number((await rubrique(page, r).innerText()).match(/(\d+)\s*(progression|consigne)/)![1]);
@@ -84,7 +86,7 @@ test.describe('Outils : dé d\'harmonie @outils', () => {
       const types = (await rubrique(page, 'Accords possibles').innerText()).split(',').length;
       await ongletDe(page, 'Tirage').click();
       const affiche = Number((await compte(page).innerText()).match(/· ([\d\s\u00a0\u202f]+) tirages/)![1].replace(/\D/g, ''));
-      expect(affiche, nom).toBe(cles * progs * types * cons);
+      expect(affiche, nom).toBe(cles * types * (progs * cons - exclus[nom]));
     }
   });
 
@@ -132,7 +134,7 @@ test.describe('Outils : dé d\'harmonie @outils', () => {
     await expect(harmonie(page).locator('.harm-size-seg .scales-chip-active')).toHaveText('Tétrades');
   });
 
-  test('« Tonalités possibles » : seulement Do ; le niveau 1 passe à 91 tirages (1 × 13 × 1 × 7) et tout tirage est en Do majeur', async ({ ouvrirAppli }) => {
+  test('« Tonalités possibles » : seulement Do ; le niveau 1 passe à 79 tirages (13 grilles × 7 consignes, moins 12 couples impossibles) et tout tirage est en Do majeur', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDeHarmonie(page);
     await ongletDe(page, 'Réglages').click();
@@ -141,7 +143,7 @@ test.describe('Outils : dé d\'harmonie @outils', () => {
     await pop(page).getByRole('button', { name: 'C', exact: true }).click();
     await pop(page).getByRole('button', { name: 'OK' }).click();
     await ongletDe(page, 'Tirage').click();
-    await expect(compte(page)).toContainText('91 tirages possibles');
+    await expect(compte(page)).toContainText('79 tirages possibles');
     for (const t of await tirerN(page, 5)) expect(t.cle).toBe('C majeur');
   });
 
@@ -177,6 +179,6 @@ test.describe('Outils : dé d\'harmonie @outils', () => {
     await page.reload();
     await ouvrirDeHarmonie(page);
     await expect(de(page).locator('.harm-level-txt')).toContainText('Niveau 3 · Intermédiaire');
-    await expect(compte(page)).toContainText('2 880 tirages possibles');
+    await expect(compte(page)).toContainText('2 556 tirages possibles');
   });
 });

@@ -4262,7 +4262,7 @@ button.dice-go { width: 100%; height: 44px; font-size: var(--fs-md); font-weight
 .dice-foot-sum[hidden] { display: none; }
 .dice-preset-row { display: flex; align-items: center; gap: 8px; }
 .dice-preset-label { flex: none; font-size: var(--fs-2xs); font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
-select.dice-preset-sel { flex: 1 1 auto; min-width: 0; height: 34px; font-weight: 600; }
+select.dice-preset-sel { flex: 1 1 auto; min-width: 0; height: 36px; padding-top: 0; padding-bottom: 0; line-height: 1.5; font-weight: 600; }
 .dp-badge[hidden] { display: none; }
 .dice-res { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: rgba(var(--ov), .04); }
 .dice-sum-big { font-size: var(--fs-xl); font-weight: 800; line-height: 1.25; color: var(--accent); text-align: left; overflow-wrap: anywhere; }

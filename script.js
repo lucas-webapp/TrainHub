@@ -3387,7 +3387,7 @@
         if (!items.length) items.push({ label: "Aucun préréglage : crée-en dans l'outil Gammes (dé)", open: function () {} });
         if (exs.some(function (ex) { return !!ex.dice; })) items.push({ label: "✕ Retirer le dé de ces exercices", open: function () {
             var olds = exs.map(function (ex) { return ex.dice ? cloneJson(ex.dice) : null; });
-            exs.forEach(function (ex) { delete ex.dice; delete exDiceDrawn[ex.id]; touchExercise(ex); });
+            exs.forEach(function (ex) { delete ex.dice; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); });
             exSel = {}; exSelAnchor = null; save(); render();
             showToast("Dé retiré de " + n + " exercice" + plural + ".", 7000, { label: "Annuler", run: function () { exs.forEach(function (ex, k) { if (olds[k]) { ex.dice = olds[k]; touchExercise(ex); } }); save(); render(); } });
         } });
@@ -11065,7 +11065,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v306"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v307"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -13978,7 +13978,7 @@
             { title: "Modes du majeur", keys: ["major", "dorian", "phrygian", "lydian", "mixolydian", "aeolian", "locrian"] },
             { title: "Modes du mineur mélodique", more: true, keys: ["melodicMinor"].concat(SCALE_MENU[5].keys) },
             { title: "Modes du mineur harmonique", more: true, keys: ["harmonicMinor"].concat(SCALE_MENU[6].keys) }] },
-        { id: "notes", name: "Exercice" }
+        { id: "notes", name: "Notes à jouer" }
     ];
     var DICE_DEFAULT_ON = { key: true, scale: true, mode: false, notes: false };
     function diceDie(id) { return DICE_DICE.filter(function (d) { return d.id === id; })[0]; }
@@ -14082,6 +14082,23 @@
         var head = fresh.slice(0, keep), rest = diceShuffle(fresh.slice(keep).concat(old));
         return head.concat(rest);
     }
+    // Prend dans le sac de `sig` la première face permise par `ok` (toutes si absent). Si aucune de celles qui restent ne convient, le tour suivant est ajouté
+    // derrière elles : une face écartée cette fois-ci (doublon, consigne sans rapport avec la grille) garde sa place et sortira dès qu'elle conviendra.
+    function diceTake(store, sig, faces, most, ok) {
+        var st = store[sig], keep = Math.max(0, Math.min(most, faces.length - 1)), at = -1;
+        if (!st || !Array.isArray(st.bag) || !Array.isArray(st.last)) st = { bag: [], last: [] };
+        st.bag = st.bag.filter(function (f) { return faces.indexOf(f) !== -1; });
+        function find() { at = -1; for (var i = 0; i < st.bag.length && at < 0; i++) if (!ok || ok(st.bag[i])) at = i; return at >= 0; }
+        if (!find()) {
+            st.bag = st.bag.concat(diceRefillBag(faces.filter(function (f) { return st.bag.indexOf(f) === -1; }), st.last, keep));
+            if (!find()) at = 0; // aucune face ne convient (réglage qui ne laisse pas le choix) : on prend la suivante
+        }
+        var f = st.bag.splice(at, 1)[0];
+        st.last.push(f);
+        while (st.last.length > 4) st.last.shift();
+        delete store[sig]; store[sig] = st; // le plus récemment utilisé en dernier (ménage du plus ancien)
+        return f;
+    }
     function diceDraw(cfg, mem) {
         mem = mem || diceNewMem();
         if (!mem.history) mem.history = [];
@@ -14089,26 +14106,9 @@
         if (!ids.length || diceEmptyDice(cfg).length) return null;
         var store = diceBagStore(), pick = {};
         ids.forEach(function (id) {
-            var faces = diceFaces(cfg, id), sig = id + ":" + faces.join(","), st = store[sig];
-            if (!st || !Array.isArray(st.bag) || !Array.isArray(st.last)) st = store[sig] = { bag: [], last: [] };
-            st.bag = st.bag.filter(function (f) { return faces.indexOf(f) !== -1; });
-            var keep = Math.max(0, Math.min(id === "key" ? 4 : 3, faces.length - 1));
-            if (!st.bag.length) st.bag = diceRefillBag(faces, st.last, keep);
-            var at = 0, f;
-            if (id === "mode" && pick.scale !== undefined) { // « Majeur · Ionien » dirait deux fois la même chose : on prend la première autre face du sac si possible
-                at = -1;
-                for (var i = 0; i < st.bag.length; i++) if (st.bag[i] !== pick.scale) { at = i; break; }
-                if (at < 0) { // il ne reste que la face en double dans le sac : une autre face au hasard, le sac garde la sienne
-                    var others = faces.filter(function (x) { return x !== pick.scale; });
-                    f = others.length ? others[Math.floor(Math.random() * others.length)] : st.bag[0];
-                    if (!others.length) st.bag.shift();
-                }
-            }
-            if (f === undefined) f = st.bag.splice(Math.max(0, at), 1)[0];
-            st.last.push(f);
-            while (st.last.length > 4) st.last.shift();
-            delete store[sig]; store[sig] = st; // le plus récemment utilisé en dernier (ménage du plus ancien)
-            pick[id] = f;
+            var faces = diceFaces(cfg, id);
+            // « Majeur · Ionien » dirait deux fois la même chose : on prend alors la face suivante du sac
+            pick[id] = diceTake(store, id + ":" + faces.join(","), faces, id === "key" ? 4 : 3, id === "mode" && pick.scale !== undefined ? function (f) { return f !== pick.scale; } : null);
         });
         diceBagSave(store);
         mem.history.unshift(pick);
@@ -14225,6 +14225,8 @@
         if (diceCfgChecked) diceCfgChecked.add(holder.cfg);
         return holder.cfg;
     }
+    // Le préréglage identique à ce réglage, s'il y en a un (le réglage de départ est « Gammes de base » : l'annoncer « non enregistré » n'aidait pas).
+    function diceSamePreset(cfg) { var sig = function (c) { return JSON.stringify([c.on, c.key, c.on.scale && c.scale.slice().sort(), c.on.mode && c.mode.slice().sort(), c.on.notes && c.notes.slice().sort()]); }, k = sig(cfg); return dicePresetsStore().list.filter(function (p) { return sig(diceCfgOfPreset(p)) === k; })[0] || null; }
     function diceCfgOfPreset(p) { return diceCheckedCfg(p); }
     // Dé d'un exercice (ex.dice) ou d'un ancien pas de session (step.dice) : { cfg, name, presetId }. Avec presetId, il SUIT le préréglage
     // (modifier le préréglage le modifie) ; modifié depuis l'exercice, il s'en détache (copie propre « … (modifié) »). L'ancien { rand } est converti.
@@ -14279,11 +14281,11 @@
     function diceAssignMany(exs, make, label, after) {
         var olds = exs.map(function (ex) { return ex.dice ? cloneJson(ex.dice) : null; }), oldH = exs.map(function (ex) { return ex.harm || null; });
         var replaced = olds.filter(Boolean).length + oldH.filter(Boolean).length;
-        exs.forEach(function (ex) { ex.dice = make(ex); delete ex.harm; delete exDiceDrawn[ex.id]; touchExercise(ex); }); // un exercice a l'un OU l'autre dé
+        exs.forEach(function (ex) { ex.dice = make(ex); delete ex.harm; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); }); // un exercice a l'un OU l'autre dé
         save();
         if (after) after();
         showToast("« " + label + " » affecté à " + exs.length + " exercice" + (exs.length > 1 ? "s" : "") + (replaced ? " (" + replaced + " avai" + (replaced > 1 ? "ent" : "t") + " déjà un dé : réglage remplacé)" : "") + ".", 8000, { label: "Annuler", run: function () {
-            exs.forEach(function (ex, k) { if (olds[k]) ex.dice = olds[k]; else delete ex.dice; if (oldH[k]) ex.harm = oldH[k]; delete exDiceDrawn[ex.id]; touchExercise(ex); });
+            exs.forEach(function (ex, k) { if (olds[k]) ex.dice = olds[k]; else delete ex.dice; if (oldH[k]) ex.harm = oldH[k]; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); });
             save(); if (after) after();
         } });
     }
@@ -14306,7 +14308,7 @@
     function openDiceWindow(ctx) {
         closeDiceWindow();
         var win = {}, mem = ctx.mem || diceNewMem(), lastPick = ctx.current ? ctx.current() : null;
-        var isTool = ctx.kind === "tool", view = ctx.view || "draw";
+        var isTool = ctx.kind === "tool", view = ctx.view || "draw", paintShown = null;
         function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
         function btn(cls, text, title, fn) { var b = el("button", cls, text); b.type = "button"; if (title) b.title = title; if (fn) b.addEventListener("click", fn); return b; }
         function store() { return dicePresetsStore(); }
@@ -14391,6 +14393,7 @@
                 var s = store(), cur = isTool ? ctx.tool.dice : holder();
                 var curP = isTool ? (cur.presetId ? dicePresetById(cur.presetId) : null) : diceHolderPreset(cur);
                 var dirty = !!(isTool && curP && cur.dirty);
+                if (!curP && isTool && !cur.src) curP = diceSamePreset(cfg());
                 if (!curP) {
                     var o0 = el("option", null, isTool ? (cur.src ? cur.src + " (non enregistré)" : "Réglage non enregistré") : (cur.name ? cur.name + " (propre à l'exercice)" : "Réglage propre à l'exercice"));
                     o0.value = ""; presSel.appendChild(o0);
@@ -14411,10 +14414,10 @@
             emptyBox.appendChild(el("div", "dice-empty-title", "Pas encore de tirage"));
             emptyBox.appendChild(el("div", "dice-empty-text", "Touche « Tirer au sort » : le dé choisit pour toi"));
             var emptyList = el("ul", "dice-empty-list"); emptyBox.appendChild(emptyList);
-            if (ctx.onView) emptyBox.appendChild(el("div", "dice-empty-text", "Ensuite, « Voir sur le manche » affiche la gamme ou le mode tiré dans l'outil Gammes."));
+            if (ctx.onView) emptyBox.appendChild(el("div", "dice-empty-text", isTool && !isMobilePanelLayout() ? "Le résultat s'affiche aussitôt sur le manche." : "Ensuite, « Voir sur le manche » affiche la gamme ou le mode tiré dans l'outil Gammes."));
             views.draw.appendChild(emptyBox);
             painters.push(function () {
-                var what = { key: "une tonalité", scale: "une gamme", mode: "un mode", notes: "un exercice (gamme complète, pentatonique, arpège…)" };
+                var what = { key: "une tonalité", scale: "une gamme", mode: "un mode", notes: "les notes à jouer (gamme complète, pentatonique, arpège…)" };
                 emptyList.innerHTML = "";
                 diceActiveIds(cfg()).forEach(function (id) { emptyList.appendChild(el("li", null, what[id] || diceDie(id).name)); });
                 if (!emptyList.children.length) emptyList.appendChild(el("li", null, "rien pour l'instant : allume au moins un dé dans « Réglages »"));
@@ -14433,6 +14436,7 @@
             // Marque la carte dont la gamme (ou le mode) est affichée sur le manche.
             function markShown() {
                 var vl = diceViewLines(lastPick), cur = null;
+                if (!lastPick) return;
                 if (ctx.shown) {
                     var sw = ctx.shown();
                     var hit = sw ? vl.filter(function (l) { return l.view.key === sw.key && l.view.root === sw.root; }) : [];
@@ -14444,6 +14448,8 @@
                     c.classList.toggle("dice-card-shown", on);
                     if (c.tagName === "BUTTON") c.setAttribute("aria-pressed", on ? "true" : "false");
                 });
+                // outil Gammes sur ordinateur : la gamme tirée est déjà sur le manche, le bouton ne ferait rien ; il revient si l'on a changé de gamme à la main (au téléphone, il referme la fenêtre qui cache le manche)
+                if (viewBtn) viewBtn.hidden = isTool && !isMobilePanelLayout() && vl.length === 1 && cur === vl[0].die;
             }
             // Affiche cette ligne (gamme ou mode) sur le manche et retient le choix ; sur téléphone la fenêtre couvre l'outil : on la referme.
             function showLine(l) {
@@ -14505,7 +14511,7 @@
             painters.push(function () {
                 var c = cfg(), empty = diceEmptyDice(c), n = diceCombos(c), ids = diceActiveIds(c);
                 if (!ids.length) count.textContent = "Aucun dé allumé : coche au moins une case dans « Réglages ».";
-                else if (empty.length) count.textContent = "Le dé « " + empty.map(function (id) { return diceDie(id).name; }).join(" », « ") + " » n'a aucune face cochée (voir « Réglages »).";
+                else if (empty.length) count.textContent = "Le dé « " + empty.map(function (id) { return diceDie(id).name; }).join(" », « ") + " » n'a aucun choix coché (voir « Réglages »).";
                 else count.textContent = "Tire : " + ids.map(function (id) { return diceDie(id).name.toLowerCase(); }).join(", ") + " · " + n.toLocaleString("fr-FR") + " tirage" + (n > 1 ? "s" : "") + " possible" + (n > 1 ? "s" : "");
                 count.classList.toggle("dice-count-bad", !ids.length || empty.length > 0);
                 go.disabled = !ids.length || empty.length > 0;
@@ -14602,12 +14608,12 @@
                 DICE_DICE.forEach(function (d) {
                     var on = !!c.on[d.id], n = diceFaces(c, d.id).length;
                     var t = btn("dice-tile dice-tile-" + d.id + (on ? " dice-tile-on" : "") + (on && !n ? " dice-tile-bad" : ""), null,
-                        (on ? "Dé tiré au sort — cliquer pour ne plus le tirer" : "Cliquer pour tirer aussi ce dé") + " (" + countLabel(n, "face") + " cochée" + (n > 1 ? "s" : "") + ")",
+                        (on ? "Dé tiré au sort — cliquer pour ne plus le tirer" : "Cliquer pour tirer aussi ce dé") + " (" + n + " choix)",
                         function () { edit(function (cc) { cc.on[d.id] = !cc.on[d.id]; }); });
                     t.setAttribute("aria-pressed", on ? "true" : "false");
                     t.appendChild(el("span", "dice-box", "✓"));
                     var tx = el("span", "dice-tile-txt");
-                    tx.appendChild(el("span", "dice-tile-name", d.name)); tx.appendChild(el("span", "dice-tile-count", countLabel(n, "face")));
+                    tx.appendChild(el("span", "dice-tile-name", d.name)); tx.appendChild(el("span", "dice-tile-count", n + " choix"));
                     t.appendChild(tx);
                     tiles.appendChild(t);
                 });
@@ -14615,7 +14621,7 @@
             setRow("Tonalités possibles", function (body) { faceSection("key", body); }, function (c) { return diceFaces(c, "key").length + " sur 12"; }, function (c) { return c.on.key; });
             setRow("Gammes possibles", function (body) { faceSection("scale", body); }, function (c) { return countLabel(diceFaces(c, "scale").length, "gamme"); }, function (c) { return c.on.scale; });
             setRow("Modes possibles", function (body) { faceSection("mode", body); }, function (c) { return countLabel(diceFaces(c, "mode").length, "mode"); }, function (c) { return c.on.mode; });
-            setRow("Exercices possibles", function (body) { faceSection("notes", body); }, function (c) { return countLabel(diceFaces(c, "notes").length, "exercice"); }, function (c) { return c.on.notes; });
+            setRow("Notes à jouer possibles", function (body) { faceSection("notes", body); }, function (c) { return diceFaces(c, "notes").length + " choix"; }, function (c) { return c.on.notes; });
             painters.push(refreshPop);
             // retirer le dé (exercice)
             if (ctx.onRemove) {
@@ -14638,6 +14644,7 @@
                 if (isTool) {
                     var t = ctx.tool.dice, p = t.presetId ? dicePresetById(t.presetId) : null;
                     if (t.presetId && !p) { t.presetId = null; t.dirty = false; }
+                    if (!p && !t.src) p = diceSamePreset(t.cfg);
                     if (p) { lab.appendChild(document.createTextNode("Réglage : ")); lab.appendChild(el("strong", null, "« " + p.name + " »")); if (t.dirty) lab.appendChild(el("span", "dp-badge", "modifié")); }
                     else lab.appendChild(document.createTextNode(t.src ? "Réglage : " + t.src + " (non enregistré)" : "Réglage non enregistré"));
                     curLine.appendChild(lab);
@@ -14898,9 +14905,11 @@
             // Échap ferme la fenêtre du dé (et elle seule : l'outil dessous reste ouvert).
             function onKey(e) { if (e.key === "Escape" && !dlgIsOpen() && !document.querySelector(".ctx-menu, .harm-pop") && !document.querySelector(".exercise-picker-panel")) { e.stopImmediatePropagation(); close(); } }
             window.addEventListener("keydown", onKey, true);
+            paintShown = markShown;
             repaint(); showResult(); renderHist(); showView(view);
             return function () { window.removeEventListener("keydown", onKey, true); if (harmPopOpen && harmPopOpen.owner === win) closeHarmPop(); if (diceWin === win) diceWin = null; if (ctx.onClose) ctx.onClose(); };
         }, { floating: true });
+        win.refreshShown = function () { if (paintShown) paintShown(); };
         diceWin = win;
         return win;
     }
@@ -15111,6 +15120,7 @@
                 strong.textContent = noteDisplay(spell.root) + " " + def.label;
                 summary.appendChild(strong);
                 summary.appendChild(document.createTextNode(" · " + notes.join(" ")));
+                if (diceWin && diceWin.owner === prefs) diceWin.refreshShown(); // gamme changée à la main : « Voir sur le manche » redevient utile
                 if (drawnNow()) { // re-tirage en un clic, avec les mêmes dés ; le tirage complet (tous les dés) est rappelé à côté
                     var drawTxt = document.createElement("span");
                     drawTxt.className = "scales-draw-text";
@@ -15733,6 +15743,20 @@
         if (id === "key") return cfg.key.map(function (on, pc) { return on ? pc : -1; }).filter(function (pc) { return pc >= 0; });
         return cfg[id];
     }
+    // Faces réellement tirées : une grille pour laquelle aucune consigne cochée n'a de sens n'est pas tirée (sauf si aucune grille n'en a).
+    function harmDrawFaces(cfg, id) {
+        var faces = harmFaces(cfg, id);
+        if (id !== "prog" || !cfg.on.cons || !cfg.cons.length) return faces;
+        var fit = faces.filter(function (pid) { return cfg.cons.some(function (c) { return harmConsFits(harmConsById(c), pid); }); });
+        return fit.length ? fit : faces;
+    }
+    // Nombre de tirages différents : une consigne sans rapport avec une grille n'est jamais tirée avec elle, ces couples ne comptent pas.
+    function harmCombos(cfg) {
+        var ids = harmActiveIds(cfg), n = ids.length ? 1 : 0, both = cfg.on.prog && cfg.on.cons;
+        ids.forEach(function (id) { if (!both || (id !== "prog" && id !== "cons")) n *= harmFaces(cfg, id).length; });
+        if (both) n *= harmDrawFaces(cfg, "prog").reduce(function (sum, pid) { return sum + (cfg.cons.filter(function (c) { return harmConsFits(harmConsById(c), pid); }).length || cfg.cons.length); }, 0);
+        return n;
+    }
     function harmActiveIds(cfg) { return HARM_DICE.filter(function (d) { return cfg.on[d.id]; }).map(function (d) { return d.id; }); }
     function harmEmptyDice(cfg) { return harmActiveIds(cfg).filter(function (id) { return !harmFaces(cfg, id).length; }); }
     function harmNewMem() { return { history: [], recent: {} }; }
@@ -15745,30 +15769,12 @@
         if (!ids.length || harmEmptyDice(cfg).length) return null;
         var pick = { aid: cfg.aid }, store = diceBagStore();
         ids.forEach(function (id) {
-            var faces = harmFaces(cfg, id);
-            if (id === "cons" && pick.prog) { // une consigne propre aux gammes harmonisées ne sort qu'avec une grille qui parcourt les degrés
-                var fit = faces.filter(function (f) { return harmConsFits(harmConsById(f), pick.prog); });
-                if (fit.length) faces = fit;
-            }
-            // Sans remise, comme le dé de gammes : chaque dé tire dans un sac mélangé (toutes ses faces passent avant qu'une revienne) ; la première
-            // du sac suivant évite les dernières sorties. Sac et dernières faces retenus sur l'appareil, par dé et par jeu de faces.
-            var sig = "h:" + id + ":" + faces.join(","), st = store[sig];
-            if (!st || !Array.isArray(st.bag) || !Array.isArray(st.last)) st = store[sig] = { bag: [], last: [] };
-            st.bag = st.bag.filter(function (f) { return faces.indexOf(f) !== -1; });
-            var keep = Math.max(0, Math.min(id === "key" ? 4 : 3, faces.length - 1));
-            if (!st.bag.length) st.bag = diceRefillBag(faces, st.last, keep);
-            var f = st.bag.shift();
-            st.last.push(f);
-            while (st.last.length > 4) st.last.shift();
-            delete store[sig]; store[sig] = st; // le plus récemment utilisé en dernier (ménage du plus ancien)
-            pick[id] = f;
+            var faces = harmDrawFaces(cfg, id);
+            // Sans remise, comme le dé de gammes (diceTake). Une consigne propre aux gammes harmonisées ne sort qu'avec une grille qui parcourt les degrés :
+            // les consignes partagent UN sac, celle qui ne convient pas à la grille tirée attend la suivante (avant la v307, deux sacs : des consignes revenaient aussitôt).
+            pick[id] = diceTake(store, "h:" + id + ":" + faces.join(","), faces, id === "key" ? 4 : 3, id === "cons" && pick.prog ? function (f) { return harmConsFits(harmConsById(f), pick.prog); } : null);
         });
         diceBagSave(store);
-        var pc = pick.cons != null && pick.prog ? harmConsById(pick.cons) : null;
-        if (pc && !harmConsFits(pc, pick.prog)) { // aucune consigne compatible avec la grille tirée : on retire plutôt une grille compatible avec la consigne
-            var okProgs = cfg.prog.filter(function (pid) { return harmConsFits(pc, pid); });
-            if (okProgs.length) pick.prog = okProgs[Math.floor(Math.random() * okProgs.length)];
-        }
         mem.history.unshift(pick);
         if (mem.history.length > 20) mem.history.length = 20;
         return pick;
@@ -15788,6 +15794,7 @@
             } else if (d.id === "prog") {
                 line.label = prog ? prog.name : "Progression supprimée";
                 if (prog) line.sub = prog.chords.map(harmChordToken).join(" – ");
+                if (line.sub && line.sub.replace(/[\s–-]+/g, "-") === line.label.replace(/[\s–-]+/g, "-")) line.sub = ""; // « I - IV - V - I » : une fois suffit
             } else if (d.id === "chord") line.label = harmChordFaceLabel(f);
             else if (d.id === "cons") { var c = harmConsById(f); line.label = c ? c.name : "?"; line.sub = c ? c.text : ""; }
             out.push(line);
@@ -16650,10 +16657,9 @@
                 hist.appendChild(list);
             }
             painters.push(function () {
-                var c = cfg(), empty = harmEmptyDice(c), ids = harmActiveIds(c), n = ids.length ? 1 : 0;
-                ids.forEach(function (id) { n *= harmFaces(c, id).length; });
+                var c = cfg(), empty = harmEmptyDice(c), ids = harmActiveIds(c), n = harmCombos(c);
                 if (!ids.length) count.textContent = "Aucun dé allumé : coche au moins une case dans « Réglages ».";
-                else if (empty.length) count.textContent = "Le dé « " + empty.map(function (id) { return HARM_DICE.filter(function (d) { return d.id === id; })[0].name; }).join(" », « ") + " » n'a aucune face cochée (voir « Réglages »).";
+                else if (empty.length) count.textContent = "Le dé « " + empty.map(function (id) { return HARM_DICE.filter(function (d) { return d.id === id; })[0].name; }).join(" », « ") + " » n'a aucun choix coché (voir « Réglages »).";
                 else count.textContent = "Tire : " + ids.map(function (id) { return HARM_DICE.filter(function (d) { return d.id === id; })[0].name.toLowerCase(); }).join(", ") + " · " + n.toLocaleString("fr-FR") + " tirage" + (n > 1 ? "s" : "") + " possible" + (n > 1 ? "s" : "");
                 count.classList.toggle("dice-count-bad", !ids.length || empty.length > 0);
                 go.disabled = !ids.length || empty.length > 0;
@@ -19417,7 +19423,19 @@
     }
     // ---- dé réglé sur l'exercice (ex.dice = { cfg, name, presetId }) : préparé à l'avance, repris dans chaque session ----
     var exDiceMem = {};   // id d'exercice -> { history, recent } (en mémoire : pas écrits dans l'exercice à chaque tirage)
-    var exDiceDrawn = {}; // id d'exercice -> dernier tirage
+    // Dernier tirage de chaque exercice, retenu sur l'appareil (v307 : il se perdait au rechargement) : { d: { id: tirage de gammes }, h: { id: tirage d'harmonie } }.
+    var EX_DRAWN_KEY = "trainhub.diceDrawn.v1", EX_DRAWN_MAX = 80;
+    var exDrawnStore = (function () {
+        var o = {}; try { o = JSON.parse(localStorage.getItem(EX_DRAWN_KEY)) || {}; } catch (e) {}
+        function clean(m) { var out = {}; if (m && typeof m === "object") Object.keys(m).forEach(function (id) { if (m[id] && typeof m[id] === "object" && !Array.isArray(m[id])) out[id] = m[id]; }); return out; }
+        return { d: clean(o.d), h: clean(o.h) };
+    })();
+    var exDiceDrawn = exDrawnStore.d; // id d'exercice -> dernier tirage
+    function exDrawnSet(map, id, pick) { // pick null : oublié
+        delete map[id];
+        if (pick) { map[id] = pick; var ks = Object.keys(map); if (ks.length > EX_DRAWN_MAX) delete map[ks[0]]; }
+        try { localStorage.setItem(EX_DRAWN_KEY, JSON.stringify(exDrawnStore)); } catch (e) {}
+    }
     function exDiceMemFor(ex) { return exDiceMem[ex.id] || (exDiceMem[ex.id] = diceNewMem()); }
     // Fenêtre du dé d'un exercice (fiche, éditeur de session, guidage). `o` : { onChange, mem, onPick, current } facultatifs (le guidage
     // a son propre tirage en cours) ; `step` : ancien dé propre à un pas (sans exercice).
@@ -19429,10 +19447,10 @@
             get: holderOf,
             set: function (h) { if (o.step) { if (h) o.step.dice = h; else delete o.step.dice; } else { if (h) ex.dice = h; else delete ex.dice; } },
             persist: function () { if (!o.step && ex) { touchExercise(ex); saveSoon(); } if (o.persist) o.persist(); if (onChange) onChange(); },
-            mem: o.mem || exDiceMemFor(ex), onPick: o.onPick || function (pick) { exDiceDrawn[ex.id] = pick; if (onChange) onChange(); },
+            mem: o.mem || exDiceMemFor(ex), onPick: o.onPick || function (pick) { exDrawnSet(exDiceDrawn, ex.id, pick); if (onChange) onChange(); },
             current: o.current || function () { return exDiceDrawn[ex.id] || null; }, onView: showScaleInViewer,
             onRemove: function () {
-                if (o.step) delete o.step.dice; else { delete ex.dice; delete exDiceDrawn[ex.id]; touchExercise(ex); saveSoon(); }
+                if (o.step) delete o.step.dice; else { delete ex.dice; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); saveSoon(); }
                 if (o.persist) o.persist();
                 if (onChange) onChange();
             }, removeLabel: o.step ? "Retirer le dé de ce pas" : "Retirer le dé de cet exercice" });
@@ -19440,7 +19458,7 @@
         return w;
     }
     // ---- dé d'HARMONIE réglé sur l'exercice (ex.harm = { cfg }) : l'un OU l'autre avec le dé de gammes (ex.dice) ----
-    var exHarmMem = {}, exHarmDrawn = {};
+    var exHarmMem = {}, exHarmDrawn = exDrawnStore.h;
     function exHarmMemFor(ex) { return exHarmMem[ex.id] || (exHarmMem[ex.id] = harmNewMem()); }
     function harmFamilyNow() { return harmInstFamily(harmInstrumentKey(loadHarmonyPrefs())); }
     function openExerciseHarmWindow(ex, onChange, o) {
@@ -19449,10 +19467,10 @@
         return openHarmDiceWindow({ title: "Dé d'harmonie · " + ex.title, fam: harmFamilyNow(),
             get: function () { return ex.harm.cfg; }, set: function (c) { ex.harm.cfg = c; },
             persist: function () { touchExercise(ex); saveSoon(); if (onChange) onChange(); },
-            mem: o.mem || exHarmMemFor(ex), onPick: o.onPick || function (pick) { exHarmDrawn[ex.id] = pick; if (onChange) onChange(); },
+            mem: o.mem || exHarmMemFor(ex), onPick: o.onPick || function (pick) { exDrawnSet(exHarmDrawn, ex.id, pick); if (onChange) onChange(); },
             current: o.current || function () { return exHarmDrawn[ex.id] || null; },
             onOpen: function (pick) { openHarmonyPanel({ pick: pick, title: ex.title }); },
-            onRemove: function () { delete ex.harm; delete exHarmDrawn[ex.id]; touchExercise(ex); saveSoon(); if (onChange) onChange(); }, removeLabel: "Retirer le dé de cet exercice" });
+            onRemove: function () { delete ex.harm; exDrawnSet(exHarmDrawn, ex.id, null); touchExercise(ex); saveSoon(); if (onChange) onChange(); }, removeLabel: "Retirer le dé de cet exercice" });
     }
     // Ligne de la fiche d'un exercice : case « Dé » (cocher propose aussitôt de régler les dés), nom du réglage (préréglage suivi, nom propre
     // ou résumé), bouton pour le modifier, et un tirage direct (utile hors session, en entraînement libre).
@@ -19515,13 +19533,13 @@
                 if (isHarm) {
                     var oldH = ex.harm;
                     if (!oldH) return;
-                    delete ex.harm; delete exHarmDrawn[ex.id]; touchExercise(ex); saveSoon();
+                    delete ex.harm; exDrawnSet(exHarmDrawn, ex.id, null); touchExercise(ex); saveSoon();
                     closeHarmDiceWindow();
                     showToast("Dé d'harmonie retiré de « " + ex.title + " ».", 5000, { label: "Annuler", run: function () { ex.harm = oldH; touchExercise(ex); saveSoon(); paint(); } });
                 } else {
                     var old = ex.dice;
                     if (old) {
-                        delete ex.dice; delete exDiceDrawn[ex.id]; touchExercise(ex); saveSoon();
+                        delete ex.dice; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); saveSoon();
                         showToast("Dé retiré de « " + ex.title + " ».", 5000, { label: "Annuler", run: function () { ex.dice = old; touchExercise(ex); saveSoon(); paint(); } });
                     }
                     if (diceWin && diceWin.owner === ex) closeDiceWindow();
@@ -19534,12 +19552,12 @@
             if (ex.harm) {
                 var hp = harmDraw(ex.harm.cfg, exHarmMemFor(ex));
                 if (!hp) { showToast("Le dé d'harmonie n'a rien à tirer : ouvre son réglage.", 4500); return; }
-                exHarmDrawn[ex.id] = hp; paint(); return;
+                exDrawnSet(exHarmDrawn, ex.id, hp); paint(); return;
             }
             if (!ex.dice) return;
             var pick = diceDraw(diceHolderCfg(ex.dice), exDiceMemFor(ex));
-            if (!pick) { showToast("Le dé n'a rien à tirer : allume un dé et coche au moins une face (bouton du réglage).", 4500); return; }
-            exDiceDrawn[ex.id] = pick; paint();
+            if (!pick) { showToast("Le dé n'a rien à tirer : allume un dé et coche au moins un choix (bouton du réglage).", 4500); return; }
+            exDrawnSet(exDiceDrawn, ex.id, pick); paint();
         });
         res.addEventListener("click", function () {
             if (ex.harm) { if (exHarmDrawn[ex.id]) openHarmonyPanel({ pick: exHarmDrawn[ex.id], title: ex.title }); return; }
