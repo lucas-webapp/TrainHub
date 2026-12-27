@@ -17,6 +17,13 @@ async function ecran(page: Page) {
 }
 const cases = (page: Page) => page.locator('.gs-links-item');
 const ouvrir = (page: Page) => page.getByRole('button', { name: 'Ouvrir la sélection' });
+/** Note l'ordre où l'appli DEMANDE les onglets (window.open). L'événement « page » de Playwright, lui, suit l'ordre où les onglets répondent : sur Edge en CI, le deuxième est arrivé après le troisième (27/12/2026). */
+const noterOuvertures = (page: Page) => page.addInitScript(() => {
+  const w = window as any, origine = window.open; w.__ouvertures = [];
+  window.open = function (url?: any, ...reste: any[]) { w.__ouvertures.push(String(url)); return (origine as any).call(window, url, ...reste); } as any;
+});
+const ouvertures = (page: Page) => page.evaluate(() => (window as any).__ouvertures as string[]);
+const adresses = (onglets: Page[]) => onglets.map((p) => p.url()).sort();
 
 test.describe('Vidéo : ouvrir plusieurs liens d\'une session @video', () => {
   test('l\'écran liste les liens de tous les exercices, groupés par exercice, tous cochés au départ @critique', async ({ page, ouvrirAppli, baseURL }) => {
@@ -31,17 +38,20 @@ test.describe('Vidéo : ouvrir plusieurs liens d\'une session @video', () => {
 
   test('« Ouvrir la sélection » ouvre un onglet par lien coché, dans l\'ordre de l\'écran (YouTube compris) @critique', async ({ page, ouvrirAppli, baseURL }) => {
     await repondreAuxSites(page);
+    await noterOuvertures(page);
     await V.lancerSeance(page, ouvrirAppli, baseURL!, EXOS);
     await ecran(page);
     const ouverts: Page[] = [];
     page.context().on('page', (p) => ouverts.push(p));
     await ouvrir(page).click();
     await expect.poll(() => ouverts.length).toBe(3);
-    await expect.poll(() => ouverts.map((p) => p.url())).toEqual([V.WATCH(), SITE, V.WATCH('zyxwvutsrq')]);
+    expect(await ouvertures(page), 'dans l\'ordre de l\'écran').toEqual([V.WATCH(), SITE, V.WATCH('zyxwvutsrq')]);
+    await expect.poll(() => adresses(ouverts), 'chaque onglet arrive sur son lien').toEqual([V.WATCH(), SITE, V.WATCH('zyxwvutsrq')].sort());
   });
 
   test('une case décochée n\'est pas ouverte', async ({ page, ouvrirAppli, baseURL }) => {
     await repondreAuxSites(page);
+    await noterOuvertures(page);
     await V.lancerSeance(page, ouvrirAppli, baseURL!, EXOS);
     await ecran(page);
     await cases(page).nth(0).locator('input').uncheck();
@@ -49,7 +59,8 @@ test.describe('Vidéo : ouvrir plusieurs liens d\'une session @video', () => {
     page.context().on('page', (p) => ouverts.push(p));
     await ouvrir(page).click();
     await expect.poll(() => ouverts.length).toBe(2);
-    await expect.poll(() => ouverts.map((p) => p.url())).toEqual([SITE, V.WATCH('zyxwvutsrq')]);
+    expect(await ouvertures(page)).toEqual([SITE, V.WATCH('zyxwvutsrq')]);
+    await expect.poll(() => adresses(ouverts)).toEqual([SITE, V.WATCH('zyxwvutsrq')].sort());
   });
 
   test('les cases décochées sont gardées en revenant sur l\'écran', async ({ page, ouvrirAppli, baseURL }) => {
