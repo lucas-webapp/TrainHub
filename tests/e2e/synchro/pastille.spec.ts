@@ -10,7 +10,8 @@ import { grosFichier } from '../robustesse/aide-robustesse';
 async function retenirEnvoi(context: BrowserContext, motif: RegExp) {
   let partir!: () => void, lacher!: () => void;
   const parti = new Promise<void>((r) => { partir = r; }), libre = new Promise<void>((r) => { lacher = r; });
-  await context.route(/127\.0\.0\.1:8180\/google\.firestore\.v1\.Firestore\/Write\/channel/, async (route) => {
+  // les fichiers, captures et séances partent par le flux d'écriture ; le document principal, par une transaction (« :commit », v310)
+  await context.route(/127\.0\.0\.1:8180\/(google\.firestore\.v1\.Firestore\/Write\/channel|v1\/.*:commit)/, async (route) => {
     if (motif.test(route.request().postData() || '')) { partir(); await libre; }
     await route.fallback();
   });

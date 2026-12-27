@@ -40,7 +40,12 @@ const FAUX_FIREBASE = `
     signOut: function () { window.__appels.deconnexion++; user = null; setTimeout(function () { authCb(null); }, 20); return Promise.resolve(); }
   };
   var authFn = function () { return authObj; }; authFn.GoogleAuthProvider = function () {};
-  var fsFn = function () { return { collection: col }; }; fsFn.Blob = { fromUint8Array: function (x) { return x; } };
+  // v310 : le document principal est écrit par une transaction (lire, comparer, écrire) ; les écritures partent à la fin, comme le vrai Firestore
+  function transaction(fn) {
+    var ecrits = [];
+    return Promise.resolve(fn({ get: function (d) { return d.get(); }, set: function (d, v) { ecrits.push([d, v]); } })).then(function (r) { return Promise.all(ecrits.map(function (e) { return e[0].set(e[1]); })).then(function () { return r; }); });
+  }
+  var fsFn = function () { return { collection: col, runTransaction: transaction }; }; fsFn.Blob = { fromUint8Array: function (x) { return x; } };
   window.firebase = { initializeApp: function () { return {}; }, auth: authFn, firestore: fsFn };
 })();
 `;

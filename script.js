@@ -940,7 +940,8 @@
     document.addEventListener("visibilitychange", function () { if (document.hidden) flushSaveSoon(); });
 
     function persist() {
-        state.updatedAt = Date.now();
+        // Toujours plus grand que la version d'où l'on part, même si l'horloge de cet appareil retarde sur celle de l'autre (SY-04).
+        state.updatedAt = Math.max(Date.now(), (state.updatedAt || 0) + 1, (cloudSeen && cloudSeen.at || 0) + 1);
         saveLocal();
         scheduleCloudPush();
     }
@@ -1081,6 +1082,9 @@
     function storeFileBlob(id, blob) {
         // Demande au navigateur de ne pas effacer ces données en cas de manque de place (sans effet visible, sans fenêtre).
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+        return putInFilesDb(id, blob);
+    }
+    function putInFilesDb(id, blob) {
         return openFilesDb().then(function (db) {
             return new Promise(function (resolve, reject) {
                 var tx = db.transaction("files", "readwrite");
@@ -2232,7 +2236,10 @@
             var list = loadBackups();
             list.push({ at: Date.now(), reason: reason, count: totalExerciseCount(stateObj), json: JSON.stringify(stateObj) });
             if (list.length > BACKUPS_LIMIT) list = list.slice(list.length - BACKUPS_LIMIT);
-            localStorage.setItem(BACKUPS_KEY, JSON.stringify(list));
+            for (;;) { // plus de place : les plus anciennes laissent la leur (avant, c'est la nouvelle qui n'était pas gardée)
+                try { localStorage.setItem(BACKUPS_KEY, JSON.stringify(list)); break; }
+                catch (e) { if (list.length < 2) throw e; list.shift(); }
+            }
         } catch (e) {
             console.error("Sauvegarde de secours impossible", e);
         }
@@ -9193,6 +9200,265 @@
         if (cloudLacks) logDirtyMark(m); else logDirtyDrop(m); // le cloud a déjà tout : rien à renvoyer
         return changedLocal;
     }
+    // ---- deux appareils ont changé chacun de leur côté (SY-04, v310) ----
+    // Le document principal est écrit d'un bloc : sans précaution, un appareil effaçait ce que l'autre venait de faire. Chaque appareil retient donc l'EMPREINTE de la dernière
+    // version commune (`cloudSeen` : son horodatage, et un code court par exercice, dossier, espace, session, réglage). Si le cloud a bougé ET cet appareil aussi, on part de la
+    // version la plus récente et on y REPORTE ce que l'autre a ajouté ou changé. Changé des deux côtés : les deux versions sont gardées. Rien n'est retiré qui ne soit à la corbeille.
+    // FUSION:DEBUT (fonctions pures, essayées à part par tests/e2e/synchro/fusion.spec.ts)
+    var SYNC_SKIP = { updatedAt: 1, collapsed: 1, runCount: 1, lastRunAt: 1 };                         // bouge sans que rien ait été modifié
+    var SYNC_MINOR = Object.assign({ favorite: 1, archived: 1, inProgress: 1, lastMinutes: 1, noteDates: 1, pinnedLinkId: 1, tabIds: 1, rating: 1, comment: 1, cloud: 1, chunks: 1, cid: 1 }, SYNC_SKIP); // ne vaut pas une seconde copie
+    // Écriture unique d'une valeur : clés triées (Firestore les rend dans un autre ordre), vides ignorés (normalizeState en ajoute).
+    function syncCanon(v, skip) {
+        if (v === null || v === undefined || v === "") return "";
+        if (typeof v !== "object") return typeof v === "string" ? JSON.stringify(v) : String(v);
+        if (Array.isArray(v)) return v.length ? "[" + v.map(function (x) { return syncCanon(x, skip); }).join(",") + "]" : "";
+        var out = "";
+        Object.keys(v).sort().forEach(function (k) {
+            if (skip[k]) return;
+            var c = syncCanon(v[k], skip);
+            if (c && !(c === "false" && (k === "favorite" || k === "archived"))) out += k + ":" + c + ";";
+        });
+        return out && "{" + out + "}";
+    }
+    function syncHash(v) {
+        var t = syncCanon(v, SYNC_SKIP), h = 5381, i;
+        for (i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) | 0;
+        return (h >>> 0).toString(36) + "." + t.length.toString(36);
+    }
+    function syncSame(a, b) { return syncCanon(a, SYNC_MINOR) === syncCanon(b, SYNC_MINOR); }
+    function syncOwn(o) { var c = Object.assign({}, o); delete c.exercises; delete c.folders; delete c.categories; delete c.pinnedOrder; return c; } // un dossier ou un espace, sans son contenu
+    function syncPlain(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+    function syncKeyed(v) { return Array.isArray(v) && v.every(function (x) { return syncPlain(x) && typeof x.id === "string" && !!x.id; }); } // liste d'éléments à identifiant (ou vide)
+    function syncRest(v) { var c = {}; Object.keys(v).forEach(function (k) { if (!syncKeyed(v[k])) c[k] = v[k]; }); return c; }
+    function syncTake(to, from, own) { // reprend les champs de `from`, y compris ceux qu'il n'a plus ; `own` dit lesquels sont concernés
+        var a = own(to), b = own(from);
+        Object.keys(a).forEach(function (k) { if (!(k in b)) delete to[k]; });
+        Object.assign(to, b);
+    }
+    // Où se trouve chaque exercice, dossier, espace d'un état.
+    function syncIndex(st) {
+        var x = { e: {}, f: {}, i: {} };
+        (st.instruments || []).forEach(function (inst) {
+            x.i[inst.id] = { o: inst };
+            (function walk(list, up) {
+                (list || []).forEach(function (f) {
+                    x.f[f.id] = { o: f, list: list, up: up, inst: inst };
+                    (f.exercises || []).forEach(function (ex) { x.e[ex.id] = { o: ex, list: f.exercises, up: f, inst: inst }; });
+                    walk(f.folders, f);
+                });
+            })(inst.categories, null);
+        });
+        return x;
+    }
+    function syncPrint(st) {
+        var p = {}, x = syncIndex(st);
+        Object.keys(x.e).forEach(function (id) { p["e/" + id] = syncHash(x.e[id].o); p["p/" + id] = x.e[id].up.id; }); // p/ : son dossier
+        Object.keys(x.f).forEach(function (id) { p["f/" + id] = syncHash(syncOwn(x.f[id].o)); });
+        Object.keys(x.i).forEach(function (id) { p["i/" + id] = syncHash(syncOwn(x.i[id].o)); });
+        (function walk(o, path, deep) {
+            Object.keys(o || {}).forEach(function (k) {
+                var v = o[k], q = path + "/" + k;
+                if (k === "logRev") return; // révisions du journal : fusionné à part, mois par mois
+                if (syncKeyed(v)) v.forEach(function (it) { p[q + "/" + it.id] = syncHash(it); });
+                else if (syncPlain(v) && deep) { p[q] = syncHash(syncRest(v)); Object.keys(v).forEach(function (kk) { if (syncKeyed(v[kk])) v[kk].forEach(function (it) { p[q + "/" + kk + "/" + it.id] = syncHash(it); }); }); }
+                else p[q] = syncHash(v);
+            });
+        })(st.settings, "s", true);
+        return p;
+    }
+    // Reporte dans `win` (la version la plus récente, modifiée sur place) ce que `lose` a changé depuis la version commune `base` (syncPrint). `newId` : identifiant neuf.
+    // Rend { state, n: reports, both: titres gardés en double }.
+    function syncMerge(win, lose, base, newId) {
+        var W = syncIndex(win), L = syncIndex(lose), r = { state: win, n: 0, both: [] };
+        if (!win.settings) win.settings = {};
+        function theirsOnly(k, w, l) { return syncHash(w) === base[k] && syncHash(l) !== base[k]; }        // seul `lose` l'a changé
+        function bothChanged(k, w, l) { return syncHash(w) !== base[k] && syncHash(l) !== base[k] && !syncSame(w, l); }
+        function put(list, item, from) { // à la même place que chez l'autre : après le voisin qui le précède
+            var i = from.findIndex(function (x) { return x.id === item.id; }), at = -1;
+            while (--i >= 0 && at === -1) at = list.findIndex(function (x) { return x.id === from[i].id; });
+            list.splice(at === -1 ? list.length : at + 1, 0, item);
+        }
+        function instOf(inst) {
+            if (W.i[inst.id]) return W.i[inst.id].o;
+            var c = Object.assign({}, inst, { categories: [] });
+            win.instruments.push(c); W.i[c.id] = { o: c }; r.n++;
+            return c;
+        }
+        function folderOf(id) {
+            if (W.f[id]) return W.f[id].o;
+            var lf = L.f[id], up = lf.up ? folderOf(lf.up.id) : null, inst = instOf(lf.inst), c = Object.assign({}, lf.o, { folders: [], exercises: [] }), list = up ? up.folders : inst.categories;
+            list.push(c); W.f[id] = { o: c, list: list, up: up, inst: inst }; r.n++;
+            return c;
+        }
+        function cloudFlags(w, l) { // « envoyé dans le compte » vaut pour les deux
+            ["files", "images"].forEach(function (k) { (w[k] || []).forEach(function (m) { (l[k] || []).forEach(function (o) { if (o.id === m.id && o.cloud && !m.cloud) { m.cloud = o.cloud; ["chunks", "cid", "size"].forEach(function (q) { if (o[q] !== undefined) m[q] = o[q]; }); } }); }); });
+        }
+        // -- exercices rangés ailleurs par l'autre seul (avant la corbeille : un exercice sorti d'un dossier supprimé ensuite n'est pas supprimé)
+        Object.keys(L.e).forEach(function (id) {
+            var le = L.e[id], we = W.e[id], c;
+            if (!we || le.up.id === we.up.id || base["p/" + id] !== we.up.id) return;
+            we.list.splice(we.list.indexOf(we.o), 1);
+            c = folderOf(le.up.id); put(c.exercises, we.o, le.list); we.list = c.exercises; we.up = c; r.n++;
+        });
+        // -- corbeille : ce que `lose` a supprimé (et que `win` n'a pas retouché) part aussi ; ce que `win` avait supprimé mais que `lose` a retouché revient
+        var known = {}, lTrash = (lose.settings && lose.settings.trash) || [], wTrash = win.settings.trash = win.settings.trash || [];
+        wTrash.forEach(function (t) { known[t.id] = true; });
+        function intact(f, gone) { // rien dans ce dossier que l'autre n'ait supprimé avec lui, ni retouché ici
+            return f.exercises.every(function (ex) { return gone.e[ex.id] && syncHash(ex) === base["e/" + ex.id]; }) && f.folders.every(function (g) { return gone.f[g.id] && intact(g, gone); });
+        }
+        function drop(k, gone) { // retire d'une liste de réglages ce que l'autre a mis à la corbeille, sauf si c'est retouché ici
+            var n = 0;
+            (gone || []).forEach(function (g) {
+                var l = win.settings[k] || [], at = l.findIndex(function (x) { return x.id === g.id; });
+                if (at !== -1 && syncHash(l[at]) === base["s/" + k + "/" + g.id]) { l.splice(at, 1); n++; }
+            });
+            return n;
+        }
+        function replay(t) { // rend true si la suppression est reportée
+            if (!t || !t.data || known[t.id] || base["s/trash/" + t.id]) return false;
+            var id = t.data.id, ok = true, inside, w;
+            if (t.type === "session") {
+                if ((win.settings.guidedSessions || []).some(function (g) { return g.id === id; })) {
+                    ok = drop("guidedSessions", [t.data]) > 0;
+                    if (ok) { drop("sessionPlan", t.plan); r.n++; }
+                }
+            } else { // exercice, dossier ou espace : tout ou rien (sinon l'élément serait à la fois dans la bibliothèque et à la corbeille)
+                var gone = t.type === "exercise" ? { e: {}, f: {}, i: {} } : syncIndex({ instruments: [t.type === "instrument" ? t.data : { id: "x", categories: [t.data] }] });
+                if (t.type === "exercise") gone.e[id] = { o: t.data };
+                inside = Object.keys(gone.e).filter(function (e) { return W.e[e]; });
+                ok = inside.every(function (e) { return !L.e[e] && syncHash(W.e[e].o) === base["e/" + e]; });
+                w = t.type === "folder" ? W.f[id] : t.type === "instrument" ? W.i[id] : null;
+                if (ok && w) ok = t.type === "folder" ? !L.f[id] && intact(w.o, gone) : !L.i[id] && win.instruments.length > 1 && w.o.categories.every(function (c) { return gone.f[c.id] && intact(c, gone); });
+                if (ok && (w || inside.length)) {
+                    inside.forEach(function (e) { var l = W.e[e].list; l.splice(l.indexOf(W.e[e].o), 1); });
+                    if (w && t.type === "folder") w.list.splice(w.list.indexOf(w.o), 1);
+                    if (w && t.type === "instrument") {
+                        win.instruments.splice(win.instruments.indexOf(w.o), 1);
+                        drop("guidedSessions", t.sessions); drop("sessionFolders", t.sessionFolders); drop("sessionPlan", t.plan);
+                    }
+                    W = syncIndex(win); r.n++;
+                }
+            }
+            if (ok) known[t.id] = t;
+            return ok;
+        }
+        while (lTrash.slice().reverse().filter(replay).length); // supprimer un exercice peut permettre de supprimer ensuite son ancien dossier
+        wTrash = lTrash.filter(function (t) { return known[t.id] === t; }).concat(wTrash);
+        // -- espaces et dossiers
+        [["i", instOf], ["f", function (o) { return folderOf(o.id); }]].forEach(function (z) {
+            Object.keys(L[z[0]]).forEach(function (id) {
+                var k = z[0] + "/" + id, l = L[z[0]][id].o, w = W[z[0]][id];
+                if (!w) { if (base[k] === undefined) z[1](l); return; }
+                if (theirsOnly(k, syncOwn(w.o), syncOwn(l))) { syncTake(w.o, l, syncOwn); r.n++; }
+            });
+        });
+        // -- exercices
+        Object.keys(L.e).forEach(function (id) {
+            var k = "e/" + id, le = L.e[id], l = le.o, we = W.e[id], c;
+            if (!we) {
+                if (base[k] === syncHash(l)) return; // supprimé par l'autre, pas retouché ici
+                wTrash.forEach(function (t) { // supprimé d'un côté, retouché de l'autre : il revient, et sort de la corbeille
+                    if (t.data && t.data.id === id) t.gone = true;
+                    else if (t.type === "folder") (function walk(f) { f.exercises = (f.exercises || []).filter(function (x) { return x.id !== id; }); (f.folders || []).forEach(walk); })(t.data);
+                });
+                c = folderOf(le.up.id); put(c.exercises, l, le.list); W.e[id] = { o: l, list: c.exercises, up: c }; r.n++;
+                return;
+            }
+            if (theirsOnly(k, we.o, l)) {
+                we.list[we.list.indexOf(we.o)] = l; we.o = l; r.n++;
+            } else if (bothChanged(k, we.o, l)) {
+                c = Object.assign({}, l, { id: newId(), title: (l.title || "Sans titre") + " (autre version)" });
+                if (l.songName) c.songName = l.songName + " (autre version)";
+                delete c.linkId;
+                we.list.splice(we.list.indexOf(we.o) + 1, 0, c); r.n++; r.both.push(l.title || "Sans titre");
+            } else cloudFlags(we.o, l);
+        });
+        win.settings.trash = wTrash.filter(function (t) { return !t.gone; });
+        // -- réglages : sessions, planning, préréglages… élément par élément ; le reste en bloc
+        function list(w, l, path, title) {
+            var pos = {}; w.forEach(function (it, i) { pos[it.id] = i; });
+            l.forEach(function (it) {
+                var k = path + "/" + it.id, i = pos[it.id], c;
+                if (i === undefined) { if (base[k] !== syncHash(it)) { put(w, it, l); r.n++; w.forEach(function (x, j) { pos[x.id] = j; }); } }
+                else if (theirsOnly(k, w[i], it)) { w[i] = it; r.n++; }
+                else if (title && bothChanged(k, w[i], it)) {
+                    c = Object.assign({}, it, { id: newId() }); c[title] = (it[title] || "Sans titre") + " (autre version)";
+                    w.splice(i + 1, 0, c); r.n++; r.both.push(it[title] || "Sans titre"); w.forEach(function (x, j) { pos[x.id] = j; });
+                }
+            });
+        }
+        var ws = win.settings, ls = lose.settings || {};
+        Object.keys(ls).forEach(function (k) {
+            var w = ws[k], l = ls[k], p = "s/" + k;
+            if (k === "logRev" || k === "trash") return;
+            if (syncKeyed(l) && (w === undefined || syncKeyed(w))) list(ws[k] = w || [], l, p, k === "guidedSessions" ? "name" : "");
+            else if (syncPlain(l) && syncPlain(w)) {
+                if (theirsOnly(p, syncRest(w), syncRest(l))) { syncTake(w, l, syncRest); r.n++; }
+                Object.keys(l).forEach(function (kk) { if (syncKeyed(l[kk]) && (w[kk] === undefined || syncKeyed(w[kk]))) list(w[kk] = w[kk] || [], l[kk], p + "/" + kk, ""); });
+            } else if (w === undefined ? base[p] === undefined : theirsOnly(p, w, l)) { ws[k] = l; r.n++; }
+        });
+        return r;
+    }
+    // FUSION:FIN
+
+    // La version du cloud que cet appareil connaît : { at: son horodatage, print: son empreinte }. `cloudSent` : la dernière envoyée (si la réponse s'est perdue, on la reconnaît).
+    // Gardées d'une ouverture à l'autre, avec le compte ; inconnues (premier usage, autre compte) : le plus récent gagne, comme avant.
+    // Rangées dans IndexedDB (avec les fichiers joints) : la mémoire simple du navigateur est petite, et vite remplie par les sauvegardes de secours.
+    var CLOUD_SEEN_KEY = "cloud-seen";
+    var cloudSeen = null, cloudSent = null;
+    var cloudKnown = Promise.resolve(); // les deux sont relues (3 s au plus) : on ne compare rien avant
+    function cloudKnowLoad(user) {
+        cloudSeen = cloudSent = null;
+        if (!user) return;
+        var read = cloudKnown = Promise.race([getFileBlob(CLOUD_SEEN_KEY), new Promise(function (ok) { setTimeout(ok, 3000); })]).then(function (d) {
+            if (cloudKnown === read && d && d.uid === user.uid) { cloudSeen = d.seen || null; cloudSent = d.sent || null; }
+        }, function () {});
+    }
+    function cloudKnow(seen, sent) {
+        cloudSeen = seen; cloudSent = sent;
+        if (currentUser) putInFilesDb(CLOUD_SEEN_KEY, { uid: currentUser.uid, seen: seen, sent: sent }).catch(function () {});
+    }
+    // Le cloud a-t-il une version que cet appareil n'a pas encore prise en compte ? (Plus ancienne que celle qu'on connaît : écrite par un appareil pas à jour, on la remplace.)
+    function cloudMoved(remote) {
+        var at = remote && remote.updatedAt || 0;
+        if (!at || at === state.updatedAt || (cloudSent && at === cloudSent.at)) return false;
+        return cloudSeen ? at > cloudSeen.at : isRemoteNewer(remote);
+    }
+    function cloudReceive(remote) {
+        if (cloudSeen && state.updatedAt !== cloudSeen.at) { // cet appareil a changé lui aussi
+            try { cloudReunite(remote); return; }
+            catch (e) { // jamais vu ; mais la synchro ne doit pas rester bloquée : le plus récent gagne, l'autre version est dans les sauvegardes
+                console.error("Fusion impossible", e);
+                if (!isRemoteNewer(remote)) { cloudKnow({ at: remote.updatedAt, print: {} }, null); scheduleCloudPush(); return; }
+            }
+        }
+        applyRemoteState(remote);
+    }
+    function cloudReunite(remote) {
+        // Un champ en cours de saisie s'enregistre d'abord (il écrit dans l'état qu'on va remplacer) ; « Ajouter un exercice… », lui, ne s'enregistre pas : on lui rend son texte après.
+        var field = document.activeElement, typed = field && field.closest && field.closest(".add-exercise-row") ? field.value : "";
+        if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName)) field.blur();
+        flushSaveSoon();
+        var at = remote.updatedAt, mine = cloneJson(state), theirs = normalizeState(cloneJson(remote)), base = cloudSeen.print, active = state.activeInstrumentId;
+        var seen = { at: at, print: syncPrint(theirs) }, was = syncPrint(mine);
+        var changed = Object.keys(was).some(function (k) { return was[k] !== base[k]; }) || Object.keys(base).some(function (k) { return !(k in was); });
+        if (!changed) { applyRemoteState(remote); return; } // ici, rien n'a vraiment été modifié
+        var keep = (state.updatedAt || 0) >= at; // la plus récente sert de point de départ ; l'autre est gardée entière dans les sauvegardes
+        backupSnapshot(keep ? "Version d'un autre appareil, avant de réunir les deux" : "Version de cet appareil, avant de réunir les deux", keep ? theirs : state);
+        var res = keep ? syncMerge(mine, theirs, base, uid) : syncMerge(theirs, mine, base, uid);
+        state = normalizeState(res.state);
+        state.activeInstrumentId = findById(state.instruments, active) ? active : (state.instruments[0] || {}).id;
+        reconcileLinks();
+        cloudKnow(seen, null);
+        resetHistory();
+        persist(); // la version réunie part à son tour
+        render();
+        if (typed && (field = $folderContainer.querySelector(".add-exercise-row input"))) { field.value = typed; field.focus(); }
+        showToast(res.both.length
+            ? "Modifié sur deux appareils : « " + res.both.slice(0, 2).join(" », « ") + " »" + (res.both.length > 2 ? "…" : "") + ". Les deux versions sont gardées."
+            : "Les changements de tes deux appareils sont réunis.", res.both.length ? 9000 : 5000);
+    }
+
     // Signature des révisions du journal telles que le DOCUMENT PRINCIPAL du cloud les annonce (SY-02) : tant qu'elle diffère de celles de cet appareil, le cloud n'a pas
     // été prévenu que le journal a bougé ici (un envoi du document principal est alors nécessaire), et inversement un document principal reçu qui annonce d'autres
     // révisions que les nôtres veut dire qu'un autre appareil a fait évoluer le journal.
@@ -9236,6 +9502,7 @@
         // version distante : si jamais la version distante ne devait pas gagner, rien n'est perdu.
         backupSnapshot("Avant remplacement par une version reçue d'un autre appareil", state);
         state = normalizeState(remote);
+        cloudKnow({ at: state.updatedAt || 0, print: syncPrint(state) }, null);
         if (!state.activeInstrumentId && state.instruments[0]) state.activeInstrumentId = state.instruments[0].id;
         navPaths = {};
         resetHistory();
@@ -9253,7 +9520,9 @@
             if (!snap.exists) return;
             var remote = snap.data();
             var rev = remote.settings ? remote.settings.logRev : null;
-            if (!isRemoteNewer(remote)) {
+            if (!cloudMoved(remote)) {
+                // Plus ancienne que celle qu'on connaît : un appareil pas à jour (avant la v310) a écrasé le cloud. On renvoie la nôtre.
+                if (remote.updatedAt < state.updatedAt && !pushTimer && !cloudJobs.length && !cloudFailed) { scheduleCloudPush(); return; }
                 // SY-02 : même état, mais un autre appareil a fait évoluer le journal (il l'annonce dans les révisions du document principal) : on le relit.
                 var annonce = logRevSig(rev);
                 if (annonce !== publishedLogRev) {
@@ -9264,7 +9533,7 @@
                 return;
             }
             publishedLogRev = logRevSig(rev);
-            applyRemoteState(remote);
+            cloudReceive(remote);
             cloudFailed = null; // cet appareil a maintenant l'état du cloud
             logSyncFromCloud(rev);
             syncShow();
@@ -9305,6 +9574,7 @@
         detachSnapshotListener();
         if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; } // la première synchro du compte suivant compare et envoie elle-même
         cloudJobs = []; cloudFailed = null; logFailed = false; firstSyncDue = false; firstSyncRetries = 0;
+        cloudKnowLoad(user);
         if (!user) {
             docRef = null;
             setSyncStatus(null);
@@ -9322,13 +9592,13 @@
     function cloudFirstSync() {
         var ref = docRef, again = firstSyncRetries > 0;
         firstSyncDue = false;
-        cloudTrack(ref.get().then(function (snap) {
+        cloudTrack(cloudKnown.then(function () { return ref.get(); }).then(function (snap) {
             if (docRef !== ref) return null; // déconnecté, ou autre compte, entre-temps
             var remote = snap.exists ? snap.data() : null;
             remoteLogRev = remote && remote.settings ? remote.settings.logRev : null;
             publishedLogRev = remote ? logRevSig(remoteLogRev) : null;
-            if (isRemoteNewer(remote)) {
-                applyRemoteState(remote);
+            if (cloudMoved(remote)) {
+                cloudReceive(remote);
                 return null;
             }
             // L'état local a l'air "plus récent" (horodatage), mais sur un appareil/navigateur
@@ -9353,8 +9623,9 @@
                 });
             }
             return cloudWriteState();
-        }).then(function () {
+        }).then(function (moved) {
             if (docRef !== ref) return;
+            if (moved) { remoteLogRev = moved.settings ? moved.settings.logRev : null; publishedLogRev = logRevSig(remoteLogRev); cloudReceive(moved); } // un autre appareil est passé entre la lecture et l'écriture
             cloudFailed = null;
             attachSnapshotListener();
             syncImagesToCloud();
@@ -9382,24 +9653,77 @@
         if (!isCloudTooLargeError(e)) { setSyncStatus("error"); return; }
         compte.etat("toolarge", "Données trop volumineuses pour le cloud (limite : 1 Mo pour toute la bibliothèque) — allège les notes ou fais une sauvegarde sur disque. Tout reste enregistré sur cet appareil.");
     }
-    // Écrit l'état dans le document principal. (Pas de mesure préalable : la taille que compte Firestore n'est pas celle du JSON — une bibliothèque de ≈ 0,93 Mo
+    // Écrit l'état dans le document principal, SAUF si un autre appareil y est passé entre-temps : une transaction lit, compare, écrit d'un seul tenant. Rend alors sa version
+    // (à prendre en compte par cloudReceive), sinon null. (Pas de mesure préalable : la taille que compte Firestore n'est pas celle du JSON — une bibliothèque de ≈ 0,93 Mo
     // y passe, une de ≈ 1,05 Mo non — et un refus à tort bloquerait des données qui auraient tenu. On laisse le serveur trancher et on lit sa réponse.)
     function cloudWriteState() {
-        var st = cloudState(), sig = logRevSig(st.settings && st.settings.logRev);
-        return docRef.set(st).then(function () { publishedLogRev = sig; });
+        var ref = docRef, sig = null, sent = null;
+        return db.runTransaction(function (tx) {
+            return tx.get(ref).then(function (snap) {
+                var remote = snap.exists ? snap.data() : null;
+                if (docRef !== ref || cloudMoved(remote)) return remote;
+                var st = cloudState();
+                sig = logRevSig(st.settings.logRev); sent = { at: st.updatedAt || 0, print: syncPrint(st) };
+                cloudKnow(cloudSeen, sent);
+                tx.set(ref, st);
+                return null;
+            });
+        }).then(function (remote) {
+            if (docRef !== ref) return null;
+            if (!remote) { publishedLogRev = sig; cloudKnow(sent, null); }
+            return remote;
+        });
+    }
+    // Lit le document principal chez le serveur (jamais une copie gardée par l'écoute) ; rend sa version si un autre appareil y est passé.
+    function cloudPeek() {
+        var ref = docRef;
+        return db.runTransaction(function (tx) { return tx.get(ref).then(function (snap) { return snap.exists ? snap.data() : null; }); }).then(function (remote) { return docRef === ref && cloudMoved(remote) ? remote : null; });
     }
 
+    // Un seul envoi à la fois. Sans réseau, il attend et réessaie (la transaction, elle, abandonne) ; ce qui change pendant ce temps part avec lui.
+    var pushRun = null;
+    function isNetworkError(e) { return !!e && /^(unavailable|deadline-exceeded|aborted|failed-precondition)$/.test(e.code || ""); }
+    function pushWait(run, n) {
+        return new Promise(function (resolve) {
+            var timer = setTimeout(done, Math.min(15000, 1000 * Math.pow(2, n)));
+            function seen() { if (!document.hidden) done(); }
+            function done() { clearTimeout(timer); window.removeEventListener("online", done); document.removeEventListener("visibilitychange", seen); run.wake = null; resolve(); }
+            window.addEventListener("online", done); document.addEventListener("visibilitychange", seen); run.wake = done;
+        });
+    }
     function pushToCloud() {
         pushTimer = null;
         if (!currentUser || !docRef) return;
-        var ref = docRef;
-        // le journal d'abord : un autre appareil qui voit le document principal doit trouver les lots à jour
-        cloudTrack(logPushDirty().catch(function (e) { console.error("Envoi du journal impossible", e); }).then(function () { return docRef === ref ? cloudWriteState() : null; }).then(function () {
-            if (docRef === ref) cloudFailed = null;
-        }).catch(function (e) {
+        if (pushRun && pushRun.ref === docRef) { pushRun.again = true; if (pushRun.wake) pushRun.wake(); return; }
+        var run = pushRun = { ref: docRef, again: false, wake: null }, tries = 0;
+        function gone() { return docRef !== run.ref; } // déconnecté, ou autre compte
+        function attempt() {
+            run.again = false;
+            // le journal d'abord : un autre appareil qui voit le document principal doit trouver les lots à jour. Mais si cet autre appareil est passé avant nous, on commence par
+            // prendre en compte ce qu'il a fait (journal compris), sans quoi on écraserait ses séances du mois.
+            return cloudKnown.then(function () { return Object.keys(logDirty).length && !gone() ? cloudPeek() : null; }).then(function (moved) {
+                if (moved || gone()) return moved;
+                return logPushDirty().catch(function (e) { console.error("Envoi du journal impossible", e); }).then(function () { return gone() ? null : cloudWriteState(); });
+            }).then(function (moved) {
+                if (gone()) return;
+                tries = 0; cloudFailed = null;
+                if (moved) { // réunir les deux versions programme un nouvel envoi
+                    var rev = moved.settings ? moved.settings.logRev : null;
+                    publishedLogRev = logRevSig(rev);
+                    cloudReceive(moved);
+                    logSyncFromCloud(rev);
+                }
+                if (run.again) return attempt();
+            }, function (e) {
+                if (gone()) return;
+                if (!isNetworkError(e)) throw e;
+                return pushWait(run, tries++).then(function () { if (!gone()) return attempt(); });
+            });
+        }
+        cloudTrack(attempt().catch(function (e) {
             console.error("Envoi vers le cloud impossible", e);
-            if (docRef === ref) cloudFailed = e;
-        }));
+            if (!gone()) cloudFailed = e;
+        }).then(function () { if (pushRun === run) pushRun = null; }));
     }
 
     function scheduleCloudPush() {
@@ -11106,7 +11430,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v309"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v310"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }

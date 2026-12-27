@@ -178,4 +178,20 @@ test.describe('Données : sauvegardes de secours @donnees', () => {
     await D.lignesSecours(page).last().getByRole('button', { name: 'Restaurer' }).scrollIntoViewIfNeeded();
     await expect(D.lignesSecours(page).last().getByRole('button', { name: 'Restaurer' })).toBeInViewport();
   });
+
+  test('mémoire du navigateur pleine : la nouvelle sauvegarde de secours est gardée, les plus anciennes lui laissent la place (v310) @critique', async ({ page, ouvrirAppli }) => {
+    const vieilles = [1, 2, 3].map((n) => ({ at: n, reason: `Vieille ${n}`, count: 1, json: 'x'.repeat(4000) }));
+    await page.addInitScript(([liste]) => {
+      if (!localStorage.getItem('trainhub.backups.v1')) localStorage.setItem('trainhub.backups.v1', liste);
+      const ecrire = Storage.prototype.setItem;   // le navigateur refuse au-delà d'une certaine taille
+      Storage.prototype.setItem = function (k: string, v: string) { if (k === 'trainhub.backups.v1' && v.length > 13_000) throw new DOMException('plein', 'QuotaExceededError'); return ecrire.call(this, k, v); };
+    }, [JSON.stringify(vieilles)]);
+    await ouvrirAppli({ accueil: 'jamais', etat: D.etatDonnees(['Local']) });
+    await D.importerEtConfirmer(page, D.fichierJson('autre.json', JSON.stringify(D.etatDonnees(['Importé']))));
+    await expect.poll(() => D.titresEnregistres(page)).toEqual(['Importé']);
+    const gardees = await page.evaluate(() => JSON.parse(localStorage.getItem('trainhub.backups.v1')!).map((b: any) => b.reason));
+    expect(gardees.at(-1)).toBe('Avant import d\'un fichier JSON');
+    expect(gardees).not.toContain('Vieille 1');
+    expect(gardees).toContain('Vieille 3');
+  });
 });

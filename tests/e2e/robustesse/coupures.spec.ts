@@ -11,7 +11,7 @@ import { ajouterFichier, etatFiche, exo, fiche, ouvrirOnglet, ouvrirTechnique, o
 import { couperPendantEnvoiDeFichier, grosFichier, ECHEC_RESEAU_WEBKIT, perimerJeton, supprimerCompteFictif, surveillerErreurs, attendreSynchro, connecter } from './aide-robustesse';
 
 test.describe.configure({ timeout: 120_000 });
-const FICHIER = grosFichier('recueil.pdf', 2_000_000);   // 3 morceaux de 800 Kio au plus
+const FICHIER = grosFichier('recueil.pdf', 3_400_000), MORCEAUX = [0, 1, 2, 3, 4];   // 5 morceaux de 800 Kio au plus, envoyés par trois : la coupure tombe entre les deux envois (v310 : trois morceaux partaient d'un seul coup)
 const morceauxDuCloud = async (uid: string) => (await documents(uid)).filter((d) => d.startsWith('trainhub-file-'));
 const connexionSeule = (page: any, email: string) => page.evaluate(async (e: string) => {
   const fb = (window as any).firebase;
@@ -35,7 +35,7 @@ test.describe('Robustesse : coupure pendant l\'envoi d\'un fichier @robustesse',
 
     const partiels = await morceauxDuCloud(uid);
     expect(partiels.length).toBeGreaterThan(0);
-    expect(partiels.length).toBeLessThan(3);                       // l'envoi est resté à moitié
+    expect(partiels.length).toBeLessThan(5);                       // l'envoi est resté à moitié
     await expect(pastille(page)).not.toHaveAttribute('data-etat', 'synced');
     const meta = (await exo(page, 'Gamme')).files[0];
     expect(meta.cloud).toBeFalsy();                                 // jamais annoncé « dans le cloud » avec des morceaux manquants
@@ -44,11 +44,11 @@ test.describe('Robustesse : coupure pendant l\'envoi d\'un fichier @robustesse',
     await coupure.rebrancher();
     await expect.poll(async () => (await exo(page, 'Gamme')).files[0].cloud, { message: 'l\'envoi se termine au retour du réseau', timeout: 40_000 }).toBe(true);
     const fin = (await exo(page, 'Gamme')).files[0];
-    expect(fin.chunks).toBe(3);
+    expect(fin.chunks).toBe(5);
     const cid = fin.cid || fin.id;
-    expect(await morceauxDuCloud(uid)).toEqual([0, 1, 2].map((i) => `trainhub-file-${cid}-${i}`));
+    expect(await morceauxDuCloud(uid)).toEqual(MORCEAUX.map((i) => `trainhub-file-${cid}-${i}`));
     await attendreSynchro(page);
-    const octets = Buffer.concat(await Promise.all([0, 1, 2].map(async (i) => Buffer.from((await document(uid, `trainhub-file-${cid}-${i}`)).bytes, 'base64'))));
+    const octets = Buffer.concat(await Promise.all(MORCEAUX.map(async (i) => Buffer.from((await document(uid, `trainhub-file-${cid}-${i}`)).bytes, 'base64'))));
     expect(octets.equals(FICHIER.buffer)).toBe(true);
 
     const b = await ouvrirAppareil();
@@ -77,15 +77,15 @@ test.describe('Robustesse : coupure pendant l\'envoi d\'un fichier @robustesse',
     await page.close({ runBeforeUnload: true });
     await expect.poll(() => page.isClosed()).toBe(true);
     expect(boites).toEqual(['beforeunload']);                       // fermer en plein envoi prévient
-    expect((await morceauxDuCloud(uid)).length).toBeLessThan(3);
+    expect((await morceauxDuCloud(uid)).length).toBeLessThan(5);
 
     await coupure.rebrancher();
     const rouvert = await context.newPage();
     await rouvert.goto('/index.html');
     await expect(rouvert.locator('#folder-container')).toBeAttached();
     await expect.poll(() => exo(rouvert, 'Gamme').then((e) => e.files[0].cloud), { timeout: 40_000 }).toBe(true);
-    expect((await exo(rouvert, 'Gamme')).files[0].chunks).toBe(3);
-    expect(await morceauxDuCloud(uid)).toHaveLength(3);
+    expect((await exo(rouvert, 'Gamme')).files[0].chunks).toBe(5);
+    expect(await morceauxDuCloud(uid)).toHaveLength(5);
     await attendreSynchro(rouvert);
   });
 });

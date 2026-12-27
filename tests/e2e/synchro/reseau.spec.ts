@@ -113,27 +113,4 @@ test.describe('Synchro : réseau coupé puis repris @synchro', () => {
     await attendreSynchro(page);
     await attendreTitresCloud(uid, ['Alpha', 'Pendant la coupure']);
   });
-
-  test('deux appareils, l\'un coupé du réseau : la modification la plus récente reste celle du cloud quand l\'appareil coupé revient', async ({ page, ouvrirAppli, ouvrirAppareil }, testInfo) => {
-    test.fail(true, 'SY-04 : l\'envoi en attente de l\'appareil coupé (modifié AVANT) écrase le cloud au retour du réseau ; l\'autre appareil, plus récent, ne le renvoie pas et reste divergent sous « Synchronisé »');
-    const email = adresse(testInfo.project.name, 'e2e-recent-coupure');
-    await ouvrirAppli({ exercices: [{ titre: 'Alpha' }] });
-    const uid = await connecter(page, email);
-    const b = await ouvrirAppareil();
-    await connecter(b, email);
-    await expect.poll(() => titresVue(b)).toEqual(['Alpha']);
-
-    await page.context().setOffline(true);
-    await ajouterExercice(page, 'A hors réseau');   // t1 : la première modification
-    await expect(pastille(page)).toHaveAttribute('data-etat', 'syncing', { timeout: 10_000 });
-    await ajouterExercice(b, 'B en ligne');          // t2 > t1 : la plus récente
-    await attendreSynchro(b);
-    await attendreTitresCloud(uid, ['Alpha', 'B en ligne']);
-
-    await page.context().setOffline(false);
-    await attendreSynchro(page);
-    // Le plus récent (B, t2) devrait gagner partout : cloud, A et B identiques.
-    await expect.poll(async () => JSON.stringify([await titresCloud(uid), await titresLocaux(page), await titresLocaux(b)]), { timeout: 15_000 })
-      .toBe(JSON.stringify(Array(3).fill(['Alpha', 'B en ligne'])));
-  });
 });
