@@ -140,8 +140,10 @@
     // Chapitres virtuels : n'existent dans aucun tableau `categories`, juste des valeurs spéciales
     // de navigation reconnues par render()/renderMain(). Regroupent respectivement les exercices
     // marqués favoris et les exercices archivés de TOUT l'instrument, où qu'ils soient rangés.
+    // STATS_ID : la page Statistiques, atteinte de la même façon (elle n'est pas dans pinnedOrder : place fixe, sous Favoris).
     var FAVORITES_ID = "__favorites__";
     var ARCHIVED_ID = "__archived__";
+    var STATS_ID = "__stats__";
 
     var searchQuery = "";
     var navPaths = {}; // instrumentId -> [folderId, ...] depuis le grand chapitre (non synchronisé, juste la navigation en cours)
@@ -2397,6 +2399,7 @@
     var SCISSORS_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
     var GRIP_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
     var STAR_FILLED_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.7l2.9 6 6.6.7-4.9 4.5 1.3 6.5L12 17.4l-5.9 3 1.3-6.5-4.9-4.5 6.6-.7Z"/></svg>';
+    var GS_ICON_STATS = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="12" width="3.6" height="8" rx="1"/><rect x="10.2" y="5" width="3.6" height="15" rx="1"/><rect x="16.4" y="9" width="3.6" height="11" rx="1"/></svg>';
     var DUMBBELL_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>'; // dossier principal « Exercices »
     var SONGS_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="17" cy="16" r="3" fill="currentColor"/></svg>'; // chapitre de morceaux : note de musique devant le nom
     var ARCHIVE_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>';
@@ -4697,7 +4700,7 @@
         var inst = getActiveInstrument();
         if (!inst) return;
         var path = getNavPath(inst);
-        if (path[0] === FAVORITES_ID || path[0] === ARCHIVED_ID) return;
+        if (path[0] === FAVORITES_ID || path[0] === ARCHIVED_ID || path[0] === STATS_ID) return;
         var nodes = resolvePath(inst, path);
         var currentFolder = nodes[nodes.length - 1];
         if (!currentFolder) return;
@@ -4754,6 +4757,7 @@
             if ((window.pageYOffset || 0) !== wantY) { try { window.scrollTo(0, wantY); } catch (e) {} }
         }
         renderLastSig = viewSig;
+        statsBadgeSoon();
         lastRenderMs = performance.now() - renderT0;
     }
 
@@ -4829,6 +4833,7 @@
     // Construit une puce/ligne pour un chapitre VIRTUEL (Favoris, Archivés) : couleur fixe, pas de
     // renommer/supprimer, mais glissable au même titre que les vrais chapitres (voir pinnedOrder).
     function virtualChapterMeta(kind) {
+        if (kind === STATS_ID) return { id: STATS_ID, name: "Statistiques", short: "Stats", color: "#00e676", icon: GS_ICON_STATS, cls: "virtual-stats" };
         if (kind === ARCHIVED_ID) return { id: ARCHIVED_ID, name: "Archivés", color: "#9ca3af", icon: ARCHIVE_ICON_SVG, cls: "virtual-archived" };
         return { id: FAVORITES_ID, name: "Favoris", color: "#ffd60a", icon: STAR_FILLED_SVG, cls: "virtual-favorites" };
     }
@@ -4860,8 +4865,10 @@
         var path = getNavPath(inst);
         var activeId = path[0];
 
-        orderedChapterItems(inst).forEach(function (item) {
-            var isVirtual = item.id === FAVORITES_ID || item.id === ARCHIVED_ID;
+        var chips = orderedChapterItems(inst);
+        chips.splice(1, 0, virtualChapterMeta(STATS_ID)); // juste après Favoris
+        chips.forEach(function (item) {
+            var isVirtual = item.id === FAVORITES_ID || item.id === ARCHIVED_ID || item.id === STATS_ID;
             var isActive = item.id === activeId;
             var chip = document.createElement("div");
             chip.className = "chapter-chip" + (isVirtual ? " " + item.cls : "") + (isActive ? " active" : "");
@@ -4888,9 +4895,10 @@
             }
             var label = document.createElement("span");
             label.className = "chapter-chip-label";
-            label.textContent = item.name;
+            label.textContent = item.short || item.name;
             if (isActive && !isVirtual) label.style.color = inkOf(item.color);
             chip.appendChild(label);
+            if (item.id === STATS_ID) bindStatsNav(chip);
 
             if (!isVirtual) {
                 bindFolderMenu(chip, function () { return getActiveInstrument().categories; }, item, inst);
@@ -4906,7 +4914,7 @@
             $chapterBar.appendChild(chip);
         });
 
-        setupDragReorder($chapterBar, ".chapter-chip:not(.virtual-favorites):not(.virtual-archived)", function () { return getActiveInstrument().pinnedOrder; }, "x");
+        setupDragReorder($chapterBar, ".chapter-chip:not(.virtual-favorites):not(.virtual-archived):not(.virtual-stats)", function () { return getActiveInstrument().pinnedOrder; }, "x");
 
         var addBtn = iconButton("+", "Ajouter un grand chapitre", function () {
             dlgPrompt({ title: "Nouveau chapitre", placeholder: "ex. Technique, Morceaux, Gammes", confirmLabel: "Créer" }, function (name) {
@@ -4955,6 +4963,7 @@
         label.className = "tree-label";
         label.textContent = meta.name;
         row.appendChild(label);
+        if (kind === STATS_ID) bindStatsNav(row);
         row.addEventListener("click", function (e) {
             if (suppressNextClick) { suppressNextClick = false; return; }
             clearFilters();
@@ -4976,10 +4985,8 @@
 
         var items = orderedChapterItems(inst);
         var exItems = items.filter(function (it) { return chapterGroupOf(it) === 1; }), soItems = items.filter(function (it) { return chapterGroupOf(it) === 2; });
-        // Favoris : un titre à part, en haut
-        var favNode = renderVirtualTreeNode(inst, FAVORITES_ID, path);
-        favNode.classList.add("tree-title-top");
-        $sidebarTree.appendChild(favNode);
+        // Favoris puis Statistiques : deux titres à part, en haut
+        [FAVORITES_ID, STATS_ID].forEach(function (id) { var node = renderVirtualTreeNode(inst, id, path); node.classList.add("tree-title-top"); $sidebarTree.appendChild(node); });
         // Dossiers principaux : un fond diffus et une lumière sur le bord gauche, une icône sur l'en-tête (repliable)
         function mainZone(id, cls, icon, label, chapters) {
             if (!chapters.length) return;
@@ -5149,7 +5156,7 @@
 
     function renderMain() {
         var inst = getActiveInstrument();
-        $empty.hidden = true;
+        $empty.hidden = true; $contentHeading.hidden = false;
         if (guidedSessionViewActive) {
             $breadcrumb.hidden = true;
             $breadcrumb.innerHTML = "";
@@ -5164,6 +5171,12 @@
             return;
         }
         var hasFilter = !!searchQuery.trim();
+        if (path[0] === STATS_ID && !hasFilter) {
+            $breadcrumb.hidden = true;
+            $breadcrumb.innerHTML = "";
+            renderStatsPage();
+            return;
+        }
         if (hasFilter) {
             $breadcrumb.hidden = true;
             $breadcrumb.innerHTML = "";
@@ -10910,6 +10923,7 @@
             } else if (!floating) {
                 unlockBodyScroll();
                 if (closeActiveModal === close) { closeActiveModal = null; activeModalKind = null; }
+                statsRefresh(); // séance corrigée, ajoutée ou supprimée dans une fenêtre ouverte par-dessus la page Statistiques
             }
         }
         function onKey(e) { if (e.key === "Escape") { if (document.querySelector(".ctx-menu, .harm-pop")) return; userClose("escape"); } } // un menu ouvert par-dessus (popover, clic droit) se referme seul : Échap ne ferme que lui
@@ -11430,7 +11444,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v310"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v311"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -22091,8 +22105,7 @@
         headIcon("gs-calendar-btn", GS_ICON_CAL, "Calendrier : programmer des sessions pour les prochaines semaines", function () { if (typeof openSessionCalendar === "function") openSessionCalendar({}); });
         headIcon("gs-history-btn", GS_ICON_HIST, "Historique : sessions réalisées, exercices par jour, semaine, mois ou année", function () { openSessionHistory(); });
         var statsBtn = headIcon("gs-stats-btn", GS_ICON_STATS, "Statistiques d'entraînement", function () { openStatistics(); });
-        statsBtn.dataset.baseTitle = statsBtn.title;
-        refreshStatsBadge(statsBtn);
+        paintStatsBadge(statsBtn);
         if (window.matchMedia && window.matchMedia("(min-width: 880px)").matches) $contentHeading.appendChild(headActions);
         else content.insertBefore(headActions, content.firstChild);
     }
@@ -24631,7 +24644,7 @@
     // Les statistiques s'appuient sur ces valeurs, pas sur l'état actuel de tes dossiers. L'état actuel ne sert
     // qu'à AFFICHER les noms à jour (un exercice ou un chapitre renommé apparaît sous son nouveau nom) et à
     // repérer ce qui est ambigu (exercice déplacé dans un autre chapitre, supprimé, recréé, en double) :
-    // l'appli le propose alors dans « À ranger » au lieu de deviner.
+    // l'appli pose alors la question (« Exercices à rattacher à un chapitre ») au lieu de deviner.
     var STATS_IGNORE = "__ignore__";
     var STATS_DAY = 86400000;
     function statsRules() { return normalizeStatsRules(state); }
@@ -24748,17 +24761,27 @@
         var log = logAll().filter(function (e) { return !e.instrumentId || e.instrumentId === state.activeInstrumentId; });
         return log.length ? statsIssues(statsRows(log, ctx), ctx).length : 0;
     }
-    // Bulle du logo Statistiques (liste des sessions) : nombre de séances à attribuer à un chapitre. Recalculée à chaque changement
-    // (réponse donnée dans les statistiques, fermeture de la fenêtre…) pour disparaître dès que tout est réglé.
-    function refreshStatsBadge(only) {
-        var n = statsIssueCount(), btns = only && only.nodeType === 1 ? [only] : Array.prototype.slice.call(document.querySelectorAll(".gs-stats-btn"));
-        btns.forEach(function (btn) {
-            var base = btn.dataset.baseTitle || "Statistiques d'entraînement", hb = btn.querySelector(".gs-icon-badge");
-            if (!n) { if (hb) hb.remove(); btn.title = base; return; }
-            if (!hb) { hb = document.createElement("span"); hb.className = "gs-tab-count st-issue-count gs-icon-badge"; btn.appendChild(hb); }
-            hb.textContent = String(n);
-            btn.title = base + " — " + n + " exercice" + (n > 1 ? "s" : "") + " à attribuer à un chapitre";
-        });
+    // Bulle des accès aux Statistiques (volet de gauche, puce, logo de la liste des sessions) : nombre d'exercices à rattacher à un chapitre. Le compte
+    // est gardé d'un affichage à l'autre (il relit tout le journal) et refait un instant après chaque rendu, ou tout de suite après une réponse.
+    var statsIssueN = 0, statsBadgeTimer = null;
+    function statsBadgeSoon() { if (!statsBadgeTimer) statsBadgeTimer = setTimeout(function () { statsBadgeTimer = null; refreshStatsBadge(); }, 300); }
+    function refreshStatsBadge() {
+        statsIssueN = statsIssueCount();
+        Array.prototype.forEach.call(document.querySelectorAll(".gs-stats-btn, .st-nav"), paintStatsBadge);
+    }
+    function paintStatsBadge(btn) {
+        var n = statsIssueN, icon = btn.classList.contains("gs-stats-btn"), base = icon ? "Statistiques d'entraînement" : "Statistiques", hb = btn.querySelector(".st-issue-count");
+        btn.title = base + (n ? " — " + n + " exercice" + (n > 1 ? "s" : "") + " à rattacher à un chapitre" : "");
+        if (!icon) btn.setAttribute("aria-label", btn.title);
+        if (!n) { if (hb) hb.remove(); return; }
+        if (!hb) { hb = document.createElement("span"); hb.className = "gs-tab-count st-issue-count" + (icon ? " gs-icon-badge" : ""); btn.appendChild(hb); }
+        hb.textContent = String(n);
+    }
+    // Ligne du volet ou puce « Statistiques » : un bouton (clavier compris), avec sa bulle.
+    function bindStatsNav(el) {
+        el.classList.add("st-nav"); el.setAttribute("role", "button"); el.tabIndex = 0;
+        el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); openStatistics(); } });
+        paintStatsBadge(el);
     }
 
     function gsFmtMin(sec) { var m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60 < 10 ? "0" : "") + (m % 60) : m + " min"; }
@@ -24769,13 +24792,6 @@
         var d = Math.round((z - a) / 86400000);
         return d <= 0 ? "aujourd'hui" : d === 1 ? "hier" : "il y a " + d + " j";
     }
-    function gsStatsSparkline(pts) {
-        var w = 90, h = 24, vals = pts.map(function (p) { return p.bpm; });
-        var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), span = Math.max(1, mx - mn);
-        var d = vals.map(function (v, i) { return (vals.length === 1 ? w / 2 : i * (w - 4) / (vals.length - 1) + 2).toFixed(1) + "," + (h - 3 - (v - mn) * (h - 6) / span).toFixed(1); }).join(" ");
-        return '<svg class="gs-spark" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" aria-hidden="true"><polyline points="' + d + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
-    }
-
     // Agrégats d'une période (days = 0 : tout).
     function statsCompute(log, rows, ctx, range, now) {
         var start = range.start, end = range.end;
@@ -24791,10 +24807,9 @@
         recs.forEach(function (r) { periodMap[calKey(new Date(r.date))] = true; });
         var first = log.length ? log[0].date : now;
         // Jours de la période, en jours CIVILS : le passage à l'heure d'été/d'hiver ne doit pas faire compter un jour de plus (octobre = 31, pas 32).
-        // Les périodes glissantes (7, 28, 90 jours) restent des durées de 24 h.
-        var pFrom = start || first, pTo = Math.min(end, now + 1) - 1, rolling = /^[1-9]\d*$/.test(String(range.spec || ""));
-        var pSpan = rolling ? pTo - pFrom : pTo - pFrom + (new Date(pFrom).getTimezoneOffset() - new Date(pTo).getTimezoneOffset()) * 60000;
-        var periodDays = Math.max(1, Math.ceil(pSpan / STATS_DAY));
+        var pFrom = start || first, pTo = Math.min(end, now + 1) - 1;
+        var pSpan = pTo - pFrom + (new Date(pFrom).getTimezoneOffset() - new Date(pTo).getTimezoneOffset()) * 60000;
+        var periodDays = Math.max(1, Math.floor(pSpan / STATS_DAY) + 1);
         // chapitres, exercices
         var chap = {}, byEx = {}, allEx = {};
         rows.forEach(function (r) { var o = allEx[r.exKey] || (allEx[r.exKey] = { last: 0 }); if (r.date > o.last) o.last = r.date; });
@@ -24835,14 +24850,23 @@
         if (parent) parent.appendChild(n);
         return n;
     }
-    function svgTip(node, text) { svgNode("title", {}, node, text); return node; }
+    // Info-bulle d'un élément de graphique : affichée tout de suite près du curseur (voir statsTips), pas après une seconde comme celle du navigateur.
+    function svgTip(node, text) { node.setAttribute("data-tip", text); return node; }
+    // Barre verticale : bout arrondi en haut, pied droit posé sur l'axe.
+    function svgBar(parent, x, base, w, h, cls) {
+        h = Math.max(2, h);
+        var r = Math.min(4, w / 2, h), y = base - h, f = function (v) { return Math.round(v * 100) / 100; };
+        return svgNode("path", { d: "M" + f(x) + "," + f(base) + "V" + f(y + r) + "Q" + f(x) + "," + f(y) + " " + f(x + r) + "," + f(y) + "H" + f(x + w - r) + "Q" + f(x + w) + "," + f(y) + " " + f(x + w) + "," + f(y + r) + "V" + f(base) + "Z", "class": cls }, parent);
+    }
+    // Haut de l'axe : juste au-dessus de la plus grande valeur, et divisible en quatre graduations rondes (60 → 15, 30, 45, 60).
     function statsNiceMax(v) {
-        if (v <= 0) return 1;
-        var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10)), f = v / p;
-        return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+        v = Math.max(4, v);
+        var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10 + 1e-9)), f = v / p;
+        return [1, 1.2, 1.6, 2, 4, 6, 8, 10].filter(function (x) { return f <= x + 1e-9; })[0] * p;
     }
     function statsNum(v) { return String(Math.round(v * 10) / 10).replace(".", ","); }
     function statsShortDate(ts) { var d = new Date(ts); return d.getDate() + "/" + (d.getMonth() + 1); }
+    function stPlural(n, one, many) { return n + " " + (n > 1 ? many || one + "s" : one); }
     var STATS_MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
     // Début des statistiques : les jours d'avant ne comptent pas (ni jours sans pratique, ni moyennes, ni graphiques).
@@ -24888,97 +24912,125 @@
         recs.forEach(function (r) { var b = map[startOf(r.date).getTime()]; if (b) { b.sec += r.totalSec || 0; b.n++; b.recs.push(r); } });
         if (iStart < 0) iStart = 0;
         if (iEnd < iStart) iEnd = iStart;
-        return { mode: mode, cur: cur, iStart: iStart, iEnd: iEnd, items: order.map(function (k) { return map[k]; }) };
+        var sum = 0; for (var q = iStart; q <= iEnd && q < order.length; q++) sum += map[order[q]].sec;
+        return { mode: mode, unit: mode === "day" ? "jour" : mode === "week" ? "semaine" : "mois", cur: cur, iStart: iStart, iEnd: iEnd, avgSec: sum / (iEnd - iStart + 1), items: order.map(function (k) { return map[k]; }) };
     }
-    // Barres : l'axe reste en place, le tracé défile (de l'historique compté jusqu'à aujourd'hui). `o` : viewW (largeur visible),
-    // scrollLeft (position retrouvée), onScroll(left), onPick(bucket, i). Le conteneur rendu a select(i) et init() (à appeler une fois dans la page).
-    function statsBarChart(bk, o) {
-        o = o || {};
-        var items = bk.items, mode = bk.mode, n = items.length, H = 190, T = 10, B = 26, AX = 46, plotH = H - T - B;
-        var unitName = mode === "day" ? "jour" : mode === "week" ? "semaine" : "mois";
-        var periodN = Math.max(1, bk.iEnd - bk.iStart + 1), viewW = Math.max(240, (o.viewW || 560) - AX);
-        var bw = Math.max(mode === "day" ? 14 : 12, Math.min(44, viewW / periodN)), W = Math.max(viewW, Math.ceil(n * bw));
-        var barW = Math.max(3, Math.min(28, bw * 0.68)), every = Math.max(1, Math.ceil(46 / bw));
-        var maxSec = 60; items.forEach(function (i) { if (i.sec > maxSec) maxSec = i.sec; });
-        var hours = maxSec >= 3 * 3600, unit = hours ? 3600 : 60, top = statsNiceMax(maxSec / unit);
+    // Tracé qui défile sous un axe fixe (barres, carte de régularité). Clavier : flèches pour passer d'une date à l'autre (o.onKey(dx, dy)).
+    function statsScroller(axisW, H, label, o) {
         var box = document.createElement("div"); box.className = "st-chartbox";
         var wrap = document.createElement("div"); wrap.className = "st-scrollchart"; box.appendChild(wrap);
-        var ax = svgNode("svg", { width: AX, height: H, viewBox: "0 0 " + AX + " " + H, "class": "st-yaxis", "aria-hidden": "true" }, wrap);
-        var sc = document.createElement("div"); sc.className = "st-scroller"; wrap.appendChild(sc);
-        var svg = svgNode("svg", { width: W, height: H, style: "width:" + W + "px;height:" + H + "px", viewBox: "0 0 " + W + " " + H, "class": "st-chart st-bars st-plot", role: "img", "aria-label": "Temps de pratique par " + unitName + " ; fais défiler pour voir d'autres dates, touche une barre pour voir les exercices" }, sc);
+        box.axis = svgNode("svg", { width: axisW, height: H, viewBox: "0 0 " + axisW + " " + H, "class": "st-yaxis", "aria-hidden": "true" }, wrap);
+        var sc = box.scroller = document.createElement("div"); sc.className = "st-scroller"; sc.tabIndex = 0;
+        sc.setAttribute("role", "group"); sc.setAttribute("aria-label", label); wrap.appendChild(sc);
+        sc.addEventListener("keydown", function (e) {
+            var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+            if (!d || e.ctrlKey || e.metaKey || e.altKey || !o.onKey(d[0], d[1])) return;
+            e.preventDefault(); e.stopPropagation();
+        });
+        // rend la colonne x..x+w visible, sans défiler si elle l'est déjà
+        box.reveal = function (x, w) { if (x < sc.scrollLeft) sc.scrollLeft = x; else if (x + w > sc.scrollLeft + sc.clientWidth) sc.scrollLeft = x + w - sc.clientWidth; };
+        return box;
+    }
+    // Barres : l'axe reste en place, le tracé défile (de l'historique compté jusqu'à aujourd'hui). `o` : viewW (largeur visible),
+    // scrollLeft (position retrouvée), onScroll(left), onPick(bucket, i, clavier). Le conteneur rendu a select(i) et init() (à appeler une fois dans la page).
+    function statsBarChart(bk, o) {
+        o = o || {};
+        var items = bk.items, mode = bk.mode, n = items.length, H = 210, T = 10, B = 26, AX = 46, plotH = H - T - B;
+        var periodN = Math.max(1, bk.iEnd - bk.iStart + 1), viewW = Math.max(200, (o.viewW || 560) - AX);
+        var bw = Math.max(mode === "day" ? 14 : 12, Math.min(44, viewW / periodN)), W = Math.max(viewW, Math.ceil(n * bw));
+        var barW = Math.max(3, Math.min(24, bw * 0.7)), every = Math.max(1, Math.ceil(46 / bw));
+        var maxSec = 60; items.forEach(function (i) { if (i.sec > maxSec) maxSec = i.sec; });
+        var hours = maxSec >= 3 * 3600, unit = hours ? 3600 : 60, top = statsNiceMax(maxSec / unit), sel = -1;
+        var box = statsScroller(AX, H, "Temps de pratique par " + bk.unit + " : flèches gauche et droite pour passer d'une date à l'autre", { onKey: function (dx) {
+            if (!dx || !o.onPick) return false;
+            var i = sel < 0 ? bk.iEnd : Math.max(0, Math.min(n - 1, sel + dx));
+            box.reveal(i * bw, bw); o.onPick(items[i], i, true); return true;
+        } }), sc = box.scroller, ax = box.axis;
+        var svg = svgNode("svg", { width: W, height: H, style: "width:" + W + "px;height:" + H + "px", viewBox: "0 0 " + W + " " + H, "class": "st-chart st-bars st-plot", role: "img", "aria-label": "Temps de pratique par " + bk.unit }, sc);
         for (var g = 0; g <= 4; g++) {
             var y = T + plotH - plotH * g / 4;
-            svgNode("line", { x1: 0, x2: W, y1: y, y2: y, "class": "st-grid" }, svg);
+            svgNode("line", { x1: 0, x2: W, y1: y, y2: y, "class": "st-grid" + (g ? "" : " st-base") }, svg);
             svgNode("text", { x: AX - 6, y: y + 3.5, "class": "st-axis", "text-anchor": "end" }, ax, statsNum(top * g / 4) + (hours ? " h" : " min"));
         }
         if (bk.iStart > 0 || bk.iEnd < n - 1) svgNode("rect", { x: bk.iStart * bw, y: T, width: periodN * bw, height: plotH, "class": "st-band" }, svg); // la période choisie
         var selRect = svgNode("rect", { x: 0, y: T, width: bw, height: plotH + B - 6, rx: 3, "class": "st-col-sel", visibility: "hidden" }, svg);
-        var sum = 0;
+        function dateOf(it) { var d = new Date(it.t); return mode === "month" ? STATS_MONTHS_SHORT[d.getMonth()] + " " + String(d.getFullYear()).slice(2) : statsShortDate(it.t); }
+        function tipOf(it) { return (mode === "week" ? "semaine du " : "") + dateOf(it) + " : " + (it.n ? gsFmtMin(it.sec) + " · " + stPlural(it.n, "séance") : "rien"); }
         items.forEach(function (it, i) {
-            var x = i * bw + (bw - barW) / 2, h = it.sec / unit / top * plotH, d = new Date(it.t);
-            var label = mode === "month" ? STATS_MONTHS_SHORT[d.getMonth()] + " " + String(d.getFullYear()).slice(2) : statsShortDate(it.t);
-            var current = i === bk.cur, out = i < bk.iStart || i > bk.iEnd; // courante : en vert clair ; hors période : estompée
-            if (i >= bk.iStart && i <= bk.iEnd) sum += it.sec;
-            if (it.sec > 0) svgTip(svgNode("rect", { x: x, y: T + plotH - h, width: barW, height: Math.max(1.5, h), rx: 2, "class": "st-bar" + (current ? " st-bar-hi" : "") + (out ? " st-bar-out" : "") }, svg), (mode === "week" ? "semaine du " : "") + label + " : " + gsFmtMin(it.sec) + " · " + it.n + " séance" + (it.n > 1 ? "s" : "") + " (touche pour voir les exercices)");
-            if (i % every === 0) svgNode("text", { x: i * bw + bw / 2, y: H - 8, "class": "st-axis" + (out ? " st-axis-out" : ""), "text-anchor": "middle" }, svg, label);
+            var out = i < bk.iStart || i > bk.iEnd, current = i === bk.cur; // hors période : estompée ; date du jour : en gras sur l'axe
+            if (it.sec > 0) svgTip(svgBar(svg, i * bw + (bw - barW) / 2, T + plotH, barW, it.sec / unit / top * plotH, "st-bar" + (out ? " st-bar-out" : "")), tipOf(it));
+            var cx = i * bw + bw / 2, edge = cx > W - 20 ? "end" : cx < 20 ? "start" : "middle"; // au bord, l'étiquette reste entière
+            if ((bk.iEnd - i) % every === 0) svgNode("text", { x: edge === "end" ? W : edge === "start" ? 0 : cx, y: H - 8, "class": "st-axis" + (out ? " st-axis-out" : "") + (current ? " st-axis-strong" : ""), "text-anchor": edge }, svg, dateOf(it));
         });
-        var avgSec = sum / periodN;
-        if (avgSec > 0) { // moyenne de la période : trait pointillé gris, sur la période seulement
-            var ay = T + plotH - avgSec / unit / top * plotH;
+        if (bk.avgSec > 0) { // moyenne de la période : trait pointillé, sur la période seulement (sa valeur est dans l'en-tête de la carte)
+            var ay = T + plotH - bk.avgSec / unit / top * plotH;
             svgNode("line", { x1: bk.iStart * bw, x2: (bk.iEnd + 1) * bw, y1: ay, y2: ay, "class": "st-avg" }, svg);
         }
-        svg.addEventListener("click", function (e) {
-            var r = svg.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) * (W / (r.width || W)) / bw);
-            if (i >= 0 && i < n && o.onPick) o.onPick(items[i], i);
-        });
-        // sous le graphique : l'indication, la moyenne, et deux flèches pour parcourir (utile à la souris)
-        var nav = document.createElement("div"); nav.className = "st-chart-nav"; box.appendChild(nav);
-        var hint = document.createElement("span"); hint.className = "st-caption st-chart-hint";
-        hint.textContent = "Fais défiler pour voir d'autres dates · touche une barre pour voir les exercices" + (avgSec > 0 ? " · pointillé : moyenne (" + gsFmtMin(avgSec) + " par " + unitName + ")" : "");
-        nav.appendChild(hint);
-        var prev = stBtn("‹", "btn-ghost st-chart-arrow", function () { sc.scrollBy({ left: -sc.clientWidth * 0.8, behavior: "smooth" }); });
-        var next = stBtn("›", "btn-ghost st-chart-arrow", function () { sc.scrollBy({ left: sc.clientWidth * 0.8, behavior: "smooth" }); });
-        prev.title = "Dates plus anciennes"; next.title = "Dates plus récentes"; prev.setAttribute("aria-label", prev.title); next.setAttribute("aria-label", next.title);
-        nav.appendChild(prev); nav.appendChild(next);
-        function arrows() { prev.disabled = sc.scrollLeft <= 1; next.disabled = sc.scrollLeft >= sc.scrollWidth - sc.clientWidth - 1; }
-        sc.addEventListener("scroll", function () { arrows(); if (o.onScroll) o.onScroll(sc.scrollLeft); });
+        function indexAt(e) { var r = svg.getBoundingClientRect(); return Math.floor((e.clientX - r.left) * (W / (r.width || W)) / bw); }
+        svg._tipAt = function (e) { var it = items[indexAt(e)]; return it ? tipOf(it) : ""; }; // toute la colonne répond, pas seulement la barre
+        svg.addEventListener("click", function (e) { var i = indexAt(e); if (i >= 0 && i < n && o.onPick) o.onPick(items[i], i); });
+        sc.addEventListener("scroll", function () { if (o.onScroll) o.onScroll(sc.scrollLeft); });
         box.select = function (i) {
-            if (i === null || i === undefined || i < 0) { selRect.setAttribute("visibility", "hidden"); return; }
-            selRect.setAttribute("x", i * bw); selRect.setAttribute("visibility", "visible");
+            sel = i === null || i === undefined ? -1 : i;
+            if (sel < 0) { selRect.setAttribute("visibility", "hidden"); return; }
+            selRect.setAttribute("x", sel * bw); selRect.setAttribute("visibility", "visible");
         };
-        box.init = function () { sc.scrollLeft = o.scrollLeft !== undefined && o.scrollLeft !== null ? o.scrollLeft : Math.max(0, (bk.iEnd + 1) * bw - sc.clientWidth); arrows(); };
+        box.init = function () { sc.scrollLeft = o.scrollLeft !== undefined && o.scrollLeft !== null ? o.scrollLeft : Math.max(0, (bk.iEnd + 1) * bw - sc.clientWidth + (bk.iEnd < n - 1 ? 14 : 0)); }; // 14 px : la dernière date reste entière
         return box;
     }
-    // Carte de l'année : une case par jour, 53 semaines (lundi en haut).
-    function statsHeatmap(dayMap, now, floor) {
-        var cell = 11, gap = 3, L = 26, T = 16, weeks = 53, step = cell + gap;
-        var W = L + weeks * step, H = T + 7 * step;
-        var svg = svgNode("svg", { viewBox: "0 0 " + W + " " + H, "class": "st-chart st-heat", role: "img", "aria-label": "Jours pratiqués sur les 12 derniers mois" });
+    // Carte de régularité : une case par jour (lundi en haut), du début des statistiques à aujourd'hui (13 semaines au moins, 53 au plus).
+    // `o` : viewW, scrollLeft, onScroll(left), onPick(clé du jour, clavier). Rend select(clé) et init().
+    function statsHeatWeeks(now, floor) {
+        var today = new Date(now), first = new Date(floor || now); today.setHours(0, 0, 0, 0); first.setHours(0, 0, 0, 0);
+        [today, first].forEach(function (d) { d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); });
+        return Math.max(13, Math.min(53, Math.round((today - first) / STATS_DAY / 7) + 1));
+    }
+    function statsHeatmap(dayMap, now, floor, o) {
+        o = o || {};
+        var L = 28, T = 18, weeks = statsHeatWeeks(now, floor), gap = 3, W, H, sel = "", cells = {};
+        var step = Math.max(16, Math.min(20, Math.floor(((o.viewW || 560) - L) / weeks))), cell = step - gap;
+        W = weeks * step; H = T + 7 * step;
         var today = new Date(now); today.setHours(0, 0, 0, 0);
         var startWeek = new Date(today); startWeek.setDate(startWeek.getDate() - ((startWeek.getDay() + 6) % 7) - 7 * (weeks - 1));
-        var max = 0, w, d;
-        for (w = 0; w < weeks; w++) for (d = 0; d < 7; d++) { var dt = new Date(startWeek); dt.setDate(dt.getDate() + w * 7 + d); var v = dayMap[calKey(dt)] || 0; if (v > max) max = v; }
-        ["lun", "mer", "ven"].forEach(function (nm, i) { svgNode("text", { x: L - 5, y: T + i * 2 * step + cell - 1.5, "class": "st-axis", "text-anchor": "end" }, svg, nm); });
-        var lastMonth = -1;
+        function dayAt(w, d) { var x = new Date(startWeek); x.setDate(x.getDate() + w * 7 + d); return x; }
+        var box = statsScroller(L, H, "Jours pratiqués : flèches pour passer d'un jour à l'autre", { onKey: function (dx, dy) {
+            var x = calParse(sel || calKey(today)); if (sel) x.setDate(x.getDate() + dx * 7 + dy);
+            var k = calKey(x); if (!cells[k] || !o.onPick) return true; // au bord de la carte : on ne bouge pas
+            box.reveal(+cells[k].getAttribute("x"), cell); o.onPick(k, true); return true;
+        } }), sc = box.scroller;
+        var svg = svgNode("svg", { width: W, height: H, style: "width:" + W + "px;height:" + H + "px", viewBox: "0 0 " + W + " " + H, "class": "st-chart st-heat st-plot", role: "img", "aria-label": "Jours pratiqués, semaine par semaine" }, sc);
+        ["lun", "mer", "ven"].forEach(function (nm, i) { svgNode("text", { x: L - 6, y: T + i * 2 * step + cell - 2.5, "class": "st-axis", "text-anchor": "end" }, box.axis, nm); });
+        var max = 0, w, d, lastMonth = -1;
+        for (w = 0; w < weeks; w++) for (d = 0; d < 7; d++) max = Math.max(max, dayMap[calKey(dayAt(w, d))] || 0);
         for (w = 0; w < weeks; w++) {
-            var mon = new Date(startWeek); mon.setDate(mon.getDate() + w * 7);
-            if (mon.getMonth() !== lastMonth && (mon.getDate() <= 7 || w === 0)) { lastMonth = mon.getMonth(); svgNode("text", { x: L + w * step, y: T - 5, "class": "st-axis" }, svg, STATS_MONTHS_SHORT[mon.getMonth()]); }
+            var mon = dayAt(w, 0);
+            if (mon.getMonth() !== lastMonth && (mon.getDate() <= 7 || w === 0)) {
+                if (w > 0 || mon.getDate() <= 14) svgNode("text", { x: w * step, y: T - 6, "class": "st-axis" }, svg, STATS_MONTHS_SHORT[mon.getMonth()]); // une étiquette en fin de mois chevaucherait la suivante
+                lastMonth = mon.getMonth();
+            }
             for (d = 0; d < 7; d++) {
-                var day = new Date(startWeek); day.setDate(day.getDate() + w * 7 + d);
+                var day = dayAt(w, d), at = { x: w * step, y: T + d * step, width: cell, height: cell, rx: 3 };
                 if (day > today) continue;
-                if (floor && day.getTime() < floor) { svgNode("rect", { x: L + w * step, y: T + d * step, width: cell, height: cell, rx: 2.5, "class": "st-cell st-na" }, svg); continue; } // avant le début des statistiques
-                var sec = dayMap[calKey(day)] || 0, level = sec ? Math.min(4, Math.max(1, Math.ceil(sec / max * 4))) : 0;
-                var r = svgNode("rect", { x: L + w * step, y: T + d * step, width: cell, height: cell, rx: 2.5, "class": "st-cell st-lv" + level + (day.getTime() === today.getTime() ? " st-today" : "") }, svg);
-                svgTip(r, day.getDate() + " " + STATS_MONTHS_SHORT[day.getMonth()] + " " + day.getFullYear() + " : " + (sec ? gsFmtMin(sec) : "rien"));
+                if (floor && day.getTime() < floor) { at["class"] = "st-cell st-na"; svgNode("rect", at, svg); continue; } // avant le début des statistiques
+                var k = calKey(day), sec = dayMap[k] || 0, level = sec ? Math.min(4, Math.max(1, Math.ceil(sec / max * 4))) : 0;
+                at["class"] = "st-cell st-lv" + level + (day.getTime() === today.getTime() ? " st-today" : ""); at["data-day"] = k;
+                cells[k] = svgTip(svgNode("rect", at, svg), day.getDate() + " " + STATS_MONTHS_SHORT[day.getMonth()] + " " + day.getFullYear() + " : " + (sec ? gsFmtMin(sec) : "rien"));
             }
         }
-        return svg;
+        svg.addEventListener("click", function (e) { var c = e.target.closest("[data-day]"); if (c && o.onPick) o.onPick(c.getAttribute("data-day")); });
+        sc.addEventListener("scroll", function () { if (o.onScroll) o.onScroll(sc.scrollLeft); });
+        box.select = function (k) {
+            if (cells[sel]) cells[sel].classList.remove("st-cell-sel");
+            sel = k || ""; if (cells[sel]) cells[sel].classList.add("st-cell-sel");
+        };
+        box.init = function () { sc.scrollLeft = o.scrollLeft !== undefined && o.scrollLeft !== null ? o.scrollLeft : W; }; // les semaines récentes en vue
+        return box;
     }
     // Progression du tempo d'un exercice : meilleur BPM de chaque séance.
     // Retire le tempo d'UN point du graphique (une séance, un exercice) : temps passé et reste de la séance intacts, comme quand on vide la case BPM
     // dans la correction d'une séance. `done(msg)` : l'écran se redessine ; le message propose « Annuler » (remet la séance telle qu'elle était).
     function statsDropTempo(p, done) {
-        var cur = logAll().filter(function (r) { return r.id === p.recId; })[0], st = cur && cur.steps && cur.steps[p.stepIdx];
+        var cur = statsRecord(p.recId), st = cur && cur.steps && cur.steps[p.stepIdx];
         if (!st || st.bpmMax !== p.bpm) { showToast("Ce point a déjà changé : rien n'a été retiré."); done(); return; } // séance modifiée ou fusionnée depuis l'affichage
         var before = cloneJson(cur), r = cloneJson(cur), s = r.steps[p.stepIdx];
         s.bpmFirst = null; s.bpmMax = null; s.bpmEnd = null;
@@ -24987,8 +25039,15 @@
         done();
         showToast("Point du " + gsFmtDate(p.date) + " (" + p.bpm + " BPM) retiré des statistiques", 8000, { label: "Annuler", run: function () { logAdd(before); save(); done(); showToast("Point remis dans les statistiques"); } });
     }
-    // Petit menu posé sous le curseur (même habillage que le menu d'un exercice) : un titre, un texte, des actions.
-    function statsPointMenu(x, y, p, exTitle, done) {
+    function statsRecord(id) { return logAll().filter(function (r) { return r.id === id; })[0] || null; }
+    // Correction d'une séance (durées, tempos, exercices, note) depuis les statistiques : la même fenêtre que dans l'historique.
+    function statsEditRecord(id) {
+        var r = statsRecord(id);
+        if (!r) { showToast("Cette séance n'existe plus."); statsRefresh(); return; }
+        editLoggedRecord(r, statsRefresh);
+    }
+    // Petit menu posé sous le curseur (même habillage que le menu d'un exercice) : un titre, un texte, des actions [{ label, danger, run }].
+    function statsMenu(x, y, titleText, message, actions) {
         closeFolderMenu();
         var backdrop = document.createElement("div");
         backdrop.className = "ctx-backdrop";
@@ -24998,18 +25057,17 @@
         menu.className = "ctx-menu st-pt-ctx";
         menu.setAttribute("role", "menu");
         menu.addEventListener("contextmenu", function (e) { e.preventDefault(); });
-        if (closeActiveModal) { backdrop.classList.add("ctx-over-modal"); menu.classList.add("ctx-over-modal"); } // ouvert depuis les statistiques (une fenêtre) : au-dessus d'elle
-        var title = document.createElement("div"); title.className = "ctx-title";
-        title.textContent = gsFmtDate(p.date) + " · " + p.bpm + " BPM";
+        var title = document.createElement("div"); title.className = "ctx-title"; title.textContent = titleText;
         menu.appendChild(title);
-        var msg = document.createElement("div"); msg.className = "ctx-message ctx-warn";
-        msg.textContent = exTitle + (p.recName ? " — séance « " + p.recName + " »" : "") + ". Seul le tempo de cette séance est retiré : le temps passé reste compté.";
+        var msg = document.createElement("div"); msg.className = "ctx-message"; msg.textContent = message;
         menu.appendChild(msg);
-        var b = document.createElement("button"); b.type = "button"; b.className = "ctx-item ctx-danger"; b.textContent = "Retirer ce point des statistiques";
-        var armed = false;
-        b.addEventListener("pointerdown", function () { armed = true; });
-        b.addEventListener("click", function (e) { if (!armed && e.detail !== 0) return; armed = false; closeFolderMenu(); statsDropTempo(p, done); });
-        menu.appendChild(b);
+        actions.forEach(function (a) {
+            var b = document.createElement("button"); b.type = "button"; b.className = "ctx-item" + (a.danger ? " ctx-danger" : ""); b.textContent = a.label;
+            var armed = false;
+            b.addEventListener("pointerdown", function () { armed = true; });
+            b.addEventListener("click", function (e) { if (!armed && e.detail !== 0) return; armed = false; closeFolderMenu(); a.run(); });
+            menu.appendChild(b);
+        });
         function onKey(e) { if (e.key === "Escape") closeFolderMenu(); }
         document.body.appendChild(backdrop);
         document.body.appendChild(menu);
@@ -25018,11 +25076,19 @@
         var w = menu.offsetWidth || 240, h = menu.offsetHeight || 120;
         menu.style.left = Math.min(Math.max(8, x + 6), Math.max(8, window.innerWidth - w - 8)) + "px";
         menu.style.top = Math.min(Math.max(8, y + 6), Math.max(8, window.innerHeight - h - 8)) + "px";
-        b.focus();
+        var first = menu.querySelector("button"); if (first) first.focus();
     }
-    function statsTempoChart(pts, onPoint) {
-        var W = 600, H = 190, L = 44, R = 14, T = 12, B = 26, plotW = W - L - R, plotH = H - T - B;
-        var svg = svgNode("svg", { viewBox: "0 0 " + W + " " + H, "class": "st-chart st-tempo", role: "img", "aria-label": "Progression du tempo" });
+    // Un point ou une barre qui ouvre son menu : clic, clic droit, appui long, Entrée. `open(x, y)`.
+    function statsMark(g, label, open) {
+        g.classList.add("st-mark");
+        g.setAttribute("tabindex", "0"); g.setAttribute("role", "button"); g.setAttribute("aria-label", label + " — corriger");
+        g.addEventListener("click", function (e) { if (suppressNextClick) { suppressNextClick = false; return; } open(e.clientX, e.clientY); });
+        g.addEventListener("keydown", function (e) { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); e.stopPropagation(); var r = g.getBoundingClientRect(); open(r.left + r.width / 2, r.top + r.height / 2); });
+        bindContextGesture(g, open);
+    }
+    function statsTempoChart(pts, W, onPoint) {
+        var H = 200, L = 38, R = 18, T = 18, B = 26, plotW = W - L - R, plotH = H - T - B;
+        var svg = svgNode("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, "class": "st-chart st-tempo", role: "group", "aria-label": "Progression du tempo" });
         var vals = pts.map(function (p) { return p.bpm; }), mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
         var span = Math.max(10, mx - mn), pad = Math.max(2, Math.round(span * 0.15)), lo = mn - pad, hi = mx + pad;
         var stepV = span <= 20 ? 5 : span <= 50 ? 10 : 20;
@@ -25034,18 +25100,19 @@
         }
         var t0 = pts[0].date, t1 = pts[pts.length - 1].date, dt = Math.max(1, t1 - t0);
         function xOf(t) { return pts.length === 1 || t1 === t0 ? L + plotW / 2 : L + (t - t0) / dt * plotW; }
-        svgNode("polyline", { points: pts.map(function (p) { return xOf(p.date).toFixed(1) + "," + yOf(p.bpm).toFixed(1); }).join(" "), "class": "st-line", fill: "none" }, svg);
+        var line = pts.map(function (p) { return xOf(p.date).toFixed(1) + "," + yOf(p.bpm).toFixed(1); });
+        svgNode("polygon", { points: line.concat([xOf(t1).toFixed(1) + "," + (T + plotH), xOf(t0).toFixed(1) + "," + (T + plotH)]).join(" "), "class": "st-area" }, svg);
+        svgNode("polyline", { points: line.join(" "), "class": "st-line", fill: "none" }, svg);
         pts.forEach(function (p, i) {
-            var tip = statsShortDate(p.date) + " : " + p.bpm + " BPM" + (p.first && p.first !== p.bpm ? " (départ " + p.first + ")" : "");
-            var g = svgNode("g", { "class": "st-pt" + (onPoint && p.recId ? " st-pt-menu" : "") }, svg);
-            if (onPoint && p.recId) { // clic droit (appui long sur téléphone) : retirer ce point ; zone élargie, un point de 8 px est trop petit à viser
-                svgNode("circle", { cx: xOf(p.date), cy: yOf(p.bpm), r: 17, "class": "st-hit" }, g); // r 17 (et non 12) : au téléphone la courbe est réduite à ≈ 73 %, la zone d'appui long garde ≥ 24 px (ST-05)
-                g.setAttribute("tabindex", "0"); g.setAttribute("aria-label", tip + " — menu : retirer ce point");
-                bindContextGesture(g, function (x, y) { onPoint(p, x, y); });
+            var tip = statsShortDate(p.date) + " : " + p.bpm + " BPM" + (p.first && p.first !== p.bpm ? " (départ " + p.first + ")" : ""), last = i === pts.length - 1;
+            var g = svgTip(svgNode("g", { "class": "st-pt" }, svg), tip);
+            if (onPoint && p.recId) { // zone élargie : un point de 8 px est trop petit à viser (≥ 24 px au doigt, ST-05)
+                svgNode("circle", { cx: xOf(p.date), cy: yOf(p.bpm), r: 14, "class": "st-hit" }, g);
+                statsMark(g, tip, function (x, y) { onPoint(p, x, y); });
             }
-            svgNode("circle", { cx: xOf(p.date), cy: yOf(p.bpm), r: 4, "class": "st-dot" + (i === pts.length - 1 ? " st-dot-hi" : "") }, g);
-            svgTip(g, tip);
-            if (i === 0 || i === pts.length - 1) svgNode("text", { x: xOf(p.date), y: yOf(p.bpm) - 9, "class": "st-axis st-axis-strong" + (i === pts.length - 1 ? " st-axis-hi" : ""), "text-anchor": i === 0 && pts.length > 1 ? "start" : "end" }, svg, String(p.bpm));
+            svgNode("circle", { cx: xOf(p.date), cy: yOf(p.bpm), r: last ? 5 : 4, "class": "st-dot" + (last ? " st-dot-hi" : "") }, g);
+            var near = pts[last ? i - 1 : 1], under = near && near.bpm > p.bpm; // le tempo s'écrit du côté opposé à la courbe
+            if (i === 0 || last) svgNode("text", { x: xOf(p.date), y: yOf(p.bpm) + (under ? 19 : -10), "class": "st-axis st-axis-strong" + (last ? " st-axis-hi" : ""), "text-anchor": i === 0 && pts.length > 1 ? "start" : "end" }, svg, String(p.bpm));
         });
         svgNode("text", { x: L, y: H - 8, "class": "st-axis", "text-anchor": "start" }, svg, statsShortDate(t0));
         if (pts.length > 1) svgNode("text", { x: W - R, y: H - 8, "class": "st-axis", "text-anchor": "end" }, svg, statsShortDate(t1));
@@ -25053,67 +25120,120 @@
     }
 
     // ---- périodes et comparaison ----
-    // Période : "7"/"28"/"90" = jours glissants, "m0" = ce mois, "m1" = mois dernier, "y0" = cette année, "y1" = année dernière, "0" = tout.
-    // La comparaison avec la période précédente n'existe que pour les mois et les années (pas pour les semaines).
+    // Période (`spec`) : "d0" / "d1" = aujourd'hui / hier, "day:AAAA-MM-JJ" = un jour précis, "3" "7" "28" "90" = les n derniers jours,
+    // "m0" = ce mois, "m1" = mois dernier, "m2"… = plus loin, "y0" "y1"… = années, "0" = tout. "28@1" = les 28 jours d'avant les 28 derniers, etc.
+    // (flèches ‹ › de l'écran). Tout est compté en jours CIVILS (minuit à minuit).
+    function statsSpecParse(spec) {
+        spec = String(spec);
+        if (spec === "0") return { kind: "all" };
+        if (spec === "d0" || spec === "d1") return { kind: "day", off: +spec.charAt(1) };
+        var m = /^day:(\d{4}-\d{2}-\d{2})$/.exec(spec);
+        if (m) return { kind: "day", key: m[1] };
+        m = /^([my])(\d+)$/.exec(spec);
+        if (m) return { kind: m[1] === "m" ? "month" : "year", off: +m[2] };
+        m = /^(\d+)(?:@(\d+))?$/.exec(spec) || [];
+        return { kind: "roll", days: +m[1] || 28, off: +(m[2] || 0) };
+    }
+    // La période d'avant (older) ou d'après, du même genre ; null s'il n'y en a pas (« Tout », ou l'avenir).
+    function statsSpecStep(spec, older, now) {
+        var p = statsSpecParse(spec);
+        if (p.kind === "all") return null;
+        if (p.kind === "day") {
+            if (!p.key && p.off === 0) return older ? "d1" : null;
+            if (!p.key && !older) return "d0";
+            var d = p.key ? calParse(p.key) : new Date(now); if (!p.key) d.setDate(d.getDate() - 1);
+            d.setDate(d.getDate() + (older ? -1 : 1));
+            return calKey(d) > calKey(new Date(now)) ? null : "day:" + calKey(d);
+        }
+        var off = p.off + (older ? 1 : -1);
+        if (off < 0) return null;
+        return p.kind === "month" ? "m" + off : p.kind === "year" ? "y" + off : p.days + (off ? "@" + off : "");
+    }
+    // La comparaison avec la période précédente n'existe que pour les jours, les mois et les années (pas pour les 7, 28 et 90 jours).
     function statsPeriod(spec, now) {
-        var d = new Date(now), out = { spec: spec, start: 0, end: now + 1, compare: null };
-        if (spec === "m0" || spec === "m1") {
-            var off = spec === "m1" ? 1 : 0;
-            var ms = new Date(d.getFullYear(), d.getMonth() - off, 1).getTime(), me = new Date(d.getFullYear(), d.getMonth() - off + 1, 1).getTime();
+        var d = new Date(now), p = statsSpecParse(spec), out = { spec: spec, start: 0, end: now + 1, compare: null };
+        var dayAt = function (k) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() - k).getTime(); };
+        if (p.kind === "month") {
+            var off = p.off, ms = new Date(d.getFullYear(), d.getMonth() - off, 1).getTime(), me = new Date(d.getFullYear(), d.getMonth() - off + 1, 1).getTime();
             var pms = new Date(d.getFullYear(), d.getMonth() - off - 1, 1).getTime();
             out.start = ms; out.end = off ? me : now + 1;
             out.compare = { start: pms, end: off ? ms : Math.min(ms, pms + (now + 1 - ms)), label: CAL_MONTHS[new Date(pms).getMonth()] + (off ? "" : " (à la même date)") };
-        } else if (spec === "y0" || spec === "y1") {
-            var yo = spec === "y1" ? 1 : 0;
-            var ys = new Date(d.getFullYear() - yo, 0, 1).getTime(), ye = new Date(d.getFullYear() - yo + 1, 0, 1).getTime();
+        } else if (p.kind === "year") {
+            var yo = p.off, ys = new Date(d.getFullYear() - yo, 0, 1).getTime(), ye = new Date(d.getFullYear() - yo + 1, 0, 1).getTime();
             var pys = new Date(d.getFullYear() - yo - 1, 0, 1).getTime();
             out.start = ys; out.end = yo ? ye : now + 1;
             out.compare = { start: pys, end: yo ? ys : Math.min(ys, pys + (now + 1 - ys)), label: String(new Date(pys).getFullYear()) + (yo ? "" : " (à la même date)") };
-        } else if (statsIsShort(spec)) {
-            // Périodes courtes, en jours civils (minuit à minuit) : aujourd'hui, hier, les 3 derniers jours, ou un jour précis choisi.
-            var dayAt = function (k) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() - k).getTime(); };
-            if (spec === "d0") {
-                out.start = dayAt(0);
-                out.compare = { start: dayAt(1), end: Math.min(dayAt(0), dayAt(1) + (now + 1 - dayAt(0))), label: "hier (à la même heure)", none: "Aucune séance hier à la même heure" };
-            } else if (spec === "d1") {
-                out.start = dayAt(1); out.end = dayAt(0);
-                out.compare = { start: dayAt(2), end: dayAt(1), label: "avant-hier", none: "Aucune séance avant-hier" };
-            } else if (spec === "3") {
-                out.start = dayAt(2);
-                out.compare = { start: dayAt(5), end: dayAt(2), label: "aux 3 jours d'avant", none: "Aucune séance sur les 3 jours d'avant" };
-            } else { // "day:AAAA-MM-JJ"
-                var dp = spec.slice(4).split("-"), ds = new Date(+dp[0], +dp[1] - 1, +dp[2]), de = new Date(+dp[0], +dp[1] - 1, +dp[2] + 1);
-                var dprev = new Date(+dp[0], +dp[1] - 1, +dp[2] - 1);
+        } else if (p.kind === "day") {
+            if (p.key) {
+                var ds = calParse(p.key), de = new Date(ds.getFullYear(), ds.getMonth(), ds.getDate() + 1), dprev = new Date(ds.getFullYear(), ds.getMonth(), ds.getDate() - 1);
                 out.start = ds.getTime(); out.end = Math.min(de.getTime(), now + 1);
                 out.compare = { start: dprev.getTime(), end: ds.getTime(), label: "la veille", none: "Aucune séance la veille" };
+            } else if (p.off === 0) {
+                out.start = dayAt(0);
+                out.compare = { start: dayAt(1), end: Math.min(dayAt(0), dayAt(1) + (now + 1 - dayAt(0))), label: "hier (à la même heure)", none: "Aucune séance hier à la même heure" };
+            } else {
+                out.start = dayAt(1); out.end = dayAt(0);
+                out.compare = { start: dayAt(2), end: dayAt(1), label: "avant-hier", none: "Aucune séance avant-hier" };
             }
-        } else if (spec !== "0") {
-            out.start = now - (parseInt(spec, 10) || 28) * STATS_DAY;
+        } else if (p.kind === "roll") { // n jours, aujourd'hui compris
+            out.start = dayAt(p.days * (p.off + 1) - 1);
+            if (p.off) out.end = dayAt(p.days * p.off - 1);
+            if (p.days === 3) out.compare = { start: dayAt(3 * (p.off + 2) - 1), end: out.start, label: "aux 3 jours d'avant", none: "Aucune séance sur les 3 jours d'avant" };
         }
         return out;
     }
-    // Périodes courtes (un jour, 3 jours) : l'écran montre le détail par chapitre et la liste des séances plutôt que des moyennes hebdomadaires.
-    function statsIsShort(spec) { return spec === "d0" || spec === "d1" || spec === "3" || /^day:\d{4}-\d{2}-\d{2}$/.test(String(spec)); }
+    // Périodes courtes (un jour, 3 jours) : l'écran montre les séances plutôt que des moyennes hebdomadaires.
+    function statsIsDay(spec) { return statsSpecParse(spec).kind === "day"; }
+    function statsIsShort(spec) { var p = statsSpecParse(spec); return p.kind === "day" || (p.kind === "roll" && p.days === 3); }
     function statsHour(ts) { var d = new Date(ts); return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes(); }
-    // Temps par chapitre puis par premier sous-dossier, puis par exercice : le détail d'une journée ou de quelques jours.
+    // Dates réellement comptées, en toutes lettres : « 30 nov. – 27 déc. 2026 », « jeudi 26 novembre 2026 ».
+    function statsSpanLabel(a, b) {
+        var x = new Date(a), y = new Date(b), sameY = x.getFullYear() === y.getFullYear(), sameM = sameY && x.getMonth() === y.getMonth();
+        if (calKey(x) === calKey(y)) return calLongDate(calKey(x)) + " " + x.getFullYear();
+        return x.getDate() + (sameM ? "" : " " + STATS_MONTHS_SHORT[x.getMonth()]) + (sameY ? "" : " " + x.getFullYear()) + " – " + y.getDate() + " " + STATS_MONTHS_SHORT[y.getMonth()] + " " + y.getFullYear();
+    }
+    // Choix de la liste « Période ». Une période atteinte par les flèches et absente de la liste s'y ajoute (« Octobre 2026 », « 28 jours, plus tôt »).
+    var STATS_PERIODS = [["Jours", [["d0", "Aujourd'hui"], ["d1", "Hier"], ["3", "3 derniers jours"], ["day", "Un jour précis…"]]],
+        ["Derniers jours", [["7", "7 derniers jours"], ["28", "28 derniers jours"], ["90", "90 derniers jours"]]],
+        ["Mois et années", [["m0", "Ce mois"], ["m1", "Mois dernier"], ["y0", "Cette année"], ["y1", "Année dernière"], ["0", "Tout"]]]];
+    function statsPeriodName(spec, now) {
+        var p = statsSpecParse(spec), d = new Date(now);
+        if (p.kind === "month") { var m = new Date(d.getFullYear(), d.getMonth() - p.off, 1); return CAL_MONTHS[m.getMonth()].charAt(0).toUpperCase() + CAL_MONTHS[m.getMonth()].slice(1) + " " + m.getFullYear(); }
+        if (p.kind === "year") return String(d.getFullYear() - p.off);
+        return p.days + " jours, plus tôt";
+    }
+
+    // ---- où passe le temps : chapitres, premiers sous-dossiers, exercices ----
     function statsThemeTree(rws) {
-        var themes = {};
+        var themes = {}, total = 0;
         rws.forEach(function (r) {
             if (!(r.sec > 0)) return;
+            total += r.sec;
             var t = themes[r.chapterKey] || (themes[r.chapterKey] = { key: r.chapterKey, name: r.chapterName, sec: 0, subs: {} });
             t.sec += r.sec;
             var sk = r.subKey || "", sub = t.subs[sk] || (t.subs[sk] = { key: sk, name: r.subName || "", sec: 0, exs: {} });
             sub.sec += r.sec;
             var e = sub.exs[r.exKey] || (sub.exs[r.exKey] = { key: r.exKey, title: r.title, sec: 0, n: 0 });
-            e.sec += r.sec; e.n++;
+            e.sec += r.sec; e.n++; e.title = r.title;
         });
         var bySec = function (a, b) { return b.sec - a.sec; };
-        return Object.keys(themes).map(function (k) {
+        var list = Object.keys(themes).map(function (k) {
             var t = themes[k];
             t.subList = Object.keys(t.subs).map(function (sk) { var sb = t.subs[sk]; sb.exList = Object.keys(sb.exs).map(function (ek) { return sb.exs[ek]; }).sort(bySec); return sb; }).sort(function (a, b) { return (a.name ? 1 : 0) - (b.name ? 1 : 0) || b.sec - a.sec; }); // exercices posés directement dans le chapitre d'abord
             return t;
         }).sort(bySec);
+        list.total = total;
+        return list;
     }
+    // Même matière, vue par premier sous-dossier (tous chapitres confondus).
+    function statsFolderList(tree) {
+        var out = [];
+        tree.forEach(function (t) { t.subList.forEach(function (sb) { out.push({ key: t.key + "|" + sb.key, name: sb.name || t.name, chapter: sb.name ? t.name : "directement dans le chapitre", sec: sb.sec, exList: sb.exList }); }); });
+        out.sort(function (a, b) { return b.sec - a.sec; });
+        out.total = tree.total;
+        return out;
+    }
+    function stPct(sec, total) { var p = total ? sec * 100 / total : 0; return p > 0 && p < 1 ? "< 1 %" : Math.round(p) + " %"; }
     function stDeltaPct(cur, prev) {
         if (!prev) return "";
         var p = Math.round((cur - prev) / prev * 100);
@@ -25121,52 +25241,50 @@
     }
     function stDeltaAbs(cur, prev, unit) {
         var d = cur - prev;
-        return d === 0 ? "＝ stable" : (d > 0 ? "▲ +" + d : "▼ −" + Math.abs(d)) + " " + unit;
+        return d === 0 ? "＝ stable" : (d > 0 ? "▲ +" + d : "▼ −" + Math.abs(d)) + (unit ? " " + unit : "");
     }
 
-    // ---- camembert (SVG) : la plus grosse part en vert clair, les autres en nuances de gris ----
-    function statsPie(items, labelOf) {
-        items = items.filter(function (i) { return i.sec > 0; }).sort(function (a, b) { return b.sec - a.sec; });
-        var wrap = document.createElement("div"); wrap.className = "st-pie-wrap";
-        var total = 0; items.forEach(function (i) { total += i.sec; });
-        if (!total) { var none = document.createElement("div"); none.className = "gs-empty"; none.textContent = "Rien à répartir sur cette période."; wrap.appendChild(none); return wrap; }
-        var MAXS = 7;
-        if (items.length > MAXS + 1) {
-            var rest = items.slice(MAXS), osum = 0; rest.forEach(function (i) { osum += i.sec; });
-            items = items.slice(0, MAXS).concat([{ key: "__other__", name: "Autres (" + rest.length + ")", sec: osum, other: true }]);
-        }
-        var R = 92, C = 100, svg = svgNode("svg", { viewBox: "0 0 200 200", "class": "st-pie", role: "img", "aria-label": "Répartition du temps" });
-        var legend = document.createElement("div"); legend.className = "st-pie-legend";
-        var ang = -Math.PI / 2;
-        items.forEach(function (it, i) {
-            var frac = it.sec / total, cls = it.other ? "st-pie-o" : "st-pie-" + Math.min(i, 7), pct = Math.round(frac * 100);
-            var tip = it.name + " : " + pct + " % · " + gsFmtMin(it.sec);
-            if (items.length === 1) svgTip(svgNode("circle", { cx: C, cy: C, r: R, "class": "st-slice " + cls }, svg), tip);
-            else {
-                var a2 = ang + frac * Math.PI * 2, x1 = C + R * Math.cos(ang), y1 = C + R * Math.sin(ang), x2 = C + R * Math.cos(a2), y2 = C + R * Math.sin(a2);
-                svgTip(svgNode("path", { d: "M" + C + "," + C + " L" + x1.toFixed(2) + "," + y1.toFixed(2) + " A" + R + "," + R + " 0 " + (frac > 0.5 ? 1 : 0) + " 1 " + x2.toFixed(2) + "," + y2.toFixed(2) + " Z", "class": "st-slice " + cls }, svg), tip);
-                ang = a2;
-            }
-            var row = document.createElement("div"); row.className = "st-pie-row" + (i === 0 ? " st-pie-top" : "");
-            var sw = document.createElement("i"); sw.className = "st-sw " + cls;
-            var nm = document.createElement("span"); nm.className = "st-pie-name"; nm.textContent = it.name;
-            if (labelOf && labelOf(it)) { var sub = document.createElement("small"); sub.textContent = labelOf(it); nm.appendChild(sub); }
-            var vl = document.createElement("span"); vl.className = "st-pie-val"; vl.textContent = pct + " % · " + gsFmtMin(it.sec);
-            row.appendChild(sw); row.appendChild(nm); row.appendChild(vl); legend.appendChild(row);
-        });
-        wrap.appendChild(svg); wrap.appendChild(legend);
-        return wrap;
+    // ---- couleurs des parts : huit teintes vives, bien distinctes. Un chapitre garde SA couleur (celle du volet de gauche) si elle est assez vive et ne
+    // se confond avec aucune autre, sinon il reçoit une teinte libre. La couleur suit le chapitre, jamais son rang : changer de période ne repeint rien. ----
+    var STATS_HUES = ["#22c55e", "#3b9cf6", "#f59e0b", "#ec4899", "#8b5cf6", "#eab308", "#06b6d4", "#ef4444"], STATS_GREY = "#8a8f98", STATS_SLICES = 7;
+    function hexLab(hex) { // OKLab : distance entre deux couleurs telle que l'œil la voit
+        var m = /^#([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return null;
+        var c = [0, 2, 4].map(function (i) { var v = parseInt(m[1].substr(i, 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        var l = Math.cbrt(0.4122214708 * c[0] + 0.5363325363 * c[1] + 0.0514459929 * c[2]), a = Math.cbrt(0.2119034982 * c[0] + 0.6806995451 * c[1] + 0.1073969566 * c[2]), b = Math.cbrt(0.0883024619 * c[0] + 0.2817188376 * c[1] + 0.6299787005 * c[2]);
+        return [0.2104542553 * l + 0.793617785 * a - 0.0040720468 * b, 1.9779984951 * l - 2.428592205 * a + 0.4505937099 * b, 0.0259040371 * l + 0.7827717662 * a - 0.808675766 * b];
     }
-    // Part du temps par premier sous-dossier (filtrable par chapitre).
-    function statsSubSplit(rws, chapterKey) {
-        var m = {};
-        rws.forEach(function (r) {
-            if (chapterKey && r.chapterKey !== chapterKey) return;
-            var key = r.subKey || "__none__";
-            var o = m[key] || (m[key] = { key: key, name: r.subKey ? r.subName : "Directement dans le chapitre", chapter: r.subKey ? r.chapterName : "", sec: 0 });
-            o.sec += r.sec; if (r.subKey) { o.name = r.subName; o.chapter = r.chapterName; }
+    function statsHueGap(hex, used) { // écart avec la plus proche des couleurs déjà prises (0 : identique ; 0,12 : nettement différente)
+        var x = hexLab(hex); if (!x) return 0;
+        return used.reduce(function (m, u) { var y = hexLab(u); return Math.min(m, Math.sqrt(Math.pow(x[0] - y[0], 2) + Math.pow(x[1] - y[1], 2) + Math.pow(x[2] - y[2], 2))); }, 9);
+    }
+    // `keys` : tous les éléments, du plus travaillé au moins travaillé depuis toujours (ordre stable) ; `shown` : ceux du camembert ; own(clé) : couleur propre.
+    function statsColorMap(keys, shown, own) {
+        var map = {}, used = [];
+        function take(k, taken) {
+            var o = own(k), lab = hexLab(o), c = lab && Math.sqrt(lab[1] * lab[1] + lab[2] * lab[2]) >= 0.1 && statsHueGap(o, taken) >= 0.12 ? o : "";
+            if (!c) c = STATS_HUES.filter(function (h) { return statsHueGap(h, taken) >= 0.12; })[0] || STATS_HUES.slice().sort(function (a, b) { return statsHueGap(b, taken) - statsHueGap(a, taken); })[0];
+            map[k] = c; taken.push(c);
+        }
+        keys.slice(0, STATS_HUES.length).forEach(function (k) { take(k, used); });
+        var on = shown.map(function (k) { return map[k]; }).filter(Boolean);
+        shown.forEach(function (k) { if (!map[k]) take(k, on); });
+        return function (k) { return map[k] || STATS_GREY; };
+    }
+    // Anneau : une part par élément (`items` : { key, name, sec, color }), le total au centre.
+    function statsDonut(items, total) {
+        var C = 100, R = 94, r = 62, ang = -Math.PI / 2;
+        var svg = svgNode("svg", { viewBox: "0 0 200 200", "class": "st-pie", role: "img", "aria-label": "Répartition du temps : " + items.map(function (i) { return i.name + " " + stPct(i.sec, total); }).join(", ") });
+        function pt(rad, a) { return (C + rad * Math.cos(a)).toFixed(2) + "," + (C + rad * Math.sin(a)).toFixed(2); }
+        items.forEach(function (it) {
+            var frac = it.sec / total, a2 = ang + frac * Math.PI * 2, big = frac > 0.5 ? 1 : 0, d;
+            if (items.length === 1) d = [R, r].map(function (q) { return "M" + (C - q) + "," + C + "A" + q + "," + q + " 0 1 1 " + (C + q) + "," + C + "A" + q + "," + q + " 0 1 1 " + (C - q) + "," + C + "Z"; }).join("");
+            else d = "M" + pt(R, ang) + "A" + R + "," + R + " 0 " + big + " 1 " + pt(R, a2) + "L" + pt(r, a2) + "A" + r + "," + r + " 0 " + big + " 0 " + pt(r, ang) + "Z";
+            svgTip(svgNode("path", { d: d, "fill-rule": "evenodd", "class": "st-slice", "data-k": it.key, style: "fill:" + it.color }, svg), it.name + " : " + stPct(it.sec, total) + " · " + gsFmtMin(it.sec));
+            ang = a2;
         });
-        return Object.keys(m).map(function (k) { return m[k]; });
+        svgNode("text", { x: C, y: C + 4, "class": "st-pie-total", "text-anchor": "middle" }, svg, gsFmtMin(total));
+        svgNode("text", { x: C, y: C + 22, "class": "st-axis", "text-anchor": "middle" }, svg, "au total");
+        return svg;
     }
 
     // ---- analyse de chaque exercice : durées, tempo, alertes et conseils ----
@@ -25217,50 +25335,183 @@
         });
         return list;
     }
-    // Durée réelle de chaque séance (barre) contre durée prévue (trait).
-    function statsDurationChart(items) {
+    // Durée réelle de chaque séance (barre) contre durée prévue (trait) ; toucher une barre propose de corriger la séance.
+    function statsDurationChart(items, W, onBar) {
         items = items.slice(-24);
-        var W = 600, H = 150, L = 40, R = 10, T = 8, B = 24, plotW = W - L - R, plotH = H - T - B;
-        var svg = svgNode("svg", { viewBox: "0 0 " + W + " " + H, "class": "st-chart st-dur", role: "img", "aria-label": "Durée réelle contre durée prévue, séance par séance" });
+        var H = 170, L = 46, R = 8, T = 10, B = 26, plotW = W - L - R, plotH = H - T - B;
+        var svg = svgNode("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, "class": "st-chart st-dur", role: "group", "aria-label": "Durée réelle contre durée prévue, séance par séance" });
         var maxSec = 60; items.forEach(function (i) { maxSec = Math.max(maxSec, i.sec, i.plannedSec || 0); });
         var top = statsNiceMax(maxSec / 60);
         for (var g = 0; g <= 2; g++) {
             var y = T + plotH - plotH * g / 2;
-            svgNode("line", { x1: L, x2: W - R, y1: y, y2: y, "class": "st-grid" }, svg);
+            svgNode("line", { x1: L, x2: W - R, y1: y, y2: y, "class": "st-grid" + (g ? "" : " st-base") }, svg);
             svgNode("text", { x: L - 6, y: y + 3.5, "class": "st-axis", "text-anchor": "end" }, svg, statsNum(top * g / 2) + " min");
         }
-        var n = items.length, bw = plotW / n, barW = Math.max(3, Math.min(26, bw * 0.66)), every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(plotW / 50))));
+        var n = items.length, bw = Math.min(64, plotW / n), barW = Math.max(3, Math.min(24, bw * 0.66)), every = Math.max(1, Math.ceil(46 / bw));
         items.forEach(function (it, i) {
-            var x = L + i * bw + (bw - barW) / 2, h = it.sec / 60 / top * plotH;
-            svgTip(svgNode("rect", { x: x, y: T + plotH - h, width: barW, height: Math.max(1.5, h), rx: 2, "class": "st-bar" + (i === n - 1 ? " st-bar-hi" : "") }, svg), statsShortDate(it.date) + " : " + gsFmtMin(it.sec) + (it.plannedSec ? " (prévu " + gsFmtMin(it.plannedSec) + ")" : ""));
-            if (it.plannedSec) { var py = T + plotH - it.plannedSec / 60 / top * plotH; svgNode("line", { x1: x - 2, x2: x + barW + 2, y1: py, y2: py, "class": "st-plan-tick" }, svg); }
-            if (i % every === 0) svgNode("text", { x: x + barW / 2, y: H - 7, "class": "st-axis", "text-anchor": "middle" }, svg, statsShortDate(it.date));
+            var x = L + i * bw + (bw - barW) / 2, tip = statsShortDate(it.date) + " : " + gsFmtMin(it.sec) + (it.plannedSec ? " (prévu " + gsFmtMin(it.plannedSec) + ")" : "");
+            var gr = svgTip(svgNode("g", { "class": "st-durbar" }, svg), tip);
+            svgNode("rect", { x: L + i * bw, y: T, width: bw, height: plotH, rx: 4, "class": "st-hit" }, gr); // toute la colonne répond
+            svgBar(gr, x, T + plotH, barW, it.sec / 60 / top * plotH, "st-bar");
+            if (it.plannedSec) { var py = T + plotH - it.plannedSec / 60 / top * plotH; svgNode("line", { x1: x - 3, x2: x + barW + 3, y1: py, y2: py, "class": "st-plan-tick" }, gr); }
+            if (onBar) statsMark(gr, tip, function (mx, my) { onBar(it, mx, my); });
+            if ((n - 1 - i) % every === 0) svgNode("text", { x: x + barW / 2, y: H - 8, "class": "st-axis", "text-anchor": "middle" }, svg, statsShortDate(it.date));
         });
         return svg;
     }
+    function gsStatsSparkline(pts) { // petite courbe d'une carte : la forme de la progression, le dernier point marqué
+        var w = 120, h = 34, vals = pts.map(function (p) { return p.bpm; });
+        var mx = Math.max.apply(null, vals), span = Math.max(10, mx - Math.min.apply(null, vals)), mn = (mx + Math.min.apply(null, vals) - span) / 2, lx = 0, ly = 0; // 10 BPM au moins sur la hauteur : +1 BPM ne ressemble pas à un bond
+        var d = vals.map(function (v, i) { lx = i * (w - 12) / (vals.length - 1) + 4; ly = h - 6 - (v - mn) * (h - 12) / span; return lx.toFixed(1) + "," + ly.toFixed(1); }).join(" ");
+        return '<svg class="gs-spark" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" aria-hidden="true"><polyline points="' + d + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle class="gs-spark-end" cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="4"/></svg>';
+    }
 
-    // ---- écran Statistiques : sous-onglets (l'essentiel d'abord) ----
+    // ---- page Statistiques (volet de gauche, sous Favoris ; puce « Stats » au téléphone) ----
     var STATS_SEEN_KEY = "trainhub.statsSeen.v1"; // par appareil : alertes déjà consultées (exercice -> types d'alertes)
     function statsSeenLoad() { try { var o = JSON.parse(localStorage.getItem(STATS_SEEN_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
     function statsSeenSave(o) { try { localStorage.setItem(STATS_SEEN_KEY, JSON.stringify(o)); } catch (e) {} }
-    var STATS_TABS = [["overview", "Aperçu"], ["time", "Temps"], ["split", "Répartition"], ["ex", "Exercices"]];
-    var statsPickSel = null, statsScrollMem = null; // barre touchée (détail) et position du défilement du graphique, gardées d'un affichage à l'autre
-    var statsTab = "overview", statsSubChapter = "", statsExFilter = "all", statsExSort = "alerts", statsExOpen = {}, statsIssuesOpen = false, statsExMode = ""; // statsExMode : "tempo" | "dur" (vue de l'onglet Exercices, v282)
-    function stSection(box, title, extra) {
-        var h = document.createElement("div"); h.className = "gs-stat-title"; h.textContent = title;
-        if (extra) h.appendChild(extra);
-        box.appendChild(h);
-        var b = document.createElement("div"); b.className = "gs-stat-block"; box.appendChild(b); return b;
+    var STATS_TABS = [["overview", "Vue d'ensemble"], ["split", "Répartition"], ["ex", "Exercices"]];
+    var STATS_ALERT_NAMES = { "short": "Écourté", "long": "Dépasse le prévu", tiny: "Très court", stagnant: "Tempo bloqué", regress: "Tempo en recul", dormant: "En pause", dominant: "Prend beaucoup de temps" };
+    // Gardés tant que l'appli est ouverte (au rechargement : 28 derniers jours, Vue d'ensemble).
+    var statsSpec = "28", statsTab = "overview", statsSetOpen = false;
+    var statsPickSel = null, statsHeatSel = "", statsScrollMem = null, statsHeatMem = null; // date ouverte dans le graphique / dans la carte, positions de défilement
+    var statsSplitBy = "chapter", statsOpen = {}, statsExFilter = "all", statsExSort = "alerts", statsExMode = ""; // statsOpen : lignes, cartes et listes dépliées ; statsExMode : "tempo" | "dur"
+    var statsDraw = null, statsPageRo = null; // redessine la page affichée (null : la page n'est pas à l'écran)
+    function statsRefresh() { if (statsDraw) statsDraw(); }
+
+    function stEl(tag, cls, text, parent) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+    function stBtn(label, cls, fn, fk) { var b = stEl("button", cls, label); b.type = "button"; if (fk) b.dataset.fk = fk; b.addEventListener("click", fn); return b; }
+    // Carte : un titre (et, à droite, une légende ou une bascule), puis son contenu.
+    function stSection(box, title, side) {
+        var card = stEl("section", "st-card", null, box), h = stEl("div", "gs-stat-title", null, card);
+        stEl("h3", "", title, h);
+        if (side) h.appendChild(side);
+        return stEl("div", "gs-stat-block", null, card);
     }
-    // hi = donnée importante : affichée en vert clair ; le reste est en gris clair
-    function stRow(parent, left, right, pct, hi) {
-        var r = document.createElement("div"); r.className = "gs-stat-row" + (hi ? " st-top" : "");
-        if (pct !== undefined) { var bar = document.createElement("span"); bar.className = "gs-stat-bar"; bar.style.width = Math.max(2, pct) + "%"; r.appendChild(bar); }
-        var l = document.createElement("span"); l.className = "gs-stat-l"; l.textContent = left;
-        var v = document.createElement("span"); v.className = "gs-stat-r"; v.textContent = right;
-        r.appendChild(l); r.appendChild(v); parent.appendChild(r); return r;
+    // Ligne : texte à gauche, valeur à droite, barre proportionnelle en fond (pct).
+    function stRow(parent, left, right, pct) {
+        var r = stEl("div", "gs-stat-row", null, parent);
+        if (pct !== undefined) stEl("span", "gs-stat-bar", null, r).style.width = Math.max(1, pct) + "%";
+        stEl("span", "gs-stat-l", left, r); stEl("span", "gs-stat-r", right, r);
+        return r;
     }
-    function stBtn(label, cls, fn) { var b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label; b.addEventListener("click", fn); return b; }
+    // Info-bulles des graphiques : une seule par page, à la souris (au doigt, toucher ouvre le détail).
+    function statsTips(page) {
+        var tip = stEl("div", "st-tip", null, page); tip.hidden = true;
+        function hide() { tip.hidden = true; }
+        page.addEventListener("pointermove", function (e) {
+            if (e.pointerType === "touch") return;
+            var plot = e.target.closest("svg"), el = e.target.closest("[data-tip]"), text = el ? el.getAttribute("data-tip") : plot && plot._tipAt ? plot._tipAt(e) : "";
+            if (!text) { hide(); return; }
+            tip.textContent = text; tip.hidden = false;
+            var pr = page.getBoundingClientRect(), x = e.clientX - pr.left + 14, w = tip.offsetWidth;
+            tip.style.left = (x + w > pr.width ? Math.max(0, x - w - 28) : x) + "px";
+            tip.style.top = Math.max(0, e.clientY - pr.top - tip.offsetHeight - 10) + "px";
+        });
+        page.addEventListener("pointerleave", hide);
+        page.addEventListener("pointerdown", hide);
+        return hide;
+    }
+    function openStatistics() {
+        var inst = getActiveInstrument(); if (!inst) return;
+        if (closeActiveModal) closeActiveModal();
+        closeFolderMenu();
+        clearFilters();
+        setNavPath(inst, [STATS_ID]);
+        render();
+        try { window.scrollTo(0, 0); } catch (e) {}
+    }
+
+    // La page : titre, réglages (repliés), onglets et période restent en place ; seul le contenu est redessiné (statsDraw).
+    function renderStatsPage() {
+        $contentHeading.innerHTML = ""; $contentHeading.hidden = true;
+        $folderContainer.innerHTML = "";
+        var wrap = stEl("div", "stats-wrap", null, $folderContainer), page = stEl("div", "stats-page", null, wrap);
+        var hideTip = statsTips(wrap);
+
+        var head = stEl("div", "st-head", null, page);
+        stEl("h2", "", "Statistiques", head);
+        var acts = stEl("div", "gs-head-actions", null, head);
+        [["cal", GS_ICON_CAL, "Calendrier", function () { openSessionCalendar({}); }], ["hist", GS_ICON_HIST, "Historique", function () { openSessionHistory(); }], ["set", GEAR_ICON_SVG, "Réglages des statistiques", function () { statsSetOpen = !statsSetOpen; syncSettings(); }]].forEach(function (it) {
+            var b = stBtn("", "gs-icon-btn st-act-" + it[0], it[3]); b.innerHTML = it[1]; b.title = it[2]; b.setAttribute("aria-label", it[2]); acts.appendChild(b);
+        });
+        var gear = acts.lastChild;
+
+        // --- réglages : début des statistiques, exercices déplacés
+        var set = stEl("section", "st-card st-settings", null, page); set.setAttribute("aria-label", "Réglages des statistiques");
+        var s1 = stEl("div", "st-set-row", null, set), l1 = stEl("label", "st-set-l", "Compter à partir du", s1);
+        var since = stEl("input", "st-since-in", null, l1); since.type = "date"; since.setAttribute("aria-label", "Début des statistiques");
+        since.addEventListener("change", function () { if (!since.value) return; statsRules().since = since.value; save(); statsRefresh(); refreshStatsBadge(); });
+        var auto = stBtn("Automatique", "btn-ghost st-since-auto", function () { statsRules().since = ""; save(); statsRefresh(); refreshStatsBadge(); }); auto.title = "Reprendre le premier jour où une séance a été enregistrée"; s1.appendChild(auto);
+        stEl("div", "st-hint", "Les jours d'avant ne comptent ni dans les totaux, ni dans les moyennes, ni dans les graphiques.", s1);
+        var s2 = stEl("div", "st-set-row", null, set), l2 = stEl("label", "st-set-l", "Quand un exercice change de chapitre", s2);
+        var policy = stEl("select", "st-policy-sel", null, l2); policy.setAttribute("aria-label", "Exercice déplacé");
+        [["ask", "me demander"], ["history", "ses anciennes séances restent dans l'ancien chapitre"], ["follow", "toutes ses séances passent dans le nouveau"]].forEach(function (o) { policy.appendChild(new Option(o[1], o[0])); });
+        policy.addEventListener("change", function () { statsRules().movePolicy = policy.value; save(); statsRefresh(); refreshStatsBadge(); });
+        function syncSettings() {
+            set.hidden = !statsSetOpen; gear.setAttribute("aria-expanded", statsSetOpen ? "true" : "false"); gear.classList.toggle("active", statsSetOpen);
+            var rules = statsRules(), floor = statsFloor(statsLog());
+            if (document.activeElement !== since) since.value = floor ? calKey(new Date(floor)) : "";
+            since.max = calKey(new Date());
+            auto.hidden = !rules.since; policy.value = rules.movePolicy;
+        }
+
+        // --- onglets et période, sur une ligne
+        var tools = stEl("div", "st-tools", null, page), tabs = stEl("div", "st-tabs", null, tools), per = stEl("div", "st-period", null, tools);
+        tabs.setAttribute("role", "tablist");
+        tabsInOrder("stats", STATS_TABS, function (t) { return t[0]; }).forEach(function (t) {
+            var b = stBtn(t[1], "st-tab", function () { statsTab = t[0]; statsRefresh(); });
+            b.dataset.tab = b.dataset.reorderId = t[0]; b.setAttribute("role", "tab"); tabs.appendChild(b);
+        });
+        tabsSortable(tabs, "stats", ".st-tab");
+        function setSpec(spec) { if (!spec) return; statsSpec = spec; statsHeatSel = ""; statsRefresh(); }
+        function arrow(sign, older) { var b = stBtn(sign, "btn-ghost st-step", function () { setSpec(statsSpecStep(statsSpec, older, Date.now())); }); b.title = older ? "Période d'avant" : "Période d'après"; b.setAttribute("aria-label", b.title); return b; }
+        var older = arrow("‹", true), newer = arrow("›", false);
+        var sel = stEl("select", "gs-stats-period"), extra = new Option("", "other"); sel.setAttribute("aria-label", "Période");
+        STATS_PERIODS.forEach(function (g) { var og = document.createElement("optgroup"); og.label = g[0]; g[1].forEach(function (o) { og.appendChild(new Option(o[1], o[0])); }); sel.appendChild(og); });
+        sel.addEventListener("change", function () { if (sel.value !== "other") setSpec(sel.value === "day" ? "day:" + calKey(new Date()) : sel.value); });
+        var dayIn = stEl("input", "gs-stats-day"); dayIn.type = "date"; dayIn.setAttribute("aria-label", "Jour");
+        dayIn.addEventListener("change", function () { if (/^\d{4}-\d{2}-\d{2}$/.test(dayIn.value) && dayIn.value <= calKey(new Date())) setSpec("day:" + dayIn.value); });
+        var line = stEl("div", "st-period-line", null, per); line.appendChild(older); line.appendChild(sel); line.appendChild(newer);
+        var dates = stEl("div", "st-dates", null, per); per.appendChild(dayIn);
+        function syncTools(data) {
+            Array.prototype.forEach.call(tabs.children, function (b) {
+                var on = b.dataset.tab === statsTab; b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false");
+                if (b.dataset.tab !== "ex") return;
+                var bub = b.querySelector(".gs-tab-count"); if (bub) bub.remove();
+                if (data.unseenWarn) { bub = stEl("span", "gs-tab-count st-issue-count", String(data.unseenWarn), b); bub.title = stPlural(data.unseenWarn, "exercice") + " à surveiller, pas encore " + (data.unseenWarn > 1 ? "consultés" : "consulté"); }
+            });
+            var p = statsSpecParse(statsSpec), listed = p.key ? "day" : Array.prototype.some.call(sel.options, function (o) { return o !== extra && o.value === statsSpec; }) ? statsSpec : "other";
+            if (listed === "other") { extra.textContent = statsPeriodName(statsSpec, data.now); sel.insertBefore(extra, sel.firstChild); } else extra.remove();
+            sel.value = listed;
+            dayIn.hidden = !p.key; dates.hidden = !!p.key;
+            if (p.key) { dayIn.max = calKey(new Date(data.now)); dayIn.value = p.key; }
+            dates.textContent = !data.floor ? "" : data.range.end > data.range.start ? statsSpanLabel(data.range.start, Math.min(data.range.end - 1, data.now)) : "Avant le début des statistiques";
+            older.disabled = !data.floor || p.kind === "all" || statsPeriod(statsSpec, data.now).start <= data.floor;
+            newer.disabled = !statsSpecStep(statsSpec, false, data.now);
+        }
+
+        var body = stEl("div", "st-body gs-history-list", null, page), lastW = 0;
+        statsDraw = function () {
+            if (!page.isConnected) { statsDraw = null; return; }
+            var y = window.pageYOffset || 0, act = document.activeElement, fk = act && body.contains(act) ? act.dataset.fk : "";
+            hideTip();
+            body.style.minHeight = body.offsetHeight + "px"; // la page ne raccourcit pas pendant le dessin : on reste où on était
+            body.innerHTML = ""; lastW = page.clientWidth;
+            syncTools(renderStatsBody(body, statsSpec)); syncSettings();
+            body.style.minHeight = "";
+            if (Math.abs((window.pageYOffset || 0) - y) > 1) window.scrollTo(0, y);
+            if (fk) { var again = Array.prototype.filter.call(body.querySelectorAll("[data-fk]"), function (e) { return e.dataset.fk === fk; })[0]; if (again) again.focus({ preventScroll: true }); }
+        };
+        statsDraw();
+        // Place disponible changée (volet, métronome épinglé, rotation) : les graphiques se refont à la bonne largeur.
+        if (statsPageRo) statsPageRo.disconnect();
+        if (window.ResizeObserver) { statsPageRo = new ResizeObserver(function () {
+            if (!page.isConnected) { statsPageRo.disconnect(); return; }
+            if (Math.abs(page.clientWidth - lastW) > 8) requestAnimationFrame(function () { if (page.isConnected && Math.abs(page.clientWidth - lastW) > 8) statsRefresh(); });
+        }); statsPageRo.observe(page); }
+    }
+    function statsLog() { return logAll().filter(function (e) { return !e.instrumentId || e.instrumentId === state.activeInstrumentId; }); }
 
     // Fenêtre dont le contenu a grandi : on la rentre dans l'écran (sans écraser une position choisie à la main).
     function clampPanelToViewport(panel) {
@@ -25270,428 +25521,348 @@
         if (top > maxTop) panel.style.top = maxTop + "px";
         if (left > maxLeft) panel.style.left = maxLeft + "px";
     }
-    function renderStatsScreen(box, spec, onIssues) {
-        box.innerHTML = "";
-        var now = Date.now(), ctx = statsContext();
-        var log = logAll().filter(function (e) { return !e.instrumentId || e.instrumentId === state.activeInstrumentId; });
-        var floor = statsFloor(log), range = statsClamp(statsPeriod(spec, now), floor), first = log.length ? log[0].date : now;
+
+    // Contenu de l'onglet ouvert. Rend ce dont la barre d'outils a besoin.
+    function renderStatsBody(box, spec) {
+        var now = Date.now(), ctx = statsContext(), log = statsLog();
+        var floor = statsFloor(log), range = statsClamp(statsPeriod(spec, now), floor);
         var rows = statsRows(log, ctx), st = statsCompute(log, rows, ctx, range, now), issues = statsIssues(rows, ctx);
         var rws = rows.filter(function (r) { return r.date >= range.start && r.date < range.end; });
-        var exList = statsExerciseReport(rws, rows, now, st.totalSec);
-        var warnCount = exList.filter(function (o) { return o.warn > 0; }).length;
-        var isShort = statsIsShort(spec);
+        var exList = statsExerciseReport(rws, rows, now, st.totalSec), warned = exList.filter(function (o) { return o.warn > 0; });
+        var isShort = statsIsShort(spec), isDay = statsIsDay(spec);
         // Bulle de l'onglet Exercices : seulement les alertes pas encore consultées. On l'enlève en ouvrant l'onglet ; elle ne revient que
         // si une alerte nouvelle ou différente apparaît pour un exercice.
-        var seenAlerts = statsSeenLoad(), warnSig = function (o) { return o.alerts.filter(function (a) { return a.level === "warn"; }).map(function (a) { return a.kind; }).sort().join(","); };
-        var unseenWarn = exList.filter(function (o) { return o.warn > 0 && seenAlerts[o.key] !== warnSig(o); }).length;
-        if (statsTab === "ex" && unseenWarn) {
-            exList.forEach(function (o) { if (o.warn > 0) seenAlerts[o.key] = warnSig(o); });
-            statsSeenSave(seenAlerts);
-            unseenWarn = 0;
-        }
-        if (onIssues) onIssues(issues.length);
-        function rerender() { renderStatsScreen(box, spec, onIssues); }
-        function done(fn) { return function () { fn(); save(); rerender(); refreshStatsBadge(); }; }
+        var seen = statsSeenLoad(), sigOf = function (o) { return o.alerts.filter(function (a) { return a.level === "warn"; }).map(function (a) { return a.kind; }).sort().join(","); };
+        var unseen = warned.filter(function (o) { return seen[o.key] !== sigOf(o); });
+        if (statsTab === "ex" && unseen.length) { unseen.forEach(function (o) { seen[o.key] = sigOf(o); }); statsSeenSave(seen); unseen = []; }
+        var later = []; // graphiques : dessinés une fois toutes les cartes posées (leur largeur est alors connue)
+        function done(fn) { return function () { fn(); save(); statsRefresh(); refreshStatsBadge(); }; }
+        function toggle(key) { return function () { if (suppressNextClick) { suppressNextClick = false; return; } statsOpen[key] = !statsOpen[key]; statsRefresh(); }; }
+        function empty(parent, text) { return stEl("div", "gs-empty", text, parent); }
         // Clic droit (appui long) sur un exercice des statistiques : l'ouvrir dans son dossier, le renommer…
         function bindExMenu(el, exId) {
             var f = exId && exId.indexOf("t:") !== 0 ? findExerciseById(exId) : null;
             if (!f) return;
             el.classList.add("st-has-menu");
-            bindContextGesture(el, function (x, y) { openExerciseMenu(x, y, f.ex, f.folder, { reveal: true, after: rerender }); }, { selfButton: true });
+            bindContextGesture(el, function (x, y) { openExerciseMenu(x, y, f.ex, f.folder, { reveal: true, after: statsRefresh }); }, { selfButton: true });
         }
-
-        // --- barre de sous-onglets
-        var bar = document.createElement("div"); bar.className = "st-tabs"; bar.setAttribute("role", "tablist");
-        tabsInOrder("stats", STATS_TABS, function (t) { return t[0]; }).forEach(function (t) {
-            var b = document.createElement("button"); b.type = "button"; b.className = "st-tab" + (statsTab === t[0] ? " active" : ""); b.dataset.tab = t[0]; b.dataset.reorderId = t[0];
-            b.setAttribute("role", "tab"); b.setAttribute("aria-selected", statsTab === t[0] ? "true" : "false"); b.textContent = t[1];
-            if (t[0] === "ex" && unseenWarn) { var bub = document.createElement("span"); bub.className = "gs-tab-count st-issue-count"; bub.textContent = String(unseenWarn); bub.title = unseenWarn + " exercice(s) à surveiller, pas encore consultés"; b.appendChild(bub); }
-            b.addEventListener("click", function () { statsTab = t[0]; rerender(); });
-            bar.appendChild(b);
-        });
-        tabsSortable(bar, "stats", ".st-tab");
-        box.appendChild(bar);
-
-        // Détail par chapitre, premier sous-dossier et exercice : où est passé le temps.
-        function renderTree(parent, rwsX, title) {
-            var tree = statsThemeTree(rwsX), treeTotal = 0; tree.forEach(function (t) { treeTotal += t.sec; });
-            var sd = stSection(parent, title);
-            tree.forEach(function (t, ti) {
-                var tr = stRow(sd, t.name, gsFmtMin(t.sec) + " · " + (treeTotal ? Math.round(t.sec * 100 / treeTotal) : 0) + " %", treeTotal ? t.sec * 100 / treeTotal : 0, ti === 0);
-                tr.classList.add("st-tree-theme");
-                t.subList.forEach(function (sb) {
-                    var lvl = 1;
-                    if (sb.name) { var sr = stRow(sd, sb.name, gsFmtMin(sb.sec)); sr.classList.add("st-tree-sub"); lvl = 2; }
-                    sb.exList.forEach(function (e) {
-                        var er = stRow(sd, e.title, gsFmtMin(e.sec) + (e.n > 1 ? " · " + e.n + "×" : ""));
-                        er.classList.add("st-tree-ex", "st-tree-lv" + lvl);
-                        bindExMenu(er, e.key);
-                    });
+        // Couleurs des chapitres et des dossiers : attribuées d'après TOUT le journal, pour ne pas changer d'une période à l'autre.
+        function colorsFor(by, list) {
+            var all = statsThemeTree(rows); if (by === "folder") all = statsFolderList(all);
+            return statsColorMap(all.map(function (x) { return x.key; }), list.slice(0, STATS_SLICES + (list.length === STATS_SLICES + 1 ? 1 : 0)).map(function (x) { return x.key; }),
+                function (k) { return by === "chapter" && ctx.chapters[k] ? ctx.chapters[k].color : null; });
+        }
+        // Une ligne par chapitre (ou par dossier) : pastille, part, barre ; elle se déplie sur ses dossiers et ses exercices.
+        function splitRows(parent, list, scope, colorOf, limit) {
+            var max = list.length ? list[0].sec : 1, all = statsOpen[scope + ":all"], cut = limit && list.length > limit + 1, shown = cut && !all ? list.slice(0, limit) : list;
+            function exRow(kids, e, lvl) { var er = stRow(kids, e.title, gsFmtMin(e.sec) + (e.n > 1 ? " · " + e.n + "×" : "")); er.classList.add("st-tree-ex", "st-tree-lv" + lvl); bindExMenu(er, e.key); }
+            shown.forEach(function (t) {
+                var key = scope + ":" + t.key, open = !!statsOpen[key], w = stEl("div", "st-sp" + (open ? " open" : ""), null, parent), color = colorOf(t.key);
+                var b = stBtn("", "st-sp-row", toggle(key), key); b.setAttribute("aria-expanded", open ? "true" : "false"); b.dataset.k = t.key; w.appendChild(b);
+                stEl("i", "st-sw", null, b).style.background = color;
+                var n = stEl("span", "st-sp-n", t.name, b); if (t.chapter) stEl("small", "", t.chapter, n);
+                var v = stEl("span", "st-sp-v", null, b); stEl("strong", "", stPct(t.sec, list.total), v); stEl("span", "", gsFmtMin(t.sec), v);
+                var ch = stEl("span", "st-chev", null, b); ch.innerHTML = CHEVRON_ICON_SVG;
+                var tr = stEl("span", "st-sp-track", null, b), fill = stEl("span", "", null, tr); fill.style.width = Math.max(1, t.sec * 100 / max) + "%"; fill.style.background = color;
+                if (!open) return;
+                var kids = stEl("div", "st-sp-kids", null, w);
+                if (t.exList) t.exList.forEach(function (e) { exRow(kids, e, 1); });
+                else t.subList.forEach(function (sb) {
+                    if (sb.name) stRow(kids, sb.name, stPct(sb.sec, t.sec) + " · " + gsFmtMin(sb.sec)).classList.add("st-tree-sub");
+                    sb.exList.forEach(function (e) { exRow(kids, e, sb.name ? 2 : 1); });
                 });
             });
+            if (cut) parent.appendChild(stBtn(all ? "Voir moins" : "Voir les " + (list.length - limit) + " autres", "btn-ghost st-more", toggle(scope + ":all"), scope + ":all"));
         }
-        // Détail d'une barre du graphique (un jour, une semaine ou un mois) : les séances et, dans chacune, les exercices travaillés
-        // (chapitre, temps, tempo), puis la répartition par chapitre.
-        function renderPick(pickBox, item, bk) {
-            pickBox.innerHTML = "";
-            pickBox.hidden = !item;
-            if (!item) return;
-            var recs = item.recs.slice().sort(function (a, b) { return a.date - b.date; });
-            var rwsB = rows.filter(function (r) { return r.date >= Math.max(item.t, floor) && r.date < item.end && r.sec > 0; });
-            var exKeys = {}; rwsB.forEach(function (r) { exKeys[r.exKey] = true; });
-            var nEx = Object.keys(exKeys).length;
-            var head = document.createElement("div"); head.className = "st-pick-head";
-            var ht = document.createElement("strong"); ht.textContent = histPeriodOf(item.t, bk.mode).label;
-            var hs = document.createElement("span"); hs.className = "st-pick-sum";
-            hs.textContent = recs.length ? gsFmtMin(item.sec) + " · " + recs.length + " séance" + (recs.length > 1 ? "s" : "") + " · " + nEx + " exercice" + (nEx > 1 ? "s" : "") : "Aucune séance";
-            var hx = stBtn("✕", "btn-ghost st-pick-close", function () { statsPickSel = null; if (pickBox._chart) pickBox._chart.select(-1); renderPick(pickBox, null, bk); });
-            hx.title = "Fermer le détail"; hx.setAttribute("aria-label", "Fermer le détail");
-            head.appendChild(ht); head.appendChild(hs); head.appendChild(hx);
-            pickBox.appendChild(head);
-            if (!recs.length) return;
-            var sb2 = stSection(pickBox, "Séances et exercices");
+        // Les séances d'un jour ou d'une période, chacune avec ses exercices (temps, tempo) et son crayon pour la corriger.
+        function sessionRows(parent, recs, withDate) {
             recs.forEach(function (r) {
-                var when = (bk.mode === "day" ? "" : statsShortDate(r.date) + " · ") + statsHour(r.date);
-                var sr = stRow(sb2, when + " · " + logRecName(r), gsFmtMin(r.totalSec || 0));
-                sr.classList.add("st-tree-sess");
-                rwsB.filter(function (x) { return x.rec === r; }).forEach(function (x) {
+                var name = logRecName(r), when = (withDate ? statsShortDate(r.date) + " · " : "") + statsHour(r.date);
+                var sr = stRow(parent, when + " · " + name, gsFmtMin(r.totalSec || 0)); sr.classList.add("st-tree-sess");
+                var ed = stBtn("", "btn-ghost st-edit", function () { statsEditRecord(r.id); }, "edit:" + r.id); ed.innerHTML = PENCIL_ICON_SVG;
+                ed.title = "Corriger cette séance (durées, tempos, exercices)"; ed.setAttribute("aria-label", "Corriger la séance « " + name + " » de " + statsHour(r.date)); sr.appendChild(ed);
+                stepsOf(r).forEach(function (x) {
                     var tempo = x.bpmMax && x.tempoGoal !== false ? " · " + (x.bpmFirst && x.bpmFirst !== x.bpmMax ? x.bpmFirst + " → " : "") + x.bpmMax + " BPM" : "";
-                    var er = stRow(sb2, x.title, gsFmtMin(x.sec) + tempo);
-                    er.classList.add("st-tree-ex", "st-tree-lv1");
-                    var path = x.chapterName + (x.subName ? " › " + x.subName : "");
-                    if (path) { var sm = document.createElement("small"); sm.className = "st-tree-path"; sm.textContent = path; er.querySelector(".gs-stat-l").appendChild(sm); }
+                    var er = stRow(parent, x.title, gsFmtMin(x.sec) + tempo); er.classList.add("st-tree-ex", "st-tree-lv1");
+                    stEl("small", "st-tree-path", x.chapterName + (x.subName ? " › " + x.subName : ""), er.querySelector(".gs-stat-l"));
                     bindExMenu(er, x.exKey);
                 });
             });
-            if (rwsB.length) renderTree(pickBox, rwsB, "Par chapitre");
+        }
+        function stepsOf(rec) { return rows.filter(function (x) { return x.rec === rec && x.sec > 0; }); }
+        function addPastButton(dayKey, label) { return stBtn(label || "＋ Ajouter une séance faite ce jour-là", "btn-ghost st-add-past", function () { openManualSession({ dateKey: dayKey, afterClose: statsRefresh }); }, "add:" + dayKey); }
+        // Détail d'une barre du graphique (un jour, une semaine, un mois) ou d'une case de la carte : les séances, puis la répartition par chapitre.
+        function renderPick(pick, item, mode, onClose) {
+            pick.innerHTML = ""; pick.hidden = !item;
+            if (!item) return;
+            var recs = item.recs.slice().sort(function (a, b) { return a.date - b.date; });
+            var rwsB = rows.filter(function (r) { return r.date >= Math.max(item.t, floor) && r.date < item.end && r.sec > 0; }), keys = {};
+            rwsB.forEach(function (r) { keys[r.exKey] = true; });
+            var head = stEl("div", "st-pick-head", null, pick);
+            stEl("strong", "", histPeriodOf(item.t, mode).label, head);
+            stEl("span", "st-pick-sum", recs.length ? gsFmtMin(item.sec) + " · " + stPlural(recs.length, "séance") + " · " + stPlural(Object.keys(keys).length, "exercice") : "Aucune séance", head);
+            var x = stBtn("✕", "btn-ghost st-pick-close", onClose); x.title = "Fermer le détail"; x.setAttribute("aria-label", x.title); head.appendChild(x);
+            if (!recs.length) { if (mode === "day") pick.appendChild(addPastButton(calKey(new Date(item.t)))); return; }
+            sessionRows(stEl("div", "gs-stat-block", null, pick), recs, mode !== "day");
+            if (!rwsB.length) return;
+            var tree = statsThemeTree(rwsB); stEl("div", "st-sub-title", "Par chapitre", pick);
+            splitRows(stEl("div", "gs-stat-block", null, pick), tree, "pick", colorsFor("chapter", tree));
         }
 
-        // ============ APERÇU : l'essentiel ============
+        // ============ VUE D'ENSEMBLE ============
         function tabOverview() {
             if (issues.length) renderIssues();
-            if (!st.sessions) { var none = document.createElement("div"); none.className = "gs-empty"; none.textContent = "Pas encore de session enregistrée sur cette période. Les statistiques se remplissent au fil des sessions que tu enregistres (10 min minimum)."; box.appendChild(none); }
-            var pv = range.compare ? statsCompute(log, rows, ctx, range.compare, now) : null;
-            var hasPrev = pv && pv.sessions > 0;
-            var tiles = document.createElement("div"); tiles.className = "st-tiles";
-            var rNow = st.ratio === null ? null : Math.round(st.ratio * 100), rPrev = hasPrev && pv.ratio !== null ? Math.round(pv.ratio * 100) : null;
-            var tileList = isShort ?
-                // un jour ou 3 jours : pas de moyenne par semaine, mais le nombre d'exercices et ce qui a été fait
-                [["Temps total", gsFmtMin(st.totalSec), true, hasPrev ? stDeltaPct(st.totalSec, pv.totalSec) : ""],
-                 ["Sessions", String(st.sessions), false, hasPrev ? stDeltaAbs(st.sessions, pv.sessions, "") : ""],
-                 ["Exercices", String(st.top.length), false, hasPrev ? stDeltaAbs(st.top.length, pv.top.length, "") : ""],
-                 spec === "3" ? ["Jours pratiqués", st.activeDays + " / " + st.periodDays, false, hasPrev ? stDeltaAbs(st.activeDays, pv.activeDays, "j") : ""]
-                              : ["Durée moyenne", st.sessions ? gsFmtMin(st.avgSessionSec) : "–", false, hasPrev ? stDeltaPct(st.avgSessionSec, pv.avgSessionSec) : ""]] :
-                [["Temps total", gsFmtMin(st.totalSec), true, hasPrev ? stDeltaPct(st.totalSec, pv.totalSec) : ""],
-                 ["Sessions", String(st.sessions), false, hasPrev ? stDeltaAbs(st.sessions, pv.sessions, "") : ""],
-                 ["Jours pratiqués", st.activeDays + " / " + st.periodDays, false, hasPrev ? stDeltaAbs(st.activeDays, pv.activeDays, "j") : ""],
-                 ["Moyenne / semaine", gsFmtMin(st.avgPerWeekSec), true, hasPrev ? stDeltaPct(st.avgPerWeekSec, pv.avgPerWeekSec) : ""],
-                 ["Durée moyenne", st.sessions ? gsFmtMin(st.avgSessionSec) : "–", false, hasPrev ? stDeltaPct(st.avgSessionSec, pv.avgSessionSec) : ""],
-                 ["Réel / prévu", rNow === null ? "–" : rNow + " %", false, rNow !== null && rPrev !== null ? stDeltaAbs(rNow, rPrev, "pts") : ""]];
-            tileList.forEach(function (t) {
-                    var el = document.createElement("div"); el.className = "st-tile" + (t[2] ? " st-tile-hi" : "");
-                    var v = document.createElement("div"); v.className = "st-tile-v"; v.textContent = t[1];
-                    var l = document.createElement("div"); l.className = "st-tile-l"; l.textContent = t[0];
-                    el.appendChild(v); el.appendChild(l);
-                    if (t[3]) { var d = document.createElement("div"); d.className = "st-tile-d" + (t[3].charAt(0) === "▲" ? " st-up" : ""); d.textContent = t[3].replace(/\s+$/, ""); el.appendChild(d); }
-                    tiles.appendChild(el);
-                });
-            var s0 = stSection(box, "Chiffres clés"); s0.appendChild(tiles);
-            if (range.compare) {
-                var cc = document.createElement("div"); cc.className = "st-caption st-compare";
-                cc.textContent = hasPrev ? (/^aux /.test(range.compare.label) ? "Comparé " : "Comparé à ") + range.compare.label : (range.compare.none || "Aucune séance en " + range.compare.label) + " : pas de comparaison possible.";
-                s0.appendChild(cc);
-            }
-            var sn = document.createElement("div"); sn.className = "st-since";
-            var snl = document.createElement("label"); snl.className = "st-since-l"; snl.textContent = "Statistiques comptées à partir du ";
-            var snIn = document.createElement("input"); snIn.type = "date"; snIn.className = "st-since-in"; snIn.setAttribute("aria-label", "Début des statistiques");
-            snIn.value = floor ? calKey(new Date(floor)) : ""; snIn.max = calKey(new Date(now));
-            snIn.title = "Les jours avant cette date ne sont pas comptés : ni les jours sans pratique, ni les moyennes, ni les graphiques";
-            snIn.addEventListener("change", function () { if (!snIn.value) return; statsRules().since = snIn.value; save(); rerender(); });
-            snl.appendChild(snIn); sn.appendChild(snl);
-            if (statsRules().since) { var snAuto = stBtn("Automatique", "btn-ghost st-since-auto", function () { statsRules().since = ""; save(); rerender(); }); snAuto.title = "Reprendre le premier jour où une séance a été enregistrée"; sn.appendChild(snAuto); }
-            s0.appendChild(sn);
+            if (!st.sessions) {
+                var none = stEl("section", "st-card st-none", null, box); stEl("strong", "", log.length ? "Aucune séance sur cette période" : "Pas encore de séance enregistrée", none);
+                empty(none, log.length ? "Les flèches ‹ › remontent dans le temps ; « Tout » montre l'ensemble." : "Les statistiques se remplissent au fil des séances que tu enregistres (10 min minimum).");
+                if (isDay && (range.end > range.start || !statsRules().since) || !log.length) none.appendChild(addPastButton(calKey(new Date(isDay ? statsPeriod(spec, now).start : now)), isDay ? "" : "＋ Ajouter une séance déjà faite"));
+            } else { renderTiles(); renderHighlights(); }
             if (isShort && st.sessions) {
-                renderTree(box, rws, "Détail par chapitre");
-                // Séances de la période, la plus récente en premier
-                var ss = stSection(box, "Séances");
-                st.recs.slice().reverse().forEach(function (r) {
-                    var row = stRow(ss, (spec === "3" ? statsShortDate(r.date) + " · " : "") + statsHour(r.date) + " · " + logRecName(r), gsFmtMin(r.totalSec || 0));
-                    row.classList.add("st-tree-sess");
-                });
+                var side = document.createElement("span"); // séances de la période, la plus récente en premier
+                side.className = "st-side"; side.textContent = stPlural(st.top.length, "exercice");
+                sessionRows(stSection(box, "Séances", side), st.recs.slice().reverse(), !isDay);
+                var tree = statsThemeTree(rws); if (tree.length) splitRows(stSection(box, "Par chapitre"), tree, "short", colorsFor("chapter", tree));
             }
-            if (st.sessions && !(isShort && spec !== "3")) {
-                var sb = stSection(box, "Temps de pratique dans le temps");
-                var buildTimeChart = function () {
-                    var bk = statsBuckets(log, range, now, floor);
-                    var memKey = spec + "|" + bk.mode + "|" + floor;
-                    var pickBox = document.createElement("div"); pickBox.className = "st-pick"; pickBox.hidden = true;
-                    var pickIndex = function (t) { for (var q = 0; q < bk.items.length; q++) if (bk.items[q].t === t) return q; return -1; };
-                    var chart = statsBarChart(bk, {
-                        viewW: sb.clientWidth || box.clientWidth || 560,
-                        scrollLeft: statsScrollMem && statsScrollMem.key === memKey ? statsScrollMem.left : null,
-                        onScroll: function (left) { statsScrollMem = { key: memKey, left: left }; },
-                        onPick: function (item, i) {
-                            if (statsPickSel && statsPickSel.t === item.t && statsPickSel.mode === bk.mode) { statsPickSel = null; chart.select(-1); renderPick(pickBox, null, bk); return; }
-                            statsPickSel = { spec: spec, mode: bk.mode, t: item.t };
-                            chart.select(i); renderPick(pickBox, item, bk);
-                            pickBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
-                        }
-                    });
-                    pickBox._chart = chart;
-                    sb.appendChild(chart); sb.appendChild(pickBox);
-                    chart.init();
-                    if (statsPickSel && statsPickSel.spec === spec && statsPickSel.mode === bk.mode && pickIndex(statsPickSel.t) >= 0) { var qi = pickIndex(statsPickSel.t); chart.select(qi); renderPick(pickBox, bk.items[qi], bk); }
-                    else statsPickSel = null;
-                };
-                // Le graphique a besoin de la largeur de la page (barres, défilement calé à droite) : à l'ouverture de la fenêtre, cet écran est construit avant
-                // d'être posé dans la page (largeur 0, position de défilement sans effet : le tracé restait calé à gauche, flèches éteintes). On attend alors
-                // qu'il soit posé ; aux affichages suivants (période, onglet) la page est déjà là et le graphique se construit tout de suite.
-                if (sb.clientWidth) buildTimeChart();
-                else {
-                    var chartTries = 0;
-                    requestAnimationFrame(function chartWhenLaidOut() {
-                        if (sb.parentNode !== box) return; // l'écran a été refait entre-temps
-                        if ((!sb.isConnected || !sb.clientWidth) && chartTries++ < 30) { requestAnimationFrame(chartWhenLaidOut); return; }
-                        buildTimeChart();
-                    });
-                }
-            }
-            if (warnCount) {
-                var al = document.createElement("div"); al.className = "st-teaser";
-                var at = document.createElement("span"); at.textContent = warnCount + " exercice" + (warnCount > 1 ? "s" : "") + " à surveiller (durées, tempo) — détail et conseils dans l'onglet Exercices.";
-                al.appendChild(at); al.appendChild(stBtn("Voir", "btn-ghost", function () { statsTab = "ex"; statsExFilter = "alerts"; rerender(); }));
-                box.appendChild(al);
-            }
+            if (log.length && !isDay && range.end > range.start) renderTimeChart();
+            if (log.length && !isShort) renderHeat();
+            renderPlanned();
         }
+        // Le chiffre qui compte en grand, les autres à côté.
+        function renderTiles() {
+            var pv = range.compare ? statsCompute(log, rows, ctx, range.compare, now) : null, hasPrev = pv && pv.sessions > 0;
+            var perDay = gsFmtMin(st.totalSec / st.periodDays) + " par jour", ratio = st.ratio === null ? null : Math.round(st.ratio * 100), prevRatio = hasPrev && pv.ratio !== null ? Math.round(pv.ratio * 100) : null;
+            var tiles = stEl("div", "st-tiles", null, box);
+            function tile(label, value, delta, sub, o) {
+                o = o || {};
+                var t = stEl("div", "st-tile" + (o.hero ? " st-tile-hi" : ""), null, tiles); if (o.title) t.title = o.title;
+                stEl("div", "st-tile-l", label, t);
+                var line = stEl("div", "st-tile-line", null, t), v = stEl("div", "st-tile-v", null, line);
+                value.split(/(\d+)/).forEach(function (part) { if (part) stEl(/\d/.test(part) ? "span" : "small", "", part, v); });
+                if (delta) stEl("div", "st-tile-d" + (delta.charAt(0) === "▲" ? " st-up" : ""), delta, line);
+                if (o.meter !== undefined) stEl("span", "", null, stEl("div", "st-meter", null, t)).style.width = Math.min(100, Math.round(o.meter * 100)) + "%";
+                if (sub) stEl("div", "st-tile-s", sub, t);
+            }
+            tile("Temps de pratique", gsFmtMin(st.totalSec), hasPrev ? stDeltaPct(st.totalSec, pv.totalSec) : "", isDay ? "" : "en moyenne " + perDay + (isShort ? "" : " · " + gsFmtMin(st.avgPerWeekSec) + " par semaine"), { hero: true, title: isDay ? "" : "Moyennes sur tous les jours de la période, y compris ceux sans pratique" });
+            if (!isDay) tile("Jours pratiqués", st.activeDays + " / " + st.periodDays, hasPrev ? stDeltaAbs(st.activeDays, pv.activeDays, "j") : "", "", { meter: st.activeDays / st.periodDays });
+            tile("Séances", String(st.sessions), hasPrev ? stDeltaAbs(st.sessions, pv.sessions) : "", st.sessions > 1 ? gsFmtMin(st.avgSessionSec) + " en moyenne" : "");
+            if (isShort) tile("Exercices", String(st.top.length), hasPrev ? stDeltaAbs(st.top.length, pv.top.length) : "", "");
+            else if (ratio !== null) tile("Temps prévu tenu", ratio + " %", prevRatio !== null ? stDeltaAbs(ratio, prevRatio, "pts") : "", "sessions guidées", { meter: st.ratio, title: "Temps réellement passé, rapporté au temps prévu dans les sessions guidées" });
+            if (range.compare) stEl("div", "st-caption st-compare", hasPrev ? (/^aux /.test(range.compare.label) ? "Comparé " : "Comparé à ") + range.compare.label : (range.compare.none || "Aucune séance en " + range.compare.label) + " : pas de comparaison possible.", box);
+        }
+        // À retenir : trois raccourcis vers le détail, seulement s'il y a quelque chose à dire.
+        function renderHighlights() {
+            var best = exList.filter(function (o) { return o.tempoGoal && o.delta > 0; }).sort(function (a, b) { return b.delta - a.delta; })[0], cards = [];
+            if (st.top.length > 1) cards.push(["top", "Le plus travaillé", st.top[0].label, "", function () { statsTab = "split"; }]);
+            if (best) cards.push(["gain", "Plus belle progression", best.title, "+" + best.delta + " BPM", function () { statsTab = "ex"; statsExMode = "tempo"; statsExFilter = "all"; statsExSort = "gain"; }]);
+            if (warned.length) {
+                var kinds = {}; warned.forEach(function (o) { o.alerts.forEach(function (a) { if (a.level === "warn") kinds[STATS_ALERT_NAMES[a.kind].toLowerCase()] = true; }); });
+                cards.push(["warn", "À surveiller", stPlural(warned.length, "exercice"), Object.keys(kinds).join(", "), function () { statsTab = "ex"; statsExFilter = "alerts"; if (!warned.some(function (o) { return o.tempoGoal === (statsExMode !== "dur"); })) statsExMode = warned[0].tempoGoal ? "tempo" : "dur"; }]);
+            }
+            if (!cards.length) return;
+            var wrap = stEl("div", "st-hls", null, box);
+            cards.forEach(function (c) {
+                var b = stBtn("", "st-hl st-hl-" + c[0], function () { c[4](); statsRefresh(); window.scrollTo(0, 0); }, "hl:" + c[0]); wrap.appendChild(b);
+                stEl("span", "st-hl-l", c[1], b); stEl("span", "st-hl-v", c[2], b); if (c[3]) stEl("span", "st-hl-s", c[3], b);
+                stEl("span", "st-chev", null, b).innerHTML = CHEVRON_ICON_SVG;
+            });
+        }
+        function renderTimeChart() {
+            var bk = statsBuckets(log, range, now, floor), memKey = spec + "|" + bk.mode + "|" + floor, avg = null;
+            if (bk.avgSec > 0) { avg = stEl("span", "st-side"); stEl("i", "st-dash", null, avg); avg.appendChild(document.createTextNode("moyenne : " + gsFmtMin(bk.avgSec) + " par " + bk.unit)); }
+            var sb = stSection(box, { day: "Jour par jour", week: "Semaine par semaine", month: "Mois par mois" }[bk.mode], avg), pick = stEl("div", "st-pick"); pick.hidden = true;
+            later.push(function () {
+                function close() { statsPickSel = null; chart.select(-1); renderPick(pick, null); }
+                var chart = statsBarChart(bk, {
+                    viewW: sb.clientWidth, scrollLeft: statsScrollMem && statsScrollMem.key === memKey ? statsScrollMem.left : null,
+                    onScroll: function (left) { statsScrollMem = { key: memKey, left: left }; },
+                    onPick: function (item, i, byKey) {
+                        if (!byKey && statsPickSel && statsPickSel.t === item.t) { close(); return; }
+                        statsPickSel = { spec: spec, mode: bk.mode, t: item.t };
+                        chart.select(i); renderPick(pick, item, bk.mode, close);
+                        if (!byKey) pick.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                    }
+                });
+                sb.appendChild(chart); sb.appendChild(pick);
+                chart.init();
+                var qi = -1; if (statsPickSel && statsPickSel.spec === spec && statsPickSel.mode === bk.mode) bk.items.forEach(function (it, i) { if (it.t === statsPickSel.t) qi = i; });
+                if (qi >= 0) { chart.select(qi); renderPick(pick, bk.items[qi], bk.mode, close); } else { statsPickSel = null; stEl("div", "st-hint", "Touche une barre pour voir les séances et les exercices.", sb); }
+            });
+        }
+        function renderHeat() {
+            var lg = stEl("span", "st-side st-legend", "moins"); for (var i = 0; i <= 4; i++) stEl("i", "st-sw st-sw" + i, null, lg); lg.appendChild(document.createTextNode("plus"));
+            var sh = stSection(cols(), "Régularité", lg), pick = stEl("div", "st-pick"); pick.hidden = true;
+            if (statsHeatWeeks(now, floor) > 24) sh.parentNode.classList.add("st-wide");
+            later.push(function () {
+                function close() { statsHeatSel = ""; heat.select(""); renderPick(pick, null); }
+                function show(k) {
+                    var d = calParse(k), end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+                    statsHeatSel = k; heat.select(k);
+                    renderPick(pick, { t: d.getTime(), end: end, sec: st.dayMap[k] || 0, recs: log.filter(function (r) { return r.date >= d.getTime() && r.date < end; }) }, "day", close);
+                }
+                var heat = statsHeatmap(st.dayMap, now, floor, { viewW: sh.clientWidth, scrollLeft: statsHeatMem, onScroll: function (left) { statsHeatMem = left; },
+                    onPick: function (k, byKey) { if (!byKey && statsHeatSel === k) { close(); return; } show(k); if (!byKey) pick.scrollIntoView({ block: "nearest", behavior: "smooth" }); } });
+                sh.appendChild(heat); sh.appendChild(pick);
+                heat.init();
+                if (statsHeatSel) show(statsHeatSel);
+            });
+        }
+        var colsBox = null;
+        function cols() { if (!colsBox) colsBox = stEl("div", "st-cols", null, box); return colsBox; } // deux cartes côte à côte s'il y a la place
+        function renderPlanned() {
+            var withPlan = st.recs.filter(function (r) { return r.plannedSec; }).slice(-10).reverse(); if (!withPlan.length) return;
+            var lg = stEl("span", "st-side st-legend"); stEl("i", "st-sw st-sw4", null, lg); lg.appendChild(document.createTextNode("réel")); stEl("i", "st-tick", null, lg); lg.appendChild(document.createTextNode("prévu"));
+            var s7 = stSection(cols(), "Sessions guidées : réel et prévu", lg), scale = 1;
+            withPlan.forEach(function (r) { scale = Math.max(scale, r.plannedSec, r.totalSec || 0); });
+            withPlan.forEach(function (r) {
+                var line = stEl("div", "st-pair", null, s7); stEl("span", "st-pair-l", statsShortDate(r.date) + " · " + logRecName(r), line);
+                var tr = stEl("span", "st-pair-track", null, line); stEl("span", "st-pair-real", null, tr).style.width = Math.round((r.totalSec || 0) / scale * 100) + "%";
+                stEl("span", "st-pair-plan", null, tr).style.left = Math.round(r.plannedSec / scale * 100) + "%";
+                stEl("span", "st-pair-r", gsFmtMin(r.totalSec || 0) + " / " + gsFmtMin(r.plannedSec) + " · " + Math.round((r.totalSec || 0) / r.plannedSec * 100) + " %", line);
+            });
+        }
+        // Exercices déplacés, supprimés ou recréés : l'appli demande à quel chapitre rattacher leurs séances. Une seule ligne, dépliable.
         function renderIssues() {
-            // une seule ligne, dépliable : l'essentiel d'abord
-            var tg = document.createElement("button"); tg.type = "button"; tg.className = "st-issues-toggle" + (statsIssuesOpen ? " open" : ""); tg.setAttribute("aria-expanded", statsIssuesOpen ? "true" : "false");
-            var tl = document.createElement("span"); tl.className = "st-issues-label"; tl.textContent = "Séances à attribuer à un chapitre";
-            var bubble = document.createElement("span"); bubble.className = "gs-tab-count st-issue-count"; bubble.textContent = String(issues.length);
-            var chev = document.createElement("span"); chev.className = "st-issues-chev"; chev.textContent = statsIssuesOpen ? "Masquer ▴" : "Voir ▾";
-            tg.appendChild(tl); tg.appendChild(bubble); tg.appendChild(chev);
-            tg.addEventListener("click", function () { statsIssuesOpen = !statsIssuesOpen; rerender(); });
-            box.appendChild(tg);
-            if (!statsIssuesOpen) return;
-            var rv = document.createElement("div"); rv.className = "gs-stat-block st-issues-list"; box.appendChild(rv);
+            var open = !!statsOpen.issues, tg = stBtn("", "st-issues-toggle" + (open ? " open" : ""), toggle("issues"), "issues"); tg.setAttribute("aria-expanded", open ? "true" : "false"); box.appendChild(tg);
+            stEl("span", "gs-tab-count st-issue-count", String(issues.length), tg); stEl("span", "st-issues-label", issues.length > 1 ? "Exercices à rattacher à un chapitre" : "Exercice à rattacher à un chapitre", tg);
+            stEl("span", "st-issues-chev", open ? "Masquer" : "Répondre", tg); stEl("span", "st-chev", null, tg).innerHTML = CHEVRON_ICON_SVG;
+            if (!open) return;
+            var rv = stEl("div", "gs-stat-block st-issues-list", null, box);
             issues.forEach(function (it) {
-                var card = document.createElement("div"); card.className = "st-issue st-issue-" + it.kind;
-                var tx = document.createElement("div"); tx.className = "st-issue-text";
-                var acts = document.createElement("div"); acts.className = "st-issue-actions";
-                var rules = statsRules();
-                var nSeances = function (n) { return n + " séance" + (n > 1 ? "s" : ""); };
+                var card = stEl("div", "st-issue st-issue-" + it.kind, null, rv), tx = stEl("div", "st-issue-text", null, card), acts = stEl("div", "st-issue-actions", null, card);
+                var rules = statsRules(), weight = stPlural(it.count, "séance") + " (" + gsFmtMin(it.sec) + ")";
                 if (it.kind === "moved") {
-                    tx.textContent = "« " + it.title + " » a changé de chapitre : il était dans « " + it.from.join(" », « ") + " », il est maintenant dans « " + it.to + " ». À quel chapitre attribuer ses " + nSeances(it.count) + " (" + gsFmtMin(it.sec) + ") ?";
-                    acts.appendChild(stBtn("Rester dans « " + it.from.join(" », « ") + " »", "btn-ghost", done(function () { rules.resolved[it.key] = "history"; })));
+                    tx.textContent = "« " + it.title + " » a changé de chapitre : il était dans « " + it.from.join(" », « ") + " », il est maintenant dans « " + it.to + " ». Où compter ses " + weight + " ?";
+                    acts.appendChild(stBtn("Laisser dans « " + it.from.join(" », « ") + " »", "btn-ghost", done(function () { rules.resolved[it.key] = "history"; })));
                     acts.appendChild(stBtn("Compter dans « " + it.to + " »", "btn-accent", done(function () { rules.chapterOf[it.exId] = it.toId; rules.resolved[it.key] = "follow"; })));
                 } else if (it.kind === "recreated") {
-                    tx.textContent = "« " + it.title + " » a été supprimé, mais un exercice du même nom existe : « " + it.twinPath + " ». Ses " + nSeances(it.count) + " (" + gsFmtMin(it.sec) + ") doivent-elles compter avec ce nouvel exercice ?";
+                    tx.textContent = "« " + it.title + " » a été supprimé, mais un exercice du même nom existe : « " + it.twinPath + " ». Compter ses " + weight + " avec ce nouvel exercice ?";
                     acts.appendChild(stBtn("Non, garder à part", "btn-ghost", done(function () { rules.resolved[it.key] = "separate"; })));
                     acts.appendChild(stBtn("Oui, compter avec lui", "btn-accent", done(function () { rules.alias[it.exId] = it.twinId; })));
                 } else if (it.kind === "orphan") {
-                    tx.textContent = "« " + it.title + " » a été supprimé, ainsi que son chapitre d'origine (« " + it.chapterName + " »). À quel chapitre attribuer ses " + nSeances(it.count) + " (" + gsFmtMin(it.sec) + ") ?";
-                    var sel = document.createElement("select"); sel.className = "st-issue-select"; sel.setAttribute("aria-label", "Chapitre");
-                    var inst = getActiveInstrument();
-                    (inst ? inst.categories : []).forEach(function (c) { var op = document.createElement("option"); op.value = c.id; op.textContent = c.name; sel.appendChild(op); });
-                    acts.appendChild(sel);
-                    acts.appendChild(stBtn("Attribuer à ce chapitre", "btn-accent", done(function () { if (sel.value) rules.chapterOf[it.exId] = sel.value; })));
+                    tx.textContent = "« " + it.title + " » a été supprimé, ainsi que son chapitre (« " + it.chapterName + " »). Où compter ses " + weight + " ?";
+                    var sel = stEl("select", "st-issue-select", null, acts); sel.setAttribute("aria-label", "Chapitre");
+                    var inst = getActiveInstrument(); (inst ? inst.categories : []).forEach(function (c) { sel.appendChild(new Option(c.name, c.id)); });
+                    acts.appendChild(stBtn("Compter dans ce chapitre", "btn-accent", done(function () { if (sel.value) rules.chapterOf[it.exId] = sel.value; })));
                     acts.appendChild(stBtn("Ne pas compter", "btn-ghost", done(function () { rules.chapterOf[it.exId] = STATS_IGNORE; })));
                     acts.appendChild(stBtn("Laisser sans chapitre", "btn-ghost", done(function () { rules.resolved[it.key] = "keep"; })));
                 }
-                card.appendChild(tx); card.appendChild(acts); rv.appendChild(card);
             });
             // Plusieurs exercices déplacés d'un coup (un chapitre fusionné dans un autre) : réponse groupée.
-            var movedAll = issues.filter(function (i) { return i.kind === "moved"; });
-            if (movedAll.length >= 2) {
-                var bulk = document.createElement("div"); bulk.className = "st-issue-bulk";
-                var bl = document.createElement("span"); bl.textContent = "Pour les " + movedAll.length + " exercices qui ont changé de chapitre :";
-                bulk.appendChild(bl);
-                bulk.appendChild(stBtn("Tout laisser dans les anciens chapitres", "btn-ghost", done(function () { var r = statsRules(); movedAll.forEach(function (i) { r.resolved[i.key] = "history"; }); })));
-                bulk.appendChild(stBtn("Tout compter dans les chapitres actuels", "btn-accent", done(function () { var r = statsRules(); movedAll.forEach(function (i) { r.chapterOf[i.exId] = i.toId; r.resolved[i.key] = "follow"; }); })));
-                rv.appendChild(bulk);
-            }
-        }
-
-        // ============ TEMPS ============
-        function tabTime() {
-            // Sessions, temps total, jours pratiqués et moyenne par semaine sont déjà dans « Chiffres clés » (Aperçu) : ici, seulement ce qui n'y est pas
-            var any = false;
-            if (st.sessions && (!isShort || spec === "3")) {
-                var s1 = stSection(box, "Temps de pratique");
-                stRow(s1, "Moyenne par jour", gsFmtMin(st.totalSec / st.periodDays));
-                any = true;
-            }
-            if (log.length && !isShort) {
-                var sh = stSection(box, "Régularité sur 12 mois");
-                var hw = document.createElement("div"); hw.className = "st-chart-wrap st-heat-wrap"; hw.appendChild(statsHeatmap(st.dayMap, now, floor)); sh.appendChild(hw);
-                any = true;
-            }
-            var withPlan = st.recs.filter(function (r) { return r.plannedSec; }).slice(-10).reverse();
-            if (!any && !withPlan.length) {
-                var none = document.createElement("div"); none.className = "gs-empty";
-                none.textContent = st.sessions ? "Rien de plus sur cette période : tout est dans l'Aperçu." : "Pas encore de session enregistrée sur cette période.";
-                box.appendChild(none);
-            }
-            if (withPlan.length) {
-                var s7 = stSection(box, "Réel contre prévu");
-                var scale = 1; withPlan.forEach(function (r) { scale = Math.max(scale, r.plannedSec, r.totalSec || 0); });
-                withPlan.forEach(function (r, idx) {
-                    var line = document.createElement("div"); line.className = "st-pair" + (idx === 0 ? " st-pair-ok" : ""); // dernière séance en vert clair
-                    var lb = document.createElement("span"); lb.className = "st-pair-l"; lb.textContent = statsShortDate(r.date) + " · " + logRecName(r);
-                    var tr = document.createElement("span"); tr.className = "st-pair-track";
-                    var real = document.createElement("span"); real.className = "st-pair-real"; real.style.width = Math.round((r.totalSec || 0) / scale * 100) + "%";
-                    var mk = document.createElement("span"); mk.className = "st-pair-plan"; mk.style.left = Math.round(r.plannedSec / scale * 100) + "%"; mk.title = "prévu : " + gsFmtMin(r.plannedSec);
-                    tr.appendChild(real); tr.appendChild(mk);
-                    var tx = document.createElement("span"); tx.className = "st-pair-r"; tx.textContent = gsFmtMin(r.totalSec || 0) + " / " + gsFmtMin(r.plannedSec) + " · " + Math.round((r.totalSec || 0) / r.plannedSec * 100) + " %";
-                    line.appendChild(lb); line.appendChild(tr); line.appendChild(tx); s7.appendChild(line);
-                });
-            }
+            var moved = issues.filter(function (i) { return i.kind === "moved"; });
+            if (moved.length < 2) return;
+            var bulk = stEl("div", "st-issue-bulk", null, rv); stEl("span", "", "Pour les " + moved.length + " exercices qui ont changé de chapitre :", bulk);
+            bulk.appendChild(stBtn("Tout laisser dans les anciens chapitres", "btn-ghost", done(function () { var r = statsRules(); moved.forEach(function (i) { r.resolved[i.key] = "history"; }); })));
+            bulk.appendChild(stBtn("Tout compter dans les chapitres actuels", "btn-accent", done(function () { var r = statsRules(); moved.forEach(function (i) { r.chapterOf[i.exId] = i.toId; r.resolved[i.key] = "follow"; }); })));
         }
 
         // ============ RÉPARTITION ============
         function tabSplit() {
-            var s2 = stSection(box, "Chapitres");
-            s2.appendChild(statsPie(st.chapters.map(function (c) { return { key: c.key, name: c.name, sec: c.sec }; })));
-            var chapterNames = {}; st.chapters.forEach(function (c) { chapterNames[c.key] = c.name; });
-            if (statsSubChapter && !chapterNames[statsSubChapter]) statsSubChapter = "";
-            var pick = document.createElement("select"); pick.className = "st-sub-pick"; pick.setAttribute("aria-label", "Chapitre");
-            var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "Tous les chapitres"; pick.appendChild(o0);
-            st.chapters.forEach(function (c) { var op = document.createElement("option"); op.value = c.key; op.textContent = c.name; if (statsSubChapter === c.key) op.selected = true; pick.appendChild(op); });
-            pick.addEventListener("change", function () { statsSubChapter = pick.value; rerender(); });
-            var s2b = stSection(box, "Premiers sous-dossiers");
-            s2b.appendChild(pick);
-            s2b.appendChild(statsPie(statsSubSplit(rws, statsSubChapter), function (it) { return it.chapter && !statsSubChapter ? it.chapter : ""; }));
-            if (st.top.length) {
-                var s3 = stSection(box, "Les plus travaillés");
-                st.top.slice(0, isShort ? 15 : 5).forEach(function (x, i) { bindExMenu(stRow(s3, x.label, gsFmtMin(x.sec) + " · " + x.count + "×", undefined, i === 0), x.key); });
+            var tree = statsThemeTree(rws), list = statsSplitBy === "folder" ? statsFolderList(tree) : tree;
+            if (list.length) {
+                var sw = stEl("span", "st-seg"); sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Répartir le temps");
+                [["chapter", "Par chapitre"], ["folder", "Par dossier"]].forEach(function (m) { var b = stBtn(m[1], statsSplitBy === m[0] ? "active" : "", function () { statsSplitBy = m[0]; statsRefresh(); }, "by:" + m[0]); b.setAttribute("aria-pressed", statsSplitBy === m[0] ? "true" : "false"); sw.appendChild(b); });
+                var s2 = stSection(box, "Où passe ton temps", sw), wrap = stEl("div", "st-pie-wrap", null, s2), colorOf = colorsFor(statsSplitBy, list);
+                var parts = list.length > STATS_SLICES + 1 ? list.slice(0, STATS_SLICES) : list.slice(), rest = list.slice(parts.length), sum = 0;
+                parts = parts.map(function (t) { return { key: t.key, name: t.name, sec: t.sec, color: colorOf(t.key) }; });
+                if (rest.length) { rest.forEach(function (t) { sum += t.sec; }); parts.push({ key: "__other__", name: "Autres (" + rest.length + ")", sec: sum, color: STATS_GREY }); }
+                var inPie = {}; parts.forEach(function (p) { inPie[p.key] = p.color; });
+                wrap.appendChild(statsDonut(parts, list.total));
+                var lines = stEl("div", "st-sp-list", null, wrap); splitRows(lines, list, "split-" + statsSplitBy, function (k) { return inPie[k] || STATS_GREY; }, 10);
+                // survoler une part ou une ligne met l'autre en avant
+                wrap.addEventListener("pointerover", function (e) {
+                    var hot = e.pointerType !== "touch" && e.target.closest("[data-k]"), k = hot ? hot.getAttribute("data-k") : "";
+                    Array.prototype.forEach.call(wrap.querySelectorAll("[data-k]"), function (el) { el.classList.toggle("st-cold", !!k && el.getAttribute("data-k") !== k && (inPie[k] || "") !== "" ); });
+                });
+                wrap.addEventListener("pointerleave", function () { Array.prototype.forEach.call(wrap.querySelectorAll(".st-cold"), function (el) { el.classList.remove("st-cold"); }); });
+            } else empty(stEl("section", "st-card st-none", null, box), "Rien à répartir sur cette période.");
+            function notDone(x) { return x.last ? "dernière fois " + gsFmtAgo(x.last, now) : "jamais travaillé"; }
+            function listCard(title, items, limit, key, row, none) {
+                var s = stSection(cols(), title, items.length ? stEl("span", "gs-tab-count", String(items.length)) : null), all = statsOpen[key], cut = items.length > limit + 1; // jamais « Voir les 1 autres » : le dernier tient dans la liste
+                if (!items.length) empty(s, none);
+                (all || !cut ? items : items.slice(0, limit)).forEach(function (x, i) { row(s, x, i); });
+                if (cut) s.appendChild(stBtn(all ? "Voir moins" : "Voir les " + (items.length - limit) + " autres", "btn-ghost st-more", toggle(key), key));
             }
-            if (st.favorites.length) {
-                var s4 = stSection(box, "Mes favoris ★");
-                st.favorites.slice(0, 8).forEach(function (x) { bindExMenu(stRow(s4, x.title, x.count ? gsFmtMin(x.sec) + " · " + gsFmtAgo(x.last, now) : "pas travaillé (" + gsFmtAgo(x.last, now) + ")"), x.id); });
-            }
-            if (!isShort) {
-            var s5 = stSection(box, "Exercices sous-utilisés");
-            if (!st.underused.length) { var ok = document.createElement("div"); ok.className = "gs-empty"; ok.textContent = "Tous tes exercices ont été travaillés sur cette période."; s5.appendChild(ok); }
-            st.underused.slice(0, 8).forEach(function (x) { var ur = stRow(s5, x.title, x.last ? "dernier passage " + gsFmtAgo(x.last, now) : "jamais travaillé"); ur.title = x.path; bindExMenu(ur, x.id); });
-            if (st.underused.length > 8) { var more = document.createElement("div"); more.className = "gs-empty"; more.textContent = "… et " + (st.underused.length - 8) + " autres"; s5.appendChild(more); }
-            }
-            var sp2 = stSection(box, "Exercices qui changent de chapitre");
-            var prow = document.createElement("label"); prow.className = "st-policy";
-            var pl = document.createElement("span"); pl.textContent = "Quand un exercice change de chapitre :";
-            var ps = document.createElement("select"); ps.className = "st-policy-sel"; ps.setAttribute("aria-label", "Exercice déplacé");
-            [["ask", "me demander"], ["history", "garder les anciennes séances dans l'ancien chapitre"], ["follow", "tout compter dans son chapitre actuel"]].forEach(function (o) { var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; if (statsRules().movePolicy === o[0]) op.selected = true; ps.appendChild(op); });
-            ps.addEventListener("change", function () { statsRules().movePolicy = ps.value; save(); rerender(); });
-            prow.appendChild(pl); prow.appendChild(ps); sp2.appendChild(prow);
+            if (st.top.length) listCard("Les plus travaillés", st.top, 5, "more:top", function (s, x) { bindExMenu(stRow(s, x.label, gsFmtMin(x.sec) + " · " + x.count + "×", x.sec * 100 / (st.top[0].sec || 1)), x.key); });
+            if (st.favorites.length) listCard("Mes favoris", st.favorites, 8, "more:fav", function (s, x) { bindExMenu(stRow(s, x.title, x.count ? gsFmtMin(x.sec) + " · " + gsFmtAgo(x.last, now) : notDone(x)), x.id); });
+            if (!isShort) listCard("Pas travaillés sur cette période", st.underused, 8, "more:unused", function (s, x) { var ur = stRow(s, x.title, notDone(x)); ur.title = x.path; bindExMenu(ur, x.id); }, "Tous tes exercices ont été travaillés sur cette période.");
         }
 
-        // ============ EXERCICES : analyse, alertes, conseils, progression du tempo ============
+        // ============ EXERCICES : deux vues, jamais mélangées (v282) ============
+        // « Tempo » : les exercices à objectif tempo, SEULEMENT leur tempo. « Durées » : les autres, SEULEMENT le temps passé.
         function tabExercises() {
-            if (!exList.length) { var none = document.createElement("div"); none.className = "gs-empty"; none.textContent = "Aucun exercice travaillé sur cette période."; box.appendChild(none); return; }
-            // v282 : DEUX vues, à basculer. « Tempo progressif » : les exercices à objectif tempo, SEULEMENT leur progression de tempo, date après date.
-            // « Durées » : les exercices sans objectif tempo, SEULEMENT le temps passé (réel contre prévu). Plus rien de mélangé dans une même liste.
+            if (!exList.length) { empty(stEl("section", "st-card st-none", null, box), "Aucun exercice travaillé sur cette période."); return; }
             var tempoAll = exList.filter(function (o) { return o.tempoGoal; }), durAll = exList.filter(function (o) { return !o.tempoGoal; });
             if (statsExMode !== "tempo" && statsExMode !== "dur") statsExMode = tempoAll.length || !durAll.length ? "tempo" : "dur";
-            var inMode = statsExMode === "tempo" ? tempoAll : durAll, modeWarn = inMode.filter(function (o) { return o.warn > 0; }).length;
-            var sw = document.createElement("div"); sw.className = "st-ex-mode"; sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Type de statistiques");
-            [["tempo", "Tempo progressif", tempoAll.length, "Exercices avec objectif tempo : progression du tempo, séance après séance"], ["dur", "Durées", durAll.length, "Exercices sans objectif tempo : temps passé, réel contre prévu"]].forEach(function (m) {
-                var b = stBtn(m[1], "st-ex-mode-btn" + (statsExMode === m[0] ? " active" : ""), function () { statsExMode = m[0]; rerender(); });
-                b.dataset.mode = m[0]; b.title = m[3]; b.setAttribute("aria-pressed", statsExMode === m[0] ? "true" : "false");
-                var n = document.createElement("span"); n.className = "st-ex-mode-n"; n.textContent = String(m[2]); b.appendChild(n);
-                sw.appendChild(b);
+            var tempo = statsExMode === "tempo", inMode = tempo ? tempoAll : durAll, modeWarn = inMode.filter(function (o) { return o.warn > 0; }).length;
+            var sw = stEl("div", "st-ex-mode", null, box); sw.setAttribute("role", "group"); sw.setAttribute("aria-label", "Type de statistiques");
+            [["tempo", "Tempo", tempoAll.length], ["dur", "Durées", durAll.length]].forEach(function (m) {
+                var b = stBtn(m[1], "st-ex-mode-btn" + (statsExMode === m[0] ? " active" : ""), function () { statsExMode = m[0]; statsRefresh(); }, "mode:" + m[0]);
+                b.dataset.mode = m[0]; b.setAttribute("aria-pressed", statsExMode === m[0] ? "true" : "false"); stEl("span", "st-ex-mode-n", String(m[2]), b); sw.appendChild(b);
             });
-            box.appendChild(sw);
-            var cap = document.createElement("div"); cap.className = "st-ex-caption";
-            cap.textContent = statsExMode === "tempo" ? "Exercices avec objectif tempo : progression du tempo, séance après séance." : "Exercices sans objectif tempo : temps passé sur chacun, réel contre prévu.";
-            box.appendChild(cap);
-            var head = document.createElement("div"); head.className = "st-ex-head-bar";
-            var info = document.createElement("span"); info.className = "st-ex-info";
-            info.textContent = inMode.length + " exercice" + (inMode.length > 1 ? "s" : "") + " analysé" + (inMode.length > 1 ? "s" : "") + " · " + (modeWarn ? modeWarn + " à surveiller" : "rien d'inquiétant");
-            var chips = document.createElement("span"); chips.className = "st-ex-chips";
-            [["all", "Tous"], ["alerts", "À surveiller"]].forEach(function (c) {
-                var b = stBtn(c[1], "cal-pick-chip" + (statsExFilter === c[0] ? " active" : ""), function () { statsExFilter = c[0]; rerender(); }); chips.appendChild(b);
-            });
-            var sort = document.createElement("select"); sort.className = "st-ex-sort"; sort.setAttribute("aria-label", "Trier");
-            (statsExMode === "tempo" ? [["alerts", "À surveiller d'abord"], ["gain", "Meilleure progression du tempo"], ["idle", "Moins récents d'abord"], ["name", "Ordre alphabétique"]] : [["alerts", "À surveiller d'abord"], ["time", "Plus travaillés"], ["idle", "Moins récents d'abord"], ["name", "Ordre alphabétique"]]).forEach(function (o) { var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; if (statsExSort === o[0]) op.selected = true; sort.appendChild(op); });
-            sort.addEventListener("change", function () { statsExSort = sort.value; rerender(); });
-            head.appendChild(info); head.appendChild(chips); head.appendChild(sort); box.appendChild(head);
-            if (statsExMode === "tempo" && statsExSort === "time") statsExSort = "alerts";
-            if (statsExMode === "dur" && statsExSort === "gain") statsExSort = "alerts";
-            var list = inMode.filter(function (o) { return statsExFilter === "all" || o.warn > 0; });
-            var cmp = { alerts: function (a, b) { return b.warn - a.warn || b.alerts.length - a.alerts.length || b.sec - a.sec; }, time: function (a, b) { return b.sec - a.sec; }, gain: function (a, b) { return b.delta - a.delta || b.sec - a.sec; }, idle: function (a, b) { return a.last - b.last; }, name: function (a, b) { return a.title.localeCompare(b.title, "fr", { sensitivity: "base" }); } }[statsExSort] || function () { return 0; };
-            list.sort(cmp);
-            if (!list.length) { var ok = document.createElement("div"); ok.className = "gs-empty"; ok.textContent = !inMode.length ? (statsExMode === "tempo" ? "Aucun exercice avec objectif tempo travaillé sur cette période. L'objectif tempo se règle dans la fiche d'un exercice (bouton métronome + flèche)." : "Aucun exercice sans objectif tempo travaillé sur cette période.") : "Aucun exercice à surveiller sur cette période."; box.appendChild(ok); }
-            function renderExCard(o) {
-                var tempoMode = !!o.tempoGoal, open = !!statsExOpen[o.key];
-                var card = document.createElement("div"); card.className = "st-ex" + (open ? " open" : "") + (o.warn ? " st-ex-warn" : "") + (tempoMode ? " st-ex-tempomode" : " st-ex-durmode"); card.dataset.key = o.key;
-                var hd = document.createElement("button"); hd.type = "button"; hd.className = "st-ex-row st-ex-r2"; hd.setAttribute("aria-expanded", open ? "true" : "false");
-                var nm = document.createElement("span"); nm.className = "st-ex-name"; nm.textContent = o.title;
-                var ch = document.createElement("small"); ch.textContent = o.chapterName; nm.appendChild(ch);
-                var meta = document.createElement("span"); meta.className = "st-ex-meta";
-                var bd = document.createElement("span"); bd.className = "st-ex-badges";
-                if (o.alerts.length) { var b1 = document.createElement("span"); b1.className = "gs-tab-count" + (o.warn ? " st-issue-count" : ""); b1.textContent = String(o.alerts.length); b1.title = o.alerts.length + " alerte(s)"; bd.appendChild(b1); }
-                hd.appendChild(nm); hd.appendChild(meta);
-                if (tempoMode) {
-                    // tempo seulement : nombre de séances, puis du premier au dernier tempo avec sa petite courbe
-                    meta.textContent = o.pts.length ? o.pts.length + " séance" + (o.pts.length > 1 ? "s" : "") + " avec tempo" : o.n + " séance" + (o.n > 1 ? "s" : "");
-                    var tp = document.createElement("span"); tp.className = "st-ex-tempo";
-                    if (o.pts.length) {
-                        var tt = document.createElement("span"); tt.className = o.delta > 0 ? "st-ex-gain" : ""; tt.textContent = o.from + " → " + o.to + " BPM" + (o.delta ? " (" + (o.delta > 0 ? "+" : "") + o.delta + ")" : "");
-                        tp.appendChild(tt);
-                        if (o.pts.length >= 2) { var sp = document.createElement("span"); sp.className = "gs-stat-spark"; sp.innerHTML = gsStatsSparkline(o.pts); tp.appendChild(sp); }
-                    } else tp.textContent = "aucun tempo noté";
-                    hd.appendChild(tp);
-                } else {
-                    // durée seulement : nombre de séances et temps total, durée moyenne réelle contre prévue
-                    meta.textContent = o.n + " séance" + (o.n > 1 ? "s" : "") + " · " + gsFmtMin(o.sec);
-                    var dur = document.createElement("span"); dur.className = "st-ex-dur";
-                    dur.textContent = o.plannedN ? Math.round(o.avgSec / 60) + " / " + Math.round(o.avgPlannedSec / 60) + " min" + (o.ratio !== null ? " · " + Math.round(o.ratio * 100) + " %" : "") : Math.round(o.avgSec / 60) + " min en moyenne";
-                    dur.title = "Durée moyenne réelle / durée moyenne prévue";
-                    hd.appendChild(dur);
-                }
-                hd.appendChild(bd);
-                hd.addEventListener("click", function () { if (suppressNextClick) { suppressNextClick = false; return; } statsExOpen[o.key] = !statsExOpen[o.key]; rerender(); });
-                bindExMenu(hd, o.key);
-                card.appendChild(hd);
-                if (open) {
-                    var body = document.createElement("div"); body.className = "st-ex-body";
-                    if (o.alerts.length) {
-                        o.alerts.forEach(function (a) {
-                            var al = document.createElement("div"); al.className = "st-alert st-alert-" + a.level;
-                            var at = document.createElement("div"); at.className = "st-alert-text"; at.textContent = (a.level === "warn" ? "⚠ " : "ℹ ") + a.text;
-                            var av = document.createElement("div"); av.className = "st-alert-advice"; av.textContent = "Conseil : " + a.advice;
-                            al.appendChild(at); al.appendChild(av); body.appendChild(al);
-                        });
-                    } else { var fine = document.createElement("div"); fine.className = "st-ex-fine"; fine.textContent = tempoMode ? "Rien à signaler : le tempo évolue normalement." : "Rien à signaler : les durées sont régulières."; body.appendChild(fine); }
-                    if (tempoMode) {
-                        var t1 = document.createElement("div"); t1.className = "st-sub-title"; t1.textContent = "Progression du tempo (meilleur BPM de chaque séance)"; body.appendChild(t1);
-                        if (o.pts.length >= 2) {
-                            var tw = document.createElement("div"); tw.className = "st-chart-wrap";
-                            tw.appendChild(statsTempoChart(o.pts, function (p, x, y) { statsPointMenu(x, y, p, o.title, function () { if (box.isConnected) { rerender(); refreshStatsBadge(); } }); }));
-                            body.appendChild(tw);
-                            var hint = document.createElement("div"); hint.className = "st-hint"; hint.textContent = "Erreur d'enregistrement ? Clic droit (appui long sur téléphone) sur un point pour le retirer."; body.appendChild(hint);
-                        } else {
-                            var few = document.createElement("div"); few.className = "st-hint"; few.textContent = o.pts.length ? "Un seul tempo noté pour l'instant : la courbe apparaît à partir de deux séances." : "Aucun tempo noté sur cette période : lancez le métronome pendant l'exercice pour que son tempo soit suivi."; body.appendChild(few);
-                        }
-                    } else {
-                        var t2 = document.createElement("div"); t2.className = "st-sub-title"; t2.textContent = "Durée réelle de chaque séance" + (o.plannedN ? " (trait = durée prévue)" : ""); body.appendChild(t2);
-                        var dw = document.createElement("div"); dw.className = "st-chart-wrap"; dw.appendChild(statsDurationChart(o.rows.map(function (r) { return { date: r.date, sec: r.sec, plannedSec: r.plannedSec }; }))); body.appendChild(dw);
-                    }
-                    card.appendChild(body);
-                }
-                box.appendChild(card);
+            stEl("div", "st-ex-caption", tempo ? "Exercices avec objectif tempo : leur meilleur BPM, séance après séance." : "Exercices sans objectif tempo : le temps passé sur chacun, réel contre prévu.", box);
+            var head = stEl("div", "st-ex-head-bar", null, box);
+            stEl("span", "st-ex-info", stPlural(inMode.length, "exercice") + " · " + (modeWarn ? modeWarn + " à surveiller" : "rien d'inquiétant"), head);
+            var chips = stEl("span", "st-ex-chips", null, head);
+            [["all", "Tous"], ["alerts", "À surveiller"]].forEach(function (c) { var b = stBtn(c[1], "cal-pick-chip" + (statsExFilter === c[0] ? " active" : ""), function () { statsExFilter = c[0]; statsRefresh(); }, "filter:" + c[0]); b.setAttribute("aria-pressed", statsExFilter === c[0] ? "true" : "false"); chips.appendChild(b); });
+            var sorts = [["alerts", "À surveiller d'abord"], tempo ? ["gain", "Meilleure progression du tempo"] : ["time", "Plus travaillés"], ["idle", "Moins récents d'abord"], ["name", "Ordre alphabétique"]];
+            if (!sorts.some(function (o) { return o[0] === statsExSort; })) statsExSort = "alerts"; // tri propre à l'autre vue
+            var sort = stEl("select", "st-ex-sort", null, head); sort.setAttribute("aria-label", "Trier"); sort.dataset.fk = "sort";
+            sorts.forEach(function (o) { sort.appendChild(new Option(o[1], o[0])); }); sort.value = statsExSort;
+            sort.addEventListener("change", function () { statsExSort = sort.value; statsRefresh(); });
+            var cmp = { alerts: function (a, b) { return b.warn - a.warn || b.alerts.length - a.alerts.length || b.sec - a.sec; }, time: function (a, b) { return b.sec - a.sec; }, gain: function (a, b) { return b.delta - a.delta || b.sec - a.sec; }, idle: function (a, b) { return a.last - b.last; }, name: function (a, b) { return a.title.localeCompare(b.title, "fr", { sensitivity: "base" }); } }[statsExSort];
+            var list = inMode.filter(function (o) { return statsExFilter === "all" || o.warn > 0; }).sort(cmp);
+            if (!list.length) empty(box, inMode.length ? "Aucun exercice à surveiller sur cette période." : tempo ? "Aucun exercice avec objectif tempo travaillé sur cette période. L'objectif tempo se règle dans la fiche d'un exercice (bouton métronome + flèche)." : "Aucun exercice sans objectif tempo travaillé sur cette période.");
+            var maxAvg = 1; list.forEach(function (o) { maxAvg = Math.max(maxAvg, o.avgSec, o.avgPlannedSec); });
+            list.forEach(function (o) { renderExCard(o, maxAvg); });
+        }
+        function renderExCard(o, maxAvg) {
+            var tempo = !!o.tempoGoal, open = !!statsOpen["ex:" + o.key];
+            var card = stEl("div", "st-ex" + (open ? " open" : "") + (o.warn ? " st-ex-warn" : "") + (tempo ? " st-ex-tempomode" : " st-ex-durmode"), null, box); card.dataset.key = o.key;
+            var hd = stBtn("", "st-ex-row", toggle("ex:" + o.key), "ex:" + o.key); hd.setAttribute("aria-expanded", open ? "true" : "false"); card.appendChild(hd);
+            var nm = stEl("span", "st-ex-name", o.title, hd); stEl("small", "", o.chapterName, nm);
+            var val = stEl("span", tempo ? "st-ex-tempo" : "st-ex-dur", null, hd), viz = stEl("span", "st-ex-viz", null, hd);
+            if (tempo) { // du premier au dernier tempo, l'écart, la petite courbe
+                if (o.pts.length) {
+                    stEl("span", "st-ex-range", o.delta ? o.from + " → " + o.to + " BPM" : o.to + " BPM", val);
+                    if (o.pts.length > 1) stEl("span", "st-ex-delta" + (o.delta > 0 ? " st-ex-gain" : ""), o.delta ? (o.delta > 0 ? "+" : "−") + Math.abs(o.delta) : "stable", val);
+                    if (o.pts.length > 1) viz.innerHTML = gsStatsSparkline(o.pts);
+                } else val.textContent = "aucun tempo noté";
+                stEl("span", "st-ex-meta", o.pts.length ? stPlural(o.pts.length, "séance") + " avec tempo" : stPlural(o.n, "séance"), hd);
+            } else { // durée moyenne réelle, contre la durée prévue
+                stEl("span", "st-ex-range", Math.round(o.avgSec / 60) + " min" + (o.plannedN ? " / " + Math.round(o.avgPlannedSec / 60) + " min prévues" : " en moyenne"), val);
+                val.title = "Durée moyenne d'une séance" + (o.plannedN ? " / durée moyenne prévue" : "");
+                var tr = stEl("span", "st-pair-track", null, viz); stEl("span", "st-pair-real", null, tr).style.width = Math.round(o.avgSec / maxAvg * 100) + "%";
+                if (o.plannedN) stEl("span", "st-pair-plan", null, tr).style.left = Math.round(o.avgPlannedSec / maxAvg * 100) + "%";
+                stEl("span", "st-ex-meta", stPlural(o.n, "séance") + " · " + gsFmtMin(o.sec), hd);
             }
-            list.forEach(renderExCard);
+            var bd = stEl("span", "st-ex-badges", null, hd); o.alerts.forEach(function (a) { stEl("span", "st-chip st-chip-" + a.level, STATS_ALERT_NAMES[a.kind], bd); });
+            stEl("span", "st-chev", null, hd).innerHTML = CHEVRON_ICON_SVG;
+            bindExMenu(hd, o.key);
+            if (!open) return;
+            var body = stEl("div", "st-ex-body", null, card);
+            o.alerts.forEach(function (a) { var al = stEl("div", "st-alert st-alert-" + a.level, null, body); stEl("div", "st-alert-text", a.text, al); stEl("div", "st-alert-advice", "Conseil : " + a.advice, al); });
+            if (!o.alerts.length) stEl("div", "st-ex-fine", tempo ? "Rien à signaler : le tempo évolue normalement." : "Rien à signaler : les durées sont régulières.", body);
+            stEl("div", "st-sub-title", tempo ? "Meilleur BPM de chaque séance" : "Durée de chaque séance" + (o.plannedN ? " (trait = durée prévue)" : ""), body);
+            if (tempo && o.pts.length < 2) { stEl("div", "st-hint", o.pts.length ? "Un seul tempo noté pour l'instant : la courbe apparaît à partir de deux séances." : "Aucun tempo noté sur cette période : lance le métronome pendant l'exercice pour que son tempo soit suivi.", body); return; }
+            var holder = stEl("div", "st-chart-wrap", null, body);
+            stEl("div", "st-hint", tempo ? "Une erreur ? Touche un point pour corriger la séance ou retirer ce tempo." : "Une erreur ? Touche une barre pour corriger la séance.", body);
+            later.push(function () {
+                function fix(p, x, y, value, more, note) { statsMenu(x, y, gsFmtDate(p.date) + " · " + value, o.title + (p.recName ? " — séance « " + p.recName + " »" : "") + (note || ""), [{ label: "Corriger cette séance…", run: function () { statsEditRecord(p.recId); } }].concat(more || [])); }
+                holder.appendChild(tempo ?
+                    statsTempoChart(o.pts, holder.clientWidth, function (p, x, y) { fix(p, x, y, p.bpm + " BPM", [{ label: "Retirer ce point des statistiques", danger: true, run: function () { statsDropTempo(p, function () { statsRefresh(); refreshStatsBadge(); }); } }], ". Retirer le point n'enlève que ce tempo : le temps passé reste compté."); }) :
+                    statsDurationChart(o.rows.map(function (r) { return { date: r.date, sec: r.sec, plannedSec: r.plannedSec, recId: r.recId, recName: logRecName(r.rec) }; }), holder.clientWidth, function (p, x, y) { fix(p, x, y, gsFmtMin(p.sec)); }));
+            });
         }
 
-        ({ overview: tabOverview, time: tabTime, split: tabSplit, ex: tabExercises }[statsTab] || tabOverview)();
-        requestAnimationFrame(function () { clampPanelToViewport(box.closest(".backups-panel")); });
+        ({ overview: tabOverview, split: tabSplit, ex: tabExercises }[statsTab] || tabOverview)();
+        later.forEach(function (fn) { fn(); });
+        return { now: now, floor: floor, range: range, unseenWarn: unseen.length };
     }
 
-    // Les trois écrans « suivi » : calendrier, historique, statistiques. Chacun propose les deux autres en un clic (logos dans son titre).
+    // Les trois écrans « suivi » : calendrier, historique (fenêtres), statistiques (page). Chacun propose les deux autres en un clic (logos dans son titre).
     var GS_ICON_CAL = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18"/><path d="M8 3v4M16 3v4"/></svg>';
     var GS_ICON_HIST = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7.5V12l3 2"/></svg>';
-    var GS_ICON_STATS = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="12" width="3.6" height="8" rx="1"/><rect x="10.2" y="5" width="3.6" height="15" rx="1"/><rect x="16.4" y="9" width="3.6" height="11" rx="1"/></svg>';
-    // `current` : "cal" | "hist" | "stats" (l'écran ouvert, non proposé) ; `close` : ferme la fenêtre actuelle avant d'ouvrir l'autre.
+    // `current` : "cal" | "hist" (l'écran ouvert, non proposé) ; `close` : ferme la fenêtre actuelle avant d'ouvrir l'autre.
     function gsNavIcons(current, close) {
         var wrap = document.createElement("div");
         wrap.className = "gs-nav-icons";
@@ -25706,43 +25877,6 @@
             wrap.appendChild(b);
         });
         return wrap;
-    }
-
-    // Statistiques d'entraînement : un écran à part (plus dans l'historique).
-    function openStatistics() {
-        openModal("gs-stats-panel gs-history-panel gs-history-wide", function (panel, close) {
-            var title = document.createElement("div");
-            title.className = "backups-title gs-title-row";
-            var tt = document.createElement("span"); tt.className = "gs-title-text"; tt.textContent = "Statistiques";
-            title.appendChild(tt);
-            title.appendChild(gsNavIcons("stats", close));
-            panel.appendChild(title);
-            var tools = document.createElement("div");
-            tools.className = "gs-history-tabs";
-            var period = document.createElement("select"); period.className = "gs-hist-period gs-stats-period"; period.setAttribute("aria-label", "Période");
-            [["d0", "Aujourd'hui"], ["d1", "Hier"], ["3", "3 derniers jours"], ["day", "Un jour précis…"], ["7", "7 jours"], ["28", "28 jours"], ["90", "90 jours"], ["m0", "Ce mois"], ["m1", "Mois dernier"], ["y0", "Cette année"], ["y1", "Année dernière"], ["0", "Tout"]].forEach(function (o) { var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; if (o[0] === "28") op.selected = true; period.appendChild(op); });
-            var dayIn = document.createElement("input"); dayIn.type = "date"; dayIn.className = "gs-stats-day"; dayIn.setAttribute("aria-label", "Jour");
-            dayIn.max = calKey(new Date()); dayIn.value = calKey(new Date()); dayIn.hidden = true;
-            tools.appendChild(dayIn);
-            tools.appendChild(period);
-            panel.appendChild(tools);
-            var list = document.createElement("div");
-            list.className = "gs-sync-list gs-history-list";
-            panel.appendChild(list);
-            function markIssues(n) {
-                var old = title.querySelector(".st-issue-count"); if (old) old.remove();
-                if (n > 0) { var bub = document.createElement("span"); bub.className = "gs-tab-count st-issue-count"; bub.textContent = String(n); bub.title = n + " exercice(s) à attribuer à un chapitre"; tt.appendChild(bub); }
-            }
-            function fill() {
-                requestAnimationFrame(function () { clampPanelToViewport(panel); });
-                dayIn.hidden = period.value !== "day";
-                renderStatsScreen(list, period.value === "day" ? "day:" + (dayIn.value || calKey(new Date())) : period.value, markIssues);
-            }
-            dayIn.addEventListener("change", fill);
-            period.addEventListener("change", fill);
-            fill();
-            return function () { refreshStatsBadge(); }; // à la fermeture : la bulle du logo reflète ce qui a été réglé
-        });
     }
 
     // ---- historique : exercices regroupés par jour / semaine / mois / année ----

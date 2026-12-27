@@ -2,7 +2,7 @@
 // chargement (mode « sans connexion »). Observé en boîte noire (17/12/2026, Chromium) : l'appli s'ouvre en moins d'une seconde, la liste d'un chapitre n'affiche que son contenu, les statistiques s'ouvrent
 // (Sessions = 3 000), chaque enregistrement réécrit le document entier sans perte. Les erreurs de page sont relevées à chaque test. (Synchronisation de ces volumes : `gros-cloud.spec.ts`.)
 import { etatBibliotheque, ajouterExercice, ouvrirChapitre, sousDossier, titresVue, lireEtat } from '../bibliotheque/aide-bibliotheque';
-import { aller, choisirPeriode, ouvrirFenetre, valeurTuile } from '../statistiques/aide-statistiques';
+import { aller, choisirPeriode, ouvrirPage, valeurTuile } from '../statistiques/aide-statistiques';
 import { champRecherche, ouvrirChoix, bandeau, nouvelleSession, ajouterExercice as boutonAjouterAuChoix } from '../session/aide-session';
 import { exporterJson, importerEtConfirmer, fichierJson } from '../donnees/aide-donnees';
 import { test, expect, exercicesDe } from '../synchro/aide-synchro';
@@ -63,14 +63,14 @@ test.describe('Robustesse : très gros contenu @robustesse', () => {
     expect(erreurs.liste).toEqual([]);
   });
 
-  test('3 000 séances sur onze mois : les statistiques les comptent toutes, et leurs quatre onglets s\'ouvrent @critique', async ({ page, ouvrirAppli }) => {
+  test('3 000 séances sur onze mois : les statistiques les comptent toutes, et leurs trois onglets s\'ouvrent @critique', async ({ page, ouvrirAppli }) => {
     const erreurs = surveillerErreurs(page);
     await ouvrirAppli({ accueil: 'jamais', etat: etatBibliotheque(ESPACES), reglages: grandJournal(NB_SEANCES, ESPACES) });
-    await ouvrirFenetre(page);
+    await ouvrirPage(page);
     await choisirPeriode(page, 'Cette année');
-    await expect(valeurTuile(page, 'Sessions')).toHaveText(String(NB_SEANCES));
-    await expect(valeurTuile(page, 'Temps total')).toHaveText(heuresMinutes(minutesDuJournal(NB_SEANCES)));
-    for (const onglet of ['Temps', 'Répartition', 'Exercices'] as const) await aller(page, onglet);
+    await expect(valeurTuile(page, 'Séances')).toHaveText(String(NB_SEANCES));
+    await expect(valeurTuile(page, 'Temps de pratique')).toHaveText(heuresMinutes(minutesDuJournal(NB_SEANCES)));
+    for (const onglet of ['Répartition', 'Exercices', 'Vue d\'ensemble'] as const) await aller(page, onglet);
     expect(erreurs.liste).toEqual([]);
   });
 

@@ -1,4 +1,4 @@
-// Statistiques : clic droit (appui long) sur un point du graphique de tempo → « Retirer ce point des statistiques », avec « Annuler ».
+// Statistiques : clic, clic droit ou appui long sur un point du graphique de tempo → « Corriger cette séance… » ou « Retirer ce point des statistiques », avec « Annuler ».
 // Le tempo de CETTE séance pour CET exercice est vidé ; le temps passé, les autres exercices et les autres séances ne bougent pas.
 // Lancer :  NODE_PATH=/opt/node22/lib/node_modules node trainhub_point_test.js   (serveur statique sur :8765)
 const { chromium } = require('playwright');
@@ -67,14 +67,14 @@ const resume = page => page.locator('.st-ex', { hasText: 'Gamme lente' }).locato
         const avant = await journalLocal(page);
         await ouvrirExercices(page);
         check(await points(page).count() === 7, `A. le graphique montre 7 points (${await points(page).count()})`);
-        check(await page.locator('.st-tempo .st-pt-menu').count() === 7, 'A. chaque point offre le menu (zone de clic élargie)');
-        check(/Clic droit/.test(await page.locator('.st-hint').first().innerText()), 'A. une phrase explique le geste sous le graphique');
+        check(await page.locator('.st-tempo .st-pt').count() === 7, 'A. chaque point offre le menu (zone de clic élargie)');
+        check(/corriger la séance/i.test(await page.locator('.st-ex .st-hint').first().innerText()), 'A. une phrase explique le geste sous le graphique');
         const r0 = await resume(page);
         check(/65 BPM/.test(r0), `A. le résumé de l'exercice finit sur le point erroné : « ${r0.replace(/\s+/g, ' ').trim()} »`);
         await page.screenshot({ path: path.join(SHOTS, 'point_avant.png') });
 
         // clic droit sur le dernier point (65)
-        const dernier = page.locator('.st-tempo .st-pt-menu').last();
+        const dernier = page.locator('.st-tempo .st-pt').last();
         await dernier.click({ button: 'right' });
         await page.waitForSelector('.st-pt-ctx');
         const titre = await page.locator('.st-pt-ctx .ctx-title').innerText();
@@ -84,13 +84,13 @@ const resume = page => page.locator('.st-ex', { hasText: 'Gamme lente' }).locato
         const bouton = page.locator('.st-pt-ctx .ctx-item', { hasText: 'Retirer ce point' });
         const bb = await bouton.boundingBox();
         const dessus = await page.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return !!(e && e.closest('.st-pt-ctx')); }, { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 });
-        check(dessus, 'A. le menu est bien au-dessus de la fenêtre des statistiques (cliquable)');
+        check(dessus, 'A. le menu est bien au-dessus de la page des statistiques (cliquable)');
         await page.screenshot({ path: path.join(SHOTS, 'point_menu.png') });
 
         // Échap : rien ne change
         await page.keyboard.press('Escape');
         check(await page.locator('.st-pt-ctx').count() === 0, 'A. Échap ferme le menu');
-        check(await page.locator('.st-tab').count() > 0, 'A. et la fenêtre des statistiques reste ouverte');
+        check(await page.locator('.st-tab').count() > 0, 'A. et la page des statistiques reste ouverte');
         check(JSON.stringify(await journalLocal(page)) === JSON.stringify(avant) && await points(page).count() === 7, 'A. rien n\'a été modifié');
 
         // clic à côté : idem
@@ -126,7 +126,7 @@ const resume = page => page.locator('.st-ex', { hasText: 'Gamme lente' }).locato
         check(JSON.stringify(await journalLocal(page)) === JSON.stringify(avant), 'A. et le journal est identique à l\'original (bpmHow compris)');
 
         // retrait définitif, puis rechargement : le point reste retiré
-        await page.locator('.st-tempo .st-pt-menu').last().click({ button: 'right' });
+        await page.locator('.st-tempo .st-pt').last().click({ button: 'right' });
         await page.waitForSelector('.st-pt-ctx');
         await page.locator('.st-pt-ctx .ctx-item', { hasText: 'Retirer ce point' }).click();
         await page.waitForTimeout(300);
@@ -150,8 +150,8 @@ const resume = page => page.locator('.st-ex', { hasText: 'Gamme lente' }).locato
         const { ctx, page, erreurs } = await ouvrir(browser, { tactile: true });
         await ouvrirExercices(page);
         const n0 = await points(page).count();
-        const pos = await page.locator('.st-tempo .st-pt-menu').last().evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-        const evt = (type) => page.locator('.st-tempo .st-pt-menu').last().evaluate((el, a) => el.dispatchEvent(new PointerEvent(a.type, { pointerType: 'touch', clientX: a.x, clientY: a.y, bubbles: true, isPrimary: true })), { type, x: pos.x, y: pos.y });
+        const pos = await page.locator('.st-tempo .st-pt').last().evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        const evt = (type) => page.locator('.st-tempo .st-pt').last().evaluate((el, a) => el.dispatchEvent(new PointerEvent(a.type, { pointerType: 'touch', clientX: a.x, clientY: a.y, bubbles: true, isPrimary: true })), { type, x: pos.x, y: pos.y });
         await evt('pointerdown');
         await page.waitForTimeout(250);
         check(await page.locator('.st-pt-ctx').count() === 0, 'B. un appui court n\'ouvre rien');
@@ -171,7 +171,7 @@ const resume = page => page.locator('.st-ex', { hasText: 'Gamme lente' }).locato
     {
         const { ctx, page, erreurs } = await ouvrir(browser);
         await ouvrirExercices(page);
-        await page.locator('.st-tempo .st-pt-menu').last().focus();
+        await page.locator('.st-tempo .st-pt').last().focus();
         await page.keyboard.press('ContextMenu');
         await page.waitForTimeout(300);
         check(await page.locator('.st-pt-ctx').count() === 1, 'C. la touche « Menu » du clavier ouvre aussi le menu du point');

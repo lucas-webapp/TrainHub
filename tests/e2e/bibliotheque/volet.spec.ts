@@ -95,11 +95,11 @@ test.describe('Volet latéral @bibliotheque @ordinateur', () => {
 });
 
 test.describe('Volet au téléphone @bibliotheque @mobile', () => {
-  test('au téléphone, la colonne latérale n\'est pas affichée : la barre de pastilles (Favoris, chapitres, Archivés, +) la remplace', async ({ ouvrirAppli }) => {
+  test('au téléphone, la colonne latérale n\'est pas affichée : la barre de pastilles (Favoris, Stats, chapitres, Archivés, +) la remplace', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: bibliothequeType() });
     expect(auTelephone(page)).toBe(true);
     await expect(page.locator('#chapter-bar')).toBeVisible();
-    await expect(page.locator('#chapter-bar .chapter-chip')).toHaveText(['Favoris', 'Technique', 'Improvisation', 'Archivés']);
+    await expect(page.locator('#chapter-bar .chapter-chip')).toHaveText(['Favoris', 'Stats', 'Technique', 'Improvisation', 'Archivés']);
     await expect(page.getByTitle('Ajouter un grand chapitre')).toBeVisible();
     expect(await largeur(page)).toBeLessThan(5);   // aucune colonne
     await expect(poignee(page)).toBeHidden();

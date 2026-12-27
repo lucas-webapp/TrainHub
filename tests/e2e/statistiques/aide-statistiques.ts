@@ -1,18 +1,17 @@
 // MODULE « statistiques » — AIDES communes aux fichiers *.spec.ts du dossier (pas un test : le nom ne finit pas par .spec.ts).
 // Vocabulaire de l'appli, observé en boîte noire (playwright-cli, 26/11/2026) :
-//   les STATISTIQUES sont une fenêtre (`.gs-stats-panel`, titre « Statistiques ») ouverte par l'icône « Statistiques d'entraînement » de l'écran « Session guidée » (la bulle de l'icône compte les
-//   exercices « à attribuer à un chapitre »). En haut : liste « Période » (Aujourd'hui, Hier, 3 derniers jours, Un jour précis…, 7 / 28 / 90 jours, Ce mois, Mois dernier, Cette année, Année dernière, Tout ;
-//   28 jours au départ) et, pour « Un jour précis… », un champ date « Jour ». Quatre onglets (`.st-tab`, réordonnables) : Aperçu (chiffres clés + comparaison avec la période d'avant, « Statistiques comptées
-//   à partir du », graphique en barres jour / semaine / mois d'après la période, détail d'une barre touchée, séances à attribuer), Temps (régularité sur 12 mois = carte de 53 semaines, réel contre prévu),
-//   Répartition (camembert des chapitres, des premiers sous-dossiers, les plus travaillés, favoris, sous-utilisés, politique « exercice déplacé »), Exercices (deux vues « Tempo progressif » / « Durées »,
-//   filtres, tri, cartes dépliables avec alertes, courbe de tempo ou de durée). Il n'y a NI série de jours d'affilée, NI objectif de temps, NI export : rien de tel n'est testé.
+//   les STATISTIQUES sont une PAGE de l'appli (v311 ; une fenêtre jusqu'à la v310) : `.stats-page`, ouverte par la ligne « Statistiques » du volet de gauche (sous « Favoris »), par la puce « Stats » au
+//   téléphone, ou par l'icône « Statistiques d'entraînement » de l'écran « Session guidée » ; leur bulle compte les exercices « à rattacher à un chapitre ». En haut : icônes Calendrier, Historique et Réglages
+//   (« Compter à partir du », exercice qui change de chapitre), liste « Période » entre deux flèches ‹ › qui remontent le temps (Aujourd'hui, Hier, 3 derniers jours, Un jour précis…, 7 / 28 / 90 derniers
+//   jours, Ce mois, Mois dernier, Cette année, Année dernière, Tout ; 28 jours au départ). Trois onglets (`.st-tab`, réordonnables) : Vue d'ensemble (chiffres clés + comparaison, à retenir, graphique en barres
+//   jour / semaine / mois, carte de régularité, sessions guidées réel / prévu, exercices à rattacher), Répartition (par chapitre ou par dossier, les plus travaillés, favoris, pas travaillés), Exercices (deux
+//   vues « Tempo » / « Durées », filtres, tri, cartes dépliables avec alertes, courbe de tempo ou de durée). Il n'y a NI série de jours d'affilée, NI objectif de temps, NI export : rien de tel n'est testé.
 //   Les chiffres viennent du JOURNAL (localStorage `trainhub.log.AAAA-MM`, un lot par mois) : les titres, chapitres et dossiers y sont FIGÉS à la date de la séance ; l'état actuel (`trainhub.v1`) ne sert qu'à
 //   afficher les noms à jour et à repérer ce qui est ambigu. Réglages gardés avec les données : `settings.statsRules` (since, alias, chapterOf, resolved, movePolicy). Par appareil : `trainhub.statsSeen.v1`.
 //   L'horloge est FIGÉE (`page.clock.setFixedTime`) : jeudi 26/11/2026 10:00 (Paris) ; les minuteries (messages « Annuler » de 8 s) restent réelles.
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '../support/fixtures';
 import { etatBibliotheque, idExerciceDepart, lireEtat, auTelephone, message, type EspaceDepart } from '../bibliotheque/aide-bibliotheque';
-import { ouvrirSessions } from '../session/aide-session';
 
 export { idExerciceDepart, lireEtat, auTelephone, message };
 
@@ -108,30 +107,44 @@ export async function ouvrirStats(page: Page, ouvrirAppli: (o?: any) => Promise<
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// La fenêtre
+// La page
 // ---------------------------------------------------------------------------------------------------------------------------------
+export type Onglet = 'Vue d\'ensemble' | 'Répartition' | 'Exercices';
+/** L'icône de l'écran « Session guidée ». */
 export const boutonStats = (page: Page) => page.getByRole('button', { name: /^Statistiques d'entraînement/ });
-export const fenetre = (page: Page) => page.locator('.gs-stats-panel');
-export const periode = (page: Page) => fenetre(page).getByRole('combobox', { name: 'Période' });
-export const jourPrecis = (page: Page) => fenetre(page).getByLabel('Jour', { exact: true });
-export const contenu = (page: Page) => fenetre(page).locator('.gs-history-list');
-export const ongletStats = (page: Page, nom: 'Aperçu' | 'Temps' | 'Répartition' | 'Exercices') => fenetre(page).getByRole('tab', { name: new RegExp(`^${nom}`) });
-export const fermer = (page: Page) => fenetre(page).getByRole('button', { name: 'Fermer' });
+/** L'entrée du volet de gauche, ou la puce « Stats » au téléphone : la seule visible des deux. */
+export const entreeStats = (page: Page) => page.locator('.st-nav:visible');
+export const ecran = (page: Page) => page.locator('.stats-page');
+export const periode = (page: Page) => ecran(page).getByRole('combobox', { name: 'Période' });
+export const jourPrecis = (page: Page) => ecran(page).getByLabel('Jour', { exact: true });
+export const dates = (page: Page) => ecran(page).locator('.st-dates');
+export const avant = (page: Page) => ecran(page).getByRole('button', { name: 'Période d\'avant' });
+export const apres = (page: Page) => ecran(page).getByRole('button', { name: 'Période d\'après' });
+export const contenu = (page: Page) => ecran(page).locator('.gs-history-list');
+export const ongletStats = (page: Page, nom: Onglet) => ecran(page).getByRole('tab', { name: new RegExp(`^${nom}`) });
 
-/** Ouvre « Session guidée » puis la fenêtre des statistiques (période : 28 jours). */
-export async function ouvrirFenetre(page: Page) {
-  await ouvrirSessions(page);
-  await boutonStats(page).click();
-  await expect(fenetre(page)).toBeVisible();
-  await expect(ongletStats(page, 'Aperçu')).toBeVisible();
+/** Ouvre la page des statistiques depuis le volet de gauche (la puce au téléphone) ; période : 28 jours. */
+export async function ouvrirPage(page: Page) {
+  await entreeStats(page).click();
+  await expect(ecran(page)).toBeVisible();
+  await expect(ongletStats(page, 'Vue d\'ensemble')).toBeVisible();
 }
+/** Réglages des statistiques (repliés au départ) : début du compte, exercice qui change de chapitre. */
+export async function ouvrirReglages(page: Page) {
+  const b = ecran(page).getByRole('button', { name: 'Réglages des statistiques' });
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+  await expect(b).toHaveAttribute('aria-expanded', 'true');
+  await expect(ecran(page).locator('.st-settings')).toBeVisible();
+}
+export const debutStats = (page: Page) => ecran(page).getByLabel('Début des statistiques');
+export const exerciceDeplace = (page: Page) => ecran(page).getByRole('combobox', { name: 'Exercice déplacé' });
 /** Choisit la période (libellé de la liste) ; « Un jour précis… » affiche le champ date. */
 export async function choisirPeriode(page: Page, libelle: string) {
   await periode(page).selectOption({ label: libelle });
   await expect(periode(page).locator('option:checked')).toHaveText(libelle);
 }
-export async function aller(page: Page, onglet: 'Aperçu' | 'Temps' | 'Répartition' | 'Exercices') {
-  // Juste après l'ouverture de la fenêtre l'écran peut encore bouger d'une image (graphique construit après la mise en page) : un clic tombé pendant ce
+export async function aller(page: Page, onglet: Onglet) {
+  // Juste après l'ouverture de la page l'écran peut encore bouger d'une image (graphique construit après la mise en page) : un clic tombé pendant ce
   // mouvement est rejoué (cliquer un onglet déjà choisi ne change rien) ; la vérification, elle, reste la même.
   await expect(async () => {
     await ongletStats(page, onglet).click();
@@ -140,7 +153,7 @@ export async function aller(page: Page, onglet: 'Aperçu' | 'Temps' | 'Répartit
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// Aperçu
+// Vue d'ensemble
 // ---------------------------------------------------------------------------------------------------------------------------------
 export const tuiles = (page: Page) => contenu(page).locator('.st-tile');
 export const tuile = (page: Page, nom: string) => tuiles(page).filter({ has: page.locator('.st-tile-l', { hasText: new RegExp(`^${nom}$`) }) });
@@ -148,10 +161,19 @@ export const tuile = (page: Page, nom: string) => tuiles(page).filter({ has: pag
 export const valeurTuile = (page: Page, nom: string) => tuile(page, nom).locator('.st-tile-v');
 export const deltaTuile = (page: Page, nom: string) => tuile(page, nom).locator('.st-tile-d');
 export const noms = (page: Page) => tuiles(page).locator('.st-tile-l').allTextContents();
-export const barres = (page: Page) => contenu(page).locator('svg.st-bars rect.st-bar');
-export const infobulle = (r: Locator) => r.locator('title').textContent();
-export const detailBarre = (page: Page) => contenu(page).locator('.st-pick');
-/** Section (titre `.gs-stat-title` + bloc) : texte du bloc qui suit le titre. Les titres sont en majuscules par le CSS : on compare sans casse. */
+export const barres = (page: Page) => contenu(page).locator('svg.st-bars path.st-bar');
+/** Info-bulle d'une barre, d'une case ou d'un point (affichée au survol par la page). */
+export const infobulle = (r: Locator) => r.getAttribute('data-tip');
+export const infobulles = (r: Locator) => r.evaluateAll((els) => els.map((e) => e.getAttribute('data-tip')));
+/** Petit texte sous le chiffre d'une tuile. */
+export const sousTuile = (page: Page, nom: string) => tuile(page, nom).locator('.st-tile-s');
+/** Détail ouvert sous le graphique (barre touchée). */
+export const detailBarre = (page: Page) => contenu(page).locator('.st-chartbox:has(svg.st-bars) + .st-pick');
+/** Détail ouvert sous la carte de régularité (case touchée). */
+export const detailJour = (page: Page) => contenu(page).locator('.st-chartbox:has(svg.st-heat) + .st-pick');
+/** Raccourcis « À retenir » : « intitulé | valeur | écart ». */
+export const aRetenir = (page: Page) => contenu(page).locator('.st-hl').evaluateAll((els) => els.map((e) => ['.st-hl-l', '.st-hl-v', '.st-hl-s'].map((c) => e.querySelector(c)?.textContent ?? '').join(' | ')));
+/** Carte (titre `.gs-stat-title` + bloc) : le bloc qui suit le titre. */
 export const section = (page: Page, titre: string | RegExp) =>
   contenu(page).locator('.gs-stat-title').filter({ hasText: typeof titre === 'string' ? new RegExp(`^${titre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') : titre }).locator('xpath=following-sibling::*[1]');
 /** Lignes (`.gs-stat-row`) d'un bloc : « gauche · droite ». */
@@ -161,10 +183,25 @@ export const lignesBloc = (bloc: Locator) => bloc.locator('.gs-stat-row').evalua
   return `${g?.textContent ?? ''} | ${e.querySelector('.gs-stat-r')?.textContent ?? ''}`;
 }));
 
+/** Lignes de répartition (`.st-sp-row`) d'un bloc : « Nom (petit texte) | 67 % · 40 min ». */
+export const partsBloc = (bloc: Locator) => bloc.locator('.st-sp-row').evaluateAll((els) => els.map((e) => {
+  const nom = e.querySelector('.st-sp-n')!.cloneNode(true) as HTMLElement, petit = nom.querySelector('small')?.textContent ?? '';
+  nom.querySelector('small')?.remove();
+  return `${nom.textContent}${petit ? ` (${petit})` : ''} | ${[...e.querySelectorAll('.st-sp-v > *')].map((x) => x.textContent).join(' · ')}`;
+}));
+/** Une ligne de répartition (chapitre ou dossier), et son contenu déplié. */
+export const part = (bloc: Locator, nom: string) => bloc.locator('.st-sp').filter({ has: bloc.page().locator('.st-sp-n', { hasText: new RegExp(`^${nom}`) }) });
+export async function deplierPart(bloc: Locator, nom: string) {
+  const b = part(bloc, nom).locator('.st-sp-row');
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+  await expect(b).toHaveAttribute('aria-expanded', 'true');
+  return part(bloc, nom).locator('.st-sp-kids');
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Exercices
 // ---------------------------------------------------------------------------------------------------------------------------------
-export const bascule = (page: Page, mode: 'Tempo progressif' | 'Durées') => contenu(page).locator('.st-ex-mode-btn').filter({ hasText: new RegExp(`^${mode}`) });
+export const bascule = (page: Page, mode: 'Tempo' | 'Durées') => contenu(page).locator('.st-ex-mode-btn').filter({ hasText: new RegExp(`^${mode}`) });
 export const cartes = (page: Page) => contenu(page).locator('.st-ex');
 export const carte = (page: Page, titre: string) => cartes(page).filter({ has: page.locator('.st-ex-name', { hasText: new RegExp(`^${titre}`) }) });
 export const titresCartes = (page: Page) => cartes(page).locator('.st-ex-name').evaluateAll((els) => els.map((e) => (e.childNodes[0].textContent ?? '').trim()));

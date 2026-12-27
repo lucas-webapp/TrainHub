@@ -79,7 +79,7 @@ const LONG_CHAPITRE = 'Un nom vraiment très long, pour vérifier que rien ne d�
 test.describe('Barre des chapitres au téléphone @mobile', () => {
   test('toucher une pastille ouvre le chapitre ; les pastilles passent à la ligne sans déborder ni défiler @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirTel(ouvrirAppli, bibliothequeLongue(3));
-    await expect(pastilles(page)).toHaveText(['Favoris', 'Technique', 'Gammes', 'Improvisation', 'Jeu en groupe', 'Copie de morceaux', 'Archivés']);
+    await expect(pastilles(page)).toHaveText(['Favoris', 'Stats', 'Technique', 'Gammes', 'Improvisation', 'Jeu en groupe', 'Copie de morceaux', 'Archivés']);
     expect(await commandesDehors(page, barreChapitres(page))).toEqual([]);
     for (const nom of ['Gammes', 'Copie de morceaux', 'Technique']) {
       await toucher(chapitre(page, nom));

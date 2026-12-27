@@ -293,7 +293,8 @@ export const message = (page: Page, texte: string | RegExp) => page.locator('.to
 export async function glisser(page: Page, source: Locator, cible: Locator, moitie: 'haut' | 'bas' | 'milieu' = 'milieu') {
   await source.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const bs = (await source.boundingBox())!, bc = (await cible.boundingBox())!;
-  const horizontal = auTelephone(page) && bs.height < 60 && bs.y === bc.y;   // pastilles côte à côte
+  const pastille = await source.evaluate((el) => !!el.closest('.chapter-chip'));   // pastilles du téléphone : avant ou après se joue en largeur, même d'une ligne à l'autre
+  const horizontal = pastille || (auTelephone(page) && bs.height < 60 && bs.y === bc.y);
   await page.mouse.move(bs.x + bs.width / 2, bs.y + bs.height / 2);
   await page.mouse.down();
   await page.mouse.move(bs.x + bs.width / 2 + 6, bs.y + bs.height / 2 + 6, { steps: 3 });

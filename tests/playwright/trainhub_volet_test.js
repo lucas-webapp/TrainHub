@@ -37,9 +37,9 @@ async function ouvrir(browser, { viewport = { width: 1280, height: 800 }, glass 
             return { kids, ex: [...zone('tz-ex').querySelectorAll('.tree-row-d0 .tree-label')].map(e => e.textContent).join('|'), so: [...zone('tz-songs').querySelectorAll('.tree-row-d0 .tree-label')].map(e => e.textContent).join('|'),
                 zEx: css(zone('tz-ex'), '--z'), zSo: css(zone('tz-songs'), '--z'), cEx: zone('tz-ex').querySelector('.tz-count').textContent, cSo: zone('tz-songs').querySelector('.tz-count').textContent, bg,
                 lblEx: zone('tz-ex').querySelector('.tz-label').textContent, lblSo: zone('tz-songs').querySelector('.tz-label').textContent,
-                favBox: getComputedStyle(document.querySelector('.tree-title-top > .tree-row')).boxShadow, favBg: getComputedStyle(document.querySelector('.tree-title-top > .tree-row')).backgroundColor };
+                favBox: getComputedStyle(document.querySelector('.tree-title-top > .tree-row.virtual-favorites')).boxShadow, favBg: getComputedStyle(document.querySelector('.tree-title-top > .tree-row.virtual-favorites')).backgroundColor };
         });
-        check(/tree-title-top.*tree-zone.tz-ex.*tree-zone.tz-songs.*tree-title-bottom/.test(o.kids.join(' ')), 'ordre du volet : Favoris, Exercices, Morceaux, Archivés (' + o.kids.join(' ') + ')');
+        check(/virtual-favorites\.tree-title-top.*virtual-stats\.tree-title-top.*tree-zone.tz-ex.*tree-zone.tz-songs.*tree-title-bottom/.test(o.kids.join(' ')), 'ordre du volet : Favoris, Statistiques, Exercices, Morceaux, Archivés (' + o.kids.join(' ') + ')');
         check(o.ex === 'Technique|Harmonie' && o.so === 'Morceaux', `les chapitres sont sous leur dossier principal (Exercices : ${o.ex} · Morceaux : ${o.so})`);
         check(o.lblEx === 'Exercices' && o.lblSo === 'Morceaux' && o.cEx === '5' && o.cSo === '2', `en-têtes avec le nombre d'exercices et de morceaux (${o.cEx} / ${o.cSo})`);
         check(o.zEx === '#5f9f80' && o.zSo === '#8b74c4', `vert pour les exercices, violet pour les morceaux, teintes pastel (${o.zEx} / ${o.zSo})`);
@@ -56,21 +56,21 @@ async function ouvrir(browser, { viewport = { width: 1280, height: 800 }, glass 
         // Favoris / Archivés ouvrent leur liste
         await page.locator('.tree-title-bottom .tree-row').click(); await page.waitForTimeout(400);
         check(/Archiv/i.test(await page.locator('#content-heading, .content-heading, h2').first().innerText()), 'un clic sur Archivés ouvre la liste des archives');
-        await page.locator('.tree-title-top .tree-row').click(); await page.waitForTimeout(400);
+        await page.locator('.tree-title-top .tree-row.virtual-favorites').click(); await page.waitForTimeout(400);
         check(/Favori/i.test(await page.locator('#content-heading, .content-heading, h2').first().innerText()), 'un clic sur Favoris ouvre les favoris');
         check(erreurs.length === 0, 'aucune erreur JavaScript ' + JSON.stringify(erreurs));
         await ctx.close();
     }
     {   // mode verre : Favoris et Archivés restent des titres
         const { ctx, page } = await ouvrir(browser, { glass: true });
-        const g = await page.evaluate(() => { const r = document.querySelector('.tree-title-top > .tree-row'), c = getComputedStyle(r); return { bg: c.backgroundColor, sh: c.boxShadow }; });
+        const g = await page.evaluate(() => { const r = document.querySelector('.tree-title-top > .tree-row.virtual-favorites'), c = getComputedStyle(r); return { bg: c.backgroundColor, sh: c.boxShadow }; });
         check(g.bg === 'rgba(0, 0, 0, 0)' && (g.sh === 'none' || /^(rgba\(0, 0, 0, 0\)[^,]*,? ?)+$/.test(g.sh)), 'mode verre : Favoris reste un titre sans cadre (' + g.bg + ' / ' + g.sh.slice(0, 40) + ')');
         await ctx.close();
     }
     {   // téléphone : puces regroupées, Favoris en tête et Archivés en dernier
         const { ctx, page } = await ouvrir(browser, { viewport: { width: 390, height: 800 } });
         const chips = await page.locator('.chapter-chip .chapter-chip-label').allInnerTexts();
-        check(chips.join('|') === 'Favoris|Technique|Harmonie|Morceaux|Archivés', 'téléphone : puces dans l\'ordre Favoris, exercices, morceaux, Archivés (' + chips.join('|') + ')');
+        check(chips.join('|') === 'Favoris|Stats|Technique|Harmonie|Morceaux|Archivés', 'téléphone : puces dans l\'ordre Favoris, Stats, exercices, morceaux, Archivés (' + chips.join('|') + ')');
         await ctx.close();
     }
     {   // un seul exercice ouvert à la fois

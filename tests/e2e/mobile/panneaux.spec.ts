@@ -127,7 +127,7 @@ test.describe('Écrans de la session guidée au téléphone @mobile', () => {
     test(`« ${nom} » : l'écran s'ouvre au toucher, tient dans l'écran et se ferme`, async ({ ouvrirAppli, page }) => {
       await ouvrirTel(ouvrirAppli, sessions());
       await boutonHaut(page, 'Session guidée').tap();
-      await page.getByRole('button', { name: new RegExp(`^${nom}`) }).tap();
+      await page.getByRole('button', { name: nom === 'Statistiques' ? /^Statistiques d'entraînement/ : new RegExp(`^${nom}`) }).tap();
       const racine = page.locator('.backups-panel').filter({ hasText: panneauAttendu }).or(page.locator('#folder-container').filter({ hasText: panneauAttendu })).first();
       await expect(racine).toBeVisible();
       await sansDefilementHorizontal(page, nom);

@@ -1,6 +1,6 @@
 // MODULE « session » — AIDES communes aux fichiers *.spec.ts du dossier (pas un test : le nom ne finit pas par .spec.ts).
 // Vocabulaire de l'appli, observé en boîte noire (playwright-cli, 25/11/2026) :
-//   bouton « Session » du haut = écran « Session guidée » : liste des sessions (onglets À venir / Éphémères / Tout), « + Nouvelle session », trois icônes (Calendrier, Historique, Statistiques).
+//   bouton « Session » du haut = écran « Session guidée » : liste des sessions (onglets À venir / Éphémères / Tout), « + Nouvelle session », trois icônes (Calendrier, Historique, et Statistiques qui mène à la page du même nom).
 //   « + Nouvelle session » ouvre le CHOIX des exercices (recherche, onglets Exercices / Morceaux / Favoris / En cours, dossiers dépliables, ronds de rang cliquables, bandeau « Ma session »
 //   à droite) ; « Terminer » mène à l'ÉDITEUR (nom, note, commentaire, durées, ordre glissable, Enregistrer / Annuler / Lancer la session / Enregistrer sous PDF).
 //   « Lancer la session » ouvre le DÉROULÉ (chrono, Pause, −1 / +1 min, Précédent / Suivant, liste à droite ≥ 560 px) ; « Arrêter la session » → « Enregistrer cette séance ? ».

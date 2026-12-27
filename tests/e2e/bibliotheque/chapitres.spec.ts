@@ -92,7 +92,7 @@ test.describe('Chapitres @bibliotheque', () => {
     // « Improvisation » (dernier) est déposé sur la moitié haute de « Technique » (premier) : il passe en tête.
     const source = chapitre(page, 'Improvisation'), cible = chapitre(page, 'Technique');
     const affiches = auTelephone(page)
-      ? page.locator('#chapter-bar .chapter-chip:not(.virtual-favorites):not(.virtual-archived) .chapter-chip-label')
+      ? page.locator('#chapter-bar .chapter-chip:not(.virtual-favorites):not(.virtual-stats):not(.virtual-archived) .chapter-chip-label')
       : page.locator('#sidebar-tree .tree-row-d0:not(.tree-row-fixed) .tree-label');
     await glisser(page, source, cible, 'haut');
     await expect(affiches).toHaveText(['Improvisation', 'Technique', 'Gammes']);

@@ -6,7 +6,7 @@
 import { test, expect } from '../support/fixtures';
 import {
   actionExercice, ajouterExercice, annuler, attendreTitres, bibliothequeType, champTitre, confirmer, corbeilleEnregistree, entreeArchives, entreeFavoris, etatBibliotheque,
-  exerciceEnregistre, exercicesEnregistres, lignesExercices, ligne, ligneDepart, menuContextuel, message, ouvrirChapitre, ouvrirChemin, ouvrirMenu, rangee, retablir, titresAffiches, titresVue,
+  exerciceEnregistre, exercicesEnregistres, lignesExercices, ligne, ligneDepart, menuContextuel, message, ouvrirChapitre, ouvrirFiltres, ouvrirChemin, ouvrirMenu, rangee, retablir, titresAffiches, titresVue,
 } from './aide-bibliotheque';
 import type { Page } from '@playwright/test';
 
@@ -240,7 +240,8 @@ test.describe('Exercices @bibliotheque', () => {
     await expect(menuContextuel(page).getByRole('button', { name: /En cours/ }).first()).toContainText(/Retirer|●/);
     await page.keyboard.press('Escape');
 
-    // Filtre « ● En cours » de la barre de la liste.
+    // Filtre « ● En cours » de la barre de la liste (au téléphone, repliée sous « Trier et filtrer » depuis la v301).
+    await ouvrirFiltres(page);
     await page.getByRole('button', { name: '● En cours' }).click();
     await attendreTitres(page, ['Bravo']);
     await page.getByRole('button', { name: '● En cours' }).click();

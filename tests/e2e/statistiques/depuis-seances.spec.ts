@@ -4,14 +4,14 @@
 import { test, expect } from '../support/fixtures';
 import { arreterEtEnregistrer, demarrerSur, ecouler, min, ouvrirLibre, passerA, sec } from '../libre/aide-libre';
 import { arreterSession, avancer, enregistrerSeance, etatSession, laisserPasser, lancerDepuisListe, minutes, ouvrirAvecHorloge, ouvrirSessions, suivant } from '../session/aide-session';
-import { aller, barres, boutonStats, choisirPeriode, contenu, etatStats, fenetre, ilYa, journalMois, journalStats, lignesBloc, ouvrirFenetre, ouvrirStats, section, valeurTuile } from './aide-statistiques';
+import { barres, boutonStats, choisirPeriode, contenu, etatStats, ecran, ilYa, infobulle, journalMois, journalStats, lignesBloc, partsBloc, ouvrirPage, ouvrirStats, section, valeurTuile } from './aide-statistiques';
 
 /** Ouvre les statistiques depuis l'écran « Session guidée » (horloge simulée : on laisse passer un instant pour l'animation d'ouverture). */
 async function statistiquesDepuisSessions(page: any, listeDejaOuverte = false) {
   if (listeDejaOuverte) await expect(page.getByRole('button', { name: '+ Nouvelle session' })).toBeVisible(); else await ouvrirSessions(page);
   await boutonStats(page).click();
   await laisserPasser(page);
-  await expect(fenetre(page)).toBeVisible();
+  await expect(ecran(page)).toBeVisible();
 }
 
 test.describe('Statistiques : alimentées par les séances terminées @statistiques', () => {
@@ -24,14 +24,11 @@ test.describe('Statistiques : alimentées par les séances terminées @statistiq
     await arreterEtEnregistrer(page);
     await statistiquesDepuisSessions(page);
     await choisirPeriode(page, 'Aujourd\'hui');
-    await expect(valeurTuile(page, 'Sessions')).toHaveText('1');
+    await expect(valeurTuile(page, 'Séances')).toHaveText('1');
     await expect(valeurTuile(page, 'Exercices')).toHaveText('2');
-    await expect(valeurTuile(page, 'Temps total')).toHaveText(/^[67] min$/);
-    const lignes = await lignesBloc(section(page, 'Détail par chapitre'));
-    expect(lignes[0]).toMatch(/^Technique \| [67] min · 100 %$/);
-    expect(lignes[1]).toMatch(/^Alpha \| [45] min$/);
-    expect(lignes[2]).toMatch(/^Bravo \| [23] min$/);
-    expect(await lignesBloc(section(page, 'Séances'))).toEqual([expect.stringMatching(/^10:\d\d · Session libre \| [67] min$/)]);
+    await expect(valeurTuile(page, 'Temps de pratique')).toHaveText(/^[67] min$/);
+    expect(await partsBloc(section(page, 'Par chapitre'))).toEqual([expect.stringMatching(/^Technique \| 100 % · [67] min$/)]);
+    expect(await lignesBloc(section(page, 'Séances'))).toEqual([expect.stringMatching(/^10:\d\d · Session libre \| [67] min$/), expect.stringMatching(/^Alpha \| [45] min$/), expect.stringMatching(/^Bravo \| [23] min$/)]);
   });
 
   test('une session guidée terminée : son nom, ses exercices et le temps réellement passé (pas le prévu) @critique', async ({ page, ouvrirAppli }) => {
@@ -47,12 +44,10 @@ test.describe('Statistiques : alimentées par les séances terminées @statistiq
     await laisserPasser(page);
     await statistiquesDepuisSessions(page, true);   // après l'enregistrement, l'écran « Session guidée » est déjà revenu à la liste
     await choisirPeriode(page, 'Aujourd\'hui');
-    await expect(valeurTuile(page, 'Sessions')).toHaveText('1');
-    await expect(valeurTuile(page, 'Temps total')).toHaveText('11 min');
-    const lignes = await lignesBloc(section(page, 'Détail par chapitre'));
-    expect(lignes).toEqual(['Technique | 11 min · 100 %', 'Alpha | 7 min', 'Bravo | 4 min']);
-    expect(await lignesBloc(section(page, 'Séances'))).toEqual([expect.stringMatching(/^10:\d\d · Routine du soir \| 11 min$/)]);
-    await aller(page, 'Temps');
+    await expect(valeurTuile(page, 'Séances')).toHaveText('1');
+    await expect(valeurTuile(page, 'Temps de pratique')).toHaveText('11 min');
+    expect(await partsBloc(section(page, 'Par chapitre'))).toEqual(['Technique | 100 % · 11 min']);
+    expect(await lignesBloc(section(page, 'Séances'))).toEqual([expect.stringMatching(/^10:\d\d · Routine du soir \| 11 min$/), 'Alpha | 7 min', 'Bravo | 4 min']);
     await expect(contenu(page).locator('.st-pair .st-pair-r')).toHaveText('11 min / 10 min · 110 %');
   });
 
@@ -75,20 +70,19 @@ test.describe('Statistiques : alimentées par les séances terminées @statistiq
     await saisie.getByRole('button', { name: 'Enregistrer', exact: true }).click();
     await page.getByRole('button', { name: 'Enregistrer quand même' }).click();
     await expect.poll(async () => (await journalMois(page)).length).toBe(1);
-    // le bouton « Statistiques » de l'Historique ouvre la fenêtre
+    // le bouton « Statistiques » de l'Historique ouvre la page
     await historique.getByRole('button', { name: 'Statistiques', exact: true }).click();
-    await expect(fenetre(page)).toBeVisible();
-    await expect(valeurTuile(page, 'Sessions')).toHaveText('1');
-    await expect(valeurTuile(page, 'Temps total')).toHaveText('12 min');
+    await expect(ecran(page)).toBeVisible();
+    await expect(valeurTuile(page, 'Séances')).toHaveText('1');
+    await expect(valeurTuile(page, 'Temps de pratique')).toHaveText('12 min');
     await expect(barres(page)).toHaveCount(1);
-    expect(await barres(page).first().locator('title').textContent()).toBe('20/11 : 12 min · 1 séance (touche pour voir les exercices)');
+    expect(await infobulle(barres(page).first())).toBe('20/11 : 12 min · 1 séance');
     // supprimée depuis l'Historique : les statistiques repartent à zéro
-    await fenetre(page).getByRole('button', { name: 'Historique', exact: true }).click();
+    await ecran(page).getByRole('button', { name: 'Historique', exact: true }).click();
     await page.locator('.gs-history-panel').getByTitle('Supprimer cette entrée').first().click();
     await page.locator('.app-dialog').getByRole('button', { name: /^Supprimer/ }).click();
     await page.locator('.gs-history-panel').getByRole('button', { name: 'Statistiques', exact: true }).click();
-    await expect(valeurTuile(page, 'Sessions')).toHaveText('0');
-    await expect(contenu(page)).toContainText('Pas encore de session enregistrée sur cette période.');
+    await expect(contenu(page)).toContainText('Pas encore de séance enregistrée');
   });
 
   test('une séance supprimée du journal (marquée « supprimée ») n\'est pas comptée', async ({ page, ouvrirAppli }) => {
@@ -96,28 +90,28 @@ test.describe('Statistiques : alimentées par les séances terminées @statistiq
     const cle = Object.keys(brut)[0], lot = JSON.parse(brut[cle]);
     lot.records = lot.records.filter((r: any) => r.id !== 'r1'); lot.deleted = ['r1'];
     await ouvrirStats(page, ouvrirAppli, [], { reglages: { [cle]: JSON.stringify(lot) } });
-    await ouvrirFenetre(page);
-    await expect(valeurTuile(page, 'Sessions')).toHaveText('1');
-    await expect(valeurTuile(page, 'Temps total')).toHaveText('10 min');
+    await ouvrirPage(page);
+    await expect(valeurTuile(page, 'Séances')).toHaveText('1');
+    await expect(valeurTuile(page, 'Temps de pratique')).toHaveText('10 min');
   });
 
   test('le nom d\'une session renommée depuis s\'affiche à la place de l\'ancien dans les statistiques', async ({ page, ouvrirAppli }) => {
     const etat: any = etatStats();
     etat.settings.guidedSessions = [{ id: 'sess-routine', name: 'Nouveau nom', instrumentId: 'esp-0', tabIds: [], createdAt: 1, steps: [] }];
     await ouvrirStats(page, ouvrirAppli, [{ quand: ilYa(1, '18:00'), nom: 'Ancien nom', pas: [{ ex: 'Gamme majeure', min: 10 }] }], { etat });
-    await ouvrirFenetre(page);
+    await ouvrirPage(page);
     await choisirPeriode(page, 'Hier');
-    expect(await lignesBloc(section(page, 'Séances'))).toEqual(['18:00 · Nouveau nom | 10 min']);
+    expect(await lignesBloc(section(page, 'Séances'))).toEqual(['18:00 · Nouveau nom | 10 min', 'Gamme majeure | 10 min']);
   });
 
   test('plusieurs mois de journal : les séances de tous les mois sont réunies (période « Tout »)', async ({ page, ouvrirAppli }) => {
     await ouvrirStats(page, ouvrirAppli, [
       { quand: '2026-09-10 18:00', pas: [{ ex: 'Gamme majeure', min: 10 }] }, { quand: '2026-10-12 18:00', pas: [{ ex: 'Gamme majeure', min: 20 }] }, { quand: ilYa(1), pas: [{ ex: 'Gamme majeure', min: 30 }] },
     ]);
-    await ouvrirFenetre(page);
+    await ouvrirPage(page);
     await choisirPeriode(page, 'Tout');
-    await expect(valeurTuile(page, 'Sessions')).toHaveText('3');
-    await expect(valeurTuile(page, 'Temps total')).toHaveText('1 h 00');
+    await expect(valeurTuile(page, 'Séances')).toHaveText('3');
+    await expect(valeurTuile(page, 'Temps de pratique')).toHaveText('1 h 00');
     expect(await barres(page).count()).toBe(3);
   });
 });

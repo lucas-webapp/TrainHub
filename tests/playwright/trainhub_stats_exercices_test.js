@@ -1,4 +1,4 @@
-// Statistiques › onglet Exercices (v281-v282) : deux VUES à basculer. « Tempo progressif » = les exercices à objectif tempo, SEULEMENT leur progression de tempo, date après date ;
+// Statistiques › onglet Exercices (v281-v282) : deux VUES à basculer. « Tempo » = les exercices à objectif tempo, SEULEMENT leur progression de tempo, date après date ;
 // « Durées » = les exercices sans objectif tempo, SEULEMENT le temps passé (réel contre prévu). Rien de mélangé.
 // Lancer :  NODE_PATH=/opt/node22/lib/node_modules node trainhub_stats_exercices_test.js   (serveur statique sur :8765)
 const { chromium } = require('playwright');
@@ -52,26 +52,26 @@ async function ouvrir(browser) {
     const noms = () => page.locator('.st-ex').evaluateAll(l => l.map(e => e.querySelector('.st-ex-name').childNodes[0].textContent));
     const mode = m => page.locator('.st-ex-mode-btn[data-mode="' + m + '"]');
 
-    // 1. deux vues à basculer, avec leur nombre d'exercices ; « Tempo progressif » s'ouvre d'abord quand il y en a
-    check(await page.locator('.st-ex-mode-btn').count() === 2 && /Tempo progressif/.test(await mode('tempo').innerText()) && /Durées/.test(await mode('dur').innerText()), '1. deux vues : « Tempo progressif » et « Durées »');
+    // 1. deux vues à basculer, avec leur nombre d'exercices ; « Tempo » s'ouvre d'abord quand il y en a
+    check(await page.locator('.st-ex-mode-btn').count() === 2 && /^Tempo\b/.test((await mode('tempo').innerText()).trim()) && /Durées/.test(await mode('dur').innerText()), '1. deux vues : « Tempo » et « Durées »');
     check((await mode('tempo').locator('.st-ex-mode-n').innerText()) === '2' && (await mode('dur').locator('.st-ex-mode-n').innerText()) === '1', '1. … avec leur nombre d\'exercices (2 à objectif tempo, 1 sans)');
-    check(await mode('tempo').getAttribute('aria-pressed') === 'true' && await mode('dur').getAttribute('aria-pressed') === 'false', '1. « Tempo progressif » est la vue ouverte au départ');
+    check(await mode('tempo').getAttribute('aria-pressed') === 'true' && await mode('dur').getAttribute('aria-pressed') === 'false', '1. « Tempo » est la vue ouverte au départ');
     let n1 = await noms();
     check(n1.length === 2 && n1.includes('Gamme avec tempo') && n1.includes('Sans métronome') && !n1.includes('Legato libre'), `1. la vue Tempo ne montre que les exercices à objectif tempo (${JSON.stringify(n1)})`);
 
     // 2. l'en-tête d'un exercice à objectif tempo : le tempo, pas la durée
     const t1 = await textes('Gamme avec tempo');
-    check(/100 → 110 BPM \(\+10\)/.test(t1) && /6 séances avec tempo/.test(t1), `2. vue Tempo : « ${t1.replace(/\s+/g, ' ')} »`);
+    check(/100 → 110 BPM\s*\+10/.test(t1) && /6 séances avec tempo/.test(t1), `2. vue Tempo : « ${t1.replace(/\s+/g, ' ')} »`);
     check(!/min en moyenne|\/ 10 min|3 min|%/.test(t1) && await carte('Gamme avec tempo').locator('.st-ex-dur').count() === 0, '2. … aucune durée dans cet en-tête');
-    check(await carte('Gamme avec tempo').locator('.gs-stat-spark').count() === 1, '2. … mais la petite courbe de progression');
+    check(await carte('Gamme avec tempo').locator('svg.gs-spark').count() === 1, '2. … mais la petite courbe de progression');
     const t4 = await textes('Sans métronome');
     check(/aucun tempo noté/.test(t4) && /6 séances/.test(t4) && !/0 séance/.test(t4), `3. objectif tempo sans tempo noté : « ${t4.replace(/\s+/g, ' ')} »`);
 
     // 4. le détail d'un exercice à objectif tempo : la courbe seulement
     await carte('Gamme avec tempo').locator('.st-ex-row').click(); await page.waitForTimeout(250);
     const d1 = await carte('Gamme avec tempo').innerText();
-    check(await carte('Gamme avec tempo').locator('.st-tempo').count() === 1 && /Progression du tempo/i.test(d1), '4. détail : la courbe de progression du tempo');
-    check(await carte('Gamme avec tempo').locator('.st-dur').count() === 0 && !/Durée réelle de chaque séance/i.test(d1), '4. … et PAS le graphique des durées');
+    check(await carte('Gamme avec tempo').locator('.st-tempo').count() === 1 && /Meilleur BPM de chaque séance/i.test(d1), '4. détail : la courbe de progression du tempo');
+    check(await carte('Gamme avec tempo').locator('.st-dur').count() === 0 && !/Durée de chaque séance/i.test(d1), '4. … et PAS le graphique des durées');
     check(!/Tu n'y passes|Tu dépasses|Moins de 3 min/i.test(d1), '4. … ni d\'alerte de durée (3 min réelles pour 10 prévues en auraient déclenché une avant)');
     await carte('Sans métronome').locator('.st-ex-row').click(); await page.waitForTimeout(250);
     check(/Aucun tempo noté sur cette période/i.test(await carte('Sans métronome').innerText()) && await carte('Sans métronome').locator('.st-dur').count() === 0, '5. sans tempo noté : explication, et toujours pas de durées');
@@ -90,10 +90,10 @@ async function ouvrir(browser) {
     n1 = await noms();
     check(n1.length === 1 && n1[0] === 'Legato libre' && await mode('dur').getAttribute('aria-pressed') === 'true', `8. la vue Durées ne montre que « Legato libre » (${JSON.stringify(n1)})`);
     const t2 = await textes('Legato libre');
-    check(/6 séances/.test(t2) && /3 \/ 10 min/.test(t2) && !/BPM/.test(t2) && await carte('Legato libre').locator('.st-ex-tempo, .gs-stat-spark').count() === 0, `8. durée seulement, aucun BPM même noté : « ${t2.replace(/\s+/g, ' ')} »`);
+    check(/6 séances/.test(t2) && /3 min \/ 10 min prévues/.test(t2) && !/BPM/.test(t2) && await carte('Legato libre').locator('.st-ex-tempo, svg.gs-spark').count() === 0, `8. durée seulement, aucun BPM même noté : « ${t2.replace(/\s+/g, ' ')} »`);
     await carte('Legato libre').locator('.st-ex-row').click(); await page.waitForTimeout(250);
     const d2 = await carte('Legato libre').innerText();
-    check(await carte('Legato libre').locator('.st-dur').count() === 1 && /Durée réelle de chaque séance/i.test(d2) && await carte('Legato libre').locator('.st-tempo').count() === 0 && !/Progression du tempo/i.test(d2), '9. détail : le graphique des durées, pas de courbe de tempo');
+    check(await carte('Legato libre').locator('.st-dur').count() === 1 && /Durée de chaque séance/i.test(d2) && await carte('Legato libre').locator('.st-tempo').count() === 0 && !/Meilleur BPM de chaque séance/i.test(d2), '9. détail : le graphique des durées, pas de courbe de tempo');
     check(/Tu n'y passes en moyenne que 3 min sur 10 min prévues/.test(d2), '9. … avec son alerte de durée');
     const optDur = await page.locator('.st-ex-sort option').allInnerTexts();
     check(optDur.some(t => /Plus travaillés/.test(t)) && !optDur.some(t => /progression du tempo/i.test(t)), `10. tri de la vue Durées : « Plus travaillés », pas de progression du tempo (${JSON.stringify(optDur)})`);
@@ -105,7 +105,7 @@ async function ouvrir(browser) {
     await page.click('.st-tab[data-tab="split"]'); await page.waitForTimeout(250);
     check(/Les plus travaillés/i.test(await page.locator('.gs-stat-title').allInnerTexts().then(a => a.join('|'))), '11. l\'onglet Répartition garde ses durées par exercice');
     await page.click('.st-tab[data-tab="overview"]'); await page.waitForTimeout(250);
-    check(/Chiffres clés/i.test(await page.locator('.gs-stat-title').allInnerTexts().then(a => a.join('|'))), '11. l\'Aperçu garde ses chiffres clés');
+    check(/Temps de pratique/i.test(await page.locator('.st-tile-l').allInnerTexts().then(a => a.join('|'))), '11. la vue d\'ensemble garde ses chiffres clés');
     await page.click('.st-tab[data-tab="ex"]'); await page.waitForTimeout(250);
     check(await mode('dur').getAttribute('aria-pressed') === 'true', '11. en revenant dans Exercices, la vue Durées est toujours la vue choisie');
     // 12. téléphone
