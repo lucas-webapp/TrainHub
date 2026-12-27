@@ -5701,7 +5701,9 @@ button.panel-x:hover { color: var(--text-main); border-color: var(--text-muted);
 .rec-fine-info { font-size: var(--fs-sm); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .recorder-panel .rec-wave-grp + .rec-wave-grp { margin-left: 0; }
 .recorder-panel .rec-wave > .rec-wave-tools > .rec-wave-grp { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; }
-.recorder-panel .rec-wave > .rec-wave-tools button.rec-wave-btn { height: 40px; }
+.recorder-panel .rec-wave > .rec-wave-tools > .rec-wave-grp > button.rec-wave-btn { height: 40px; }
+/* une seule barre sous l'onde : écoute, durée, bords, zoom (l'ordre change dans une fenêtre large, plus bas) */
+.recorder-panel .rec-wave > .rec-wave-tools > :is(.rec-wave-rng, .rec-wave-edges, .rec-wave-zoom) { flex: 1 1 100%; min-width: 0; }
 .recorder-panel .rec-wave-headread { margin-left: 0; }
 .recorder-panel .rec-wave-rng { font-size: var(--fs-sm); color: var(--text-dim); min-height: 0; }
 .recorder-panel .rec-wave-edges { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -5710,11 +5712,12 @@ button.panel-x:hover { color: var(--text-main); border-color: var(--text-muted);
 .recorder-panel .rec-wave-arrow { display: none; }
 /* « Retouches fines » ouvertes : elles viennent juste sous l'onde, et l'onde reste en vue pendant qu'on descend */
 .rec-take:has(> .rec-fine[open]) > .rec-wave { display: contents; }
-.rec-take:has(> .rec-fine[open]) .rec-wavebox { position: sticky; top: -2px; z-index: 3; background: var(--rec-solid); }
+.recorder-panel:not(.rec-low) .rec-take:has(> .rec-fine[open]) .rec-wavebox { position: sticky; top: -2px; z-index: 3; background: var(--rec-solid); }
 .rec-take > .rec-fine[open] { order: 1; }
 .rec-take:has(> .rec-fine[open]) > .rec-field { order: 2; }
 .recorder-panel { --rec-solid: #1c1c1c; }
 :root[data-theme="light"] .recorder-panel { --rec-solid: #f3f6f4; }
+html[data-glass="1"] .recorder-panel:not(.rec-low) .rec-take:has(> .rec-fine[open]) .rec-wavebox { background: color-mix(in srgb, var(--rec-solid) 55%, transparent); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
 .rec-done { display: grid; gap: 8px; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .rec-done-txt { font-weight: 700; overflow-wrap: anywhere; }
 .rec-done-acts { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -5728,13 +5731,57 @@ button.panel-x:hover { color: var(--text-main); border-color: var(--text-muted);
 .rec-lib-sub { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .rec-lib-where { flex: 1 1 110px; min-width: 0; font-size: var(--fs-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-lib-sub button, button.rec-lib-more { height: 30px; width: auto; padding: 0 9px; border: 1px solid var(--border); font-size: var(--fs-xs); font-weight: 700; }
-@media (max-width: 700px) { /* au doigt : 44 px */
+@media (max-width: 700px), (pointer: coarse) { /* au doigt : 44 px */
     .recorder-panel :is(.rec-foot .rec-take-acts button, .rec-prev, .rec-retry, .rec-done-acts button, .rec-lib-sub button, .rec-lib-more, .rec-lib-play, input.rec-lib-name, .rec-field select, .rec-field input, .rec-select, .rec-toggle, .rec-bpm-wrap .num-stepper, input.rec-wave-t, .rec-fold > summary) { height: auto; min-height: 44px; }
-    .recorder-panel .rec-wave button.rec-wave-btn, .recorder-panel .rec-fine-body button.rec-wave-btn, .recorder-panel .rec-wave > .rec-wave-tools button.rec-wave-btn { height: 44px; min-width: 44px; }
+    .recorder-panel .rec-wave button.rec-wave-btn, .recorder-panel .rec-fine-body button.rec-wave-btn, .recorder-panel .rec-wave > .rec-wave-tools > .rec-wave-grp > button.rec-wave-btn { height: 44px; min-width: 44px; }
     .recorder-panel .rec-lib-row { grid-template-columns: 44px minmax(0, 1fr); }
     .recorder-panel button.rec-lib-play { width: 44px; }
     .recorder-panel input.rec-wave-vrange { min-height: 36px; }
 }
+/* ----- v305 : fenêtre élargie (`.rec-wide`, au moins 520 px, posé par script.js selon la FENÊTRE) ----- */
+/* Chaque bouton garde la largeur de son texte, les champs vont côte à côte, et la hauteur libre va à l'onde. */
+@media (min-width: 701px) { /* taille choisie à la main sur l'écran « Prêt » : la prise a besoin d'un minimum, la fenêtre revient ensuite à sa taille */
+    .backups-panel.recorder-panel[data-step="take"] { min-height: min(500px, calc(100dvh - 24px)) !important; }
+    .backups-panel.recorder-panel[data-step="live"] { min-height: min(340px, calc(100dvh - 24px)) !important; }
+}
+@media (min-width: 701px) and (max-height: 560px) { .backups-panel.recorder-panel { width: min(760px, calc(100vw - 16px)); } } /* écran bas (téléphone couché) : en largeur, tout tient */
+.rec-wide .rec-foot { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.rec-wide .rec-foot button.rec-go { flex: 0 0 280px; width: 280px; height: 48px; }
+.rec-wide .rec-foot button.rec-save { flex: none; order: 2; margin-left: auto; width: auto; min-width: 250px; height: 44px; padding: 0 22px; }
+.rec-wide .rec-foot .rec-take-acts { display: flex; gap: 8px; }
+.rec-wide .rec-foot .rec-take-acts button { height: 44px; padding: 0 18px; }
+/* prêt : une colonne centrée ; en cours : le signal prend la place */
+.rec-wide[data-step="ready"] .rec-body > * { width: 100%; max-width: 720px; align-self: center; box-sizing: border-box; }
+.recorder-panel.rec-wide .rec-time { font-size: 52px; }
+.rec-wide[data-step="live"] .rec-live-wave { flex: 1 0 auto; display: flex; flex-direction: column; }
+.recorder-panel.rec-wide[data-step="live"] canvas.rec-live-cv { flex: 1 0 120px; height: 120px; }
+.rec-wide .rec-setup .rec-row { max-width: 420px; }
+/* prise finie : l'onde (tout ce qui reste en hauteur), la barre, puis « Nom » et « Ranger dans » côte à côte */
+.rec-wide .rec-body > .rec-take { flex: 1 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr; grid-auto-rows: auto; gap: 12px 14px; }
+.rec-wide .rec-take > *, .rec-wide .rec-wavebox, .rec-wide .rec-wave > .rec-wave-tools { grid-column: 1 / -1; }
+.rec-wide .rec-take > .rec-field { grid-column: auto; }
+.rec-wide .rec-wavebox { flex: 1 0 auto; }
+.rec-wide .rec-wavebox canvas.rec-wave-cv.rec-wave-cv-tall { flex: 1 0 170px; height: 170px; }
+.rec-wide.rec-low .rec-wavebox canvas.rec-wave-cv.rec-wave-cv-tall { flex-basis: 110px; height: 110px; }
+.recorder-panel.rec-wide .rec-wave > .rec-wave-tools { gap: 5px 14px; }
+.recorder-panel.rec-wide .rec-wave > .rec-wave-tools > .rec-wave-edges { order: 1; flex: 0 1 auto; }
+.recorder-panel.rec-wide .rec-wave > .rec-wave-tools > .rec-wave-zoom { order: 2; flex: 0 1 auto; margin-left: auto; flex-direction: row; }
+.rec-wide .rec-wave > .rec-wave-tools::before { content: ""; order: 3; flex: 1 0 100%; } /* à la ligne */
+.recorder-panel.rec-wide .rec-wave > .rec-wave-tools > .rec-wave-grp { order: 4; flex: none; display: flex; }
+.recorder-panel.rec-wide .rec-wave > .rec-wave-tools > .rec-wave-grp > button.rec-wave-btn { min-width: 128px; padding: 0 18px; }
+.recorder-panel.rec-wide .rec-wave > .rec-wave-tools > .rec-wave-rng { order: 5; flex: 1 1 0; }
+.recorder-panel.rec-wide .rec-wave-edges { display: flex; flex-wrap: nowrap; gap: 8px; }
+.recorder-panel.rec-wide .rec-wave-edge { display: flex; gap: 6px; }
+.recorder-panel.rec-wide .rec-wave-edge > input { flex: none; width: 86px; height: 32px; order: 0; }
+.recorder-panel.rec-wide .rec-wave-arrow { display: inline; }
+.recorder-panel.rec-wide .rec-wave-zoomread { order: -1; margin: 0 6px 0 0; }
+.rec-wide .rec-fine-body { flex-flow: row wrap; align-items: center; gap: 10px 14px; }
+.rec-wide .rec-fine-body > .rec-fine-info { flex: 1 1 0; }
+.recorder-panel.rec-wide .rec-fine-body > .rec-wave-edges, .rec-wide .rec-fine-body > .rec-wave-edges + .rec-wave-grp { flex: 0 0 100%; }
+.rec-wide .rec-fine-body .rec-wave-vol { flex: 0 1 380px; }
+.rec-wide .rec-done { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.recorder-panel.rec-wide .rec-lib-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); }
+.rec-wide .rec-lib-sub { grid-column: 3; flex-wrap: nowrap; }
 /* boutons de l'éditeur d'onde hors de `.rec-wave` (« Retouches fines ») : même aspect */
 .rec-fine-body button.rec-wave-btn { flex: none; height: 32px; min-width: 0; padding: 0 11px; font-size: var(--fs-sm); font-weight: 700; border: 1px solid var(--border); background: transparent; color: var(--text-main); border-radius: var(--radius-sm); }
 .rec-fine-body button.rec-wave-btn:disabled { opacity: .42; cursor: not-allowed; }

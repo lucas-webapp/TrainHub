@@ -11065,7 +11065,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v304"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v305"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -17876,10 +17876,10 @@
         box.appendChild(cvR); box.appendChild(cv); box.appendChild(cvO);
         if (T) { wave.appendChild(tools); }
         var tRow = recEl("div", "rec-wave-edges rec-trim-edges"), trimInfo = recEl("div", "rec-wave-rng"); // enregistreur : début et fin de « Raccourcir »
-        if (T) { wave.appendChild(trimInfo); wave.appendChild(tRow); }
+        if (T) { tools.appendChild(trimInfo); tools.appendChild(tRow); }
 
         // -- 3. zoom, aimantation
-        var zRow = recEl("div", "rec-wave-zoom"); wave.appendChild(zRow);
+        var zRow = recEl("div", "rec-wave-zoom"); (T ? tools : wave).appendChild(zRow); // enregistreur : une seule barre sous l'onde, rangée par le CSS selon la largeur de la fenêtre (`.rec-wide`)
         function zb(label, title, fn) { var b = recEl("button", "btn-ghost rec-wave-btn rec-wave-zb", label); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.addEventListener("click", fn); zRow.appendChild(b); return b; }
         var zOut = zb("−", "Dézoomer", function () { zoomBy(0.5); });
         var zIn = zb("+", "Zoomer (autour de la sélection, ou du repère)", function () { zoomBy(2); });
@@ -18218,7 +18218,7 @@
             if (ed.sel) { g.fillStyle = T ? c.blue : c.accent; g.globalAlpha = T ? 0.45 : 0.3; g.fillRect(ed.sel.a / n * w, 0, Math.max(1, (ed.sel.b - ed.sel.a) / n * w), h); g.globalAlpha = 1; }
             var x0 = view.a / n * w, x1 = view.b / n * w, zoomed = view.b - view.a < n - 1;
             if (zoomed) { g.fillStyle = "#000"; g.globalAlpha = 0.4; g.fillRect(0, 0, x0, h); g.fillRect(x1, 0, w - x1, h); g.globalAlpha = 1; }
-            g.strokeStyle = c.accent; g.lineWidth = 2; g.strokeRect(x0 + 1, 1, Math.max(6, x1 - x0) - 2, h - 2);
+            if (zoomed || !T) { g.strokeStyle = c.accent; g.lineWidth = 2; g.strokeRect(x0 + 1, 1, Math.max(6, x1 - x0) - 2, h - 2); } // enregistreur : pas de cadre quand tout est visible
             if (zoomed) { g.fillStyle = c.accent; g.fillRect(x0 - 1, h / 2 - 9, 4, 18); g.fillRect(x1 - 3, h / 2 - 9, 4, 18); }
             g.fillStyle = c.red; g.fillRect(ed.head / n * w - 0.75, 0, 1.5, h);
         }
@@ -18228,7 +18228,7 @@
             drawOnly();
             var n = ed.len(), rate = sr(), span = view.b - view.a, zoomed = span < n - 1;
             if (T) {
-                var reg = ed.trim, zoomRow = trimming || fineOn;
+                var reg = ed.trim, wide = !!wave.closest(".rec-wide"), zoomRow = trimming || fineOn || wide; // fenêtre large : le zoom est toujours là, « Raccourcir » ne décale rien
                 trimInfo.textContent = reg ? "Gardé : " + recFmtT((reg.b - reg.a) / rate) + " sur " + recFmtT(n / rate) : trimming ? "Tire les bords verts. Toute la prise : " + recFmtT(n / rate) : "Toute la prise : " + recFmtT(n / rate);
                 trimB.textContent = trimming ? "Remettre entier" : "Raccourcir"; trimB.classList.toggle("on", trimming);
                 tRow.hidden = !trimming; zRow.hidden = !zoomRow; zSel.hidden = !fineOn;
@@ -18237,6 +18237,7 @@
             } else rng.textContent = ed.sel ? "Sélection " + recFmtT(ed.sel.a / rate) + " → " + recFmtT(ed.sel.b / rate) + " · " + recFmtT((ed.sel.b - ed.sel.a) / rate) : recFmtT(n / rate);
             headRead.textContent = (T ? "Trait rouge : " : "Repère ") + recFmtT3(ed.head / rate);
             zoomRead.textContent = zoomed ? "zoom ×" + (n / span).toFixed(n / span < 10 ? 1 : 0) + " · " + recFmtT2(view.a / rate) + " → " + recFmtT2(view.b / rate) : "tout le son";
+            if (T && wide) zoomRead.textContent = zoomed ? "×" + (n / span).toFixed(n / span < 10 ? 1 : 0) : ""; // la règle dit déjà les temps : tout tient sur une ligne
             playB.textContent = playing ? "■ Arrêter" : LISTEN;
             loopB.classList.toggle("on", looping); loopB.setAttribute("aria-pressed", looping ? "true" : "false");
             snapB.classList.toggle("on", snapOn); snapB.setAttribute("aria-pressed", snapOn ? "true" : "false");
@@ -18461,6 +18462,7 @@
 
     // v303 — trois écrans, un gros bouton par étape, toujours visible dans le pied (`.rec-foot`) : PRÊT (niveau du micro, « S'enregistrer », réglages et « Mes prises » repliés),
     // EN COURS (temps, signal, « Arrêter »), PRISE FINIE (signal, « Réécouter », « Raccourcir », nom, « Ranger dans », « Retouches fines » repliées, « Ranger la prise »).
+    var REC_WIDE_PX = 520, REC_LOW_PX = 400;
     function openRecorderPanel() {
         if (rec.panelClose) { rec.panelClose(); return; }
         var closeFn = openModal("recorder-panel", function (panel, close) {
@@ -18749,8 +18751,15 @@
                 requestAnimationFrame(function () { if (panel.isConnected) clampPanelToViewport(panel); }); // la fenêtre a changé de hauteur : on la rentre dans l'écran (un seul déplacement, vers le haut)
             }
             // la fenêtre grandit (« Raccourcir », une boîte dépliée…) : on la rentre dans l'écran, le pied reste visible
-            var growObs = window.ResizeObserver ? new ResizeObserver(function () { if (panel.isConnected && panel.style.top) clampPanelToViewport(panel); }) : null;
-            if (growObs) growObs.observe(panel);
+            // Disposition selon la taille de la FENÊTRE (pas de l'écran) : `.rec-wide` = boutons à leur largeur, l'onde prend la hauteur libre ;
+            // `.rec-low` = trop basse pour garder l'onde collée en haut sous « Retouches fines » (elle recouvrait tout le reste).
+            function sizeClasses() {
+                var wide = panel.clientWidth >= REC_WIDE_PX, was = panel.classList.contains("rec-wide");
+                panel.classList.toggle("rec-wide", wide); panel.classList.toggle("rec-low", body.clientHeight < REC_LOW_PX);
+                if (wide !== was && edHandle) edHandle.redraw();
+            }
+            var growObs = window.ResizeObserver ? new ResizeObserver(function () { if (!panel.isConnected) return; sizeClasses(); if (panel.style.top) clampPanelToViewport(panel); }) : null;
+            if (growObs) { growObs.observe(panel); growObs.observe(body); }
             rec.listeners.push(paint);
             rec.panelClose = close;
             recEmit();
