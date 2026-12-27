@@ -8276,7 +8276,7 @@
         audioCtl = ctl;
         return ctl;
     }
-    function audioBtnSync() { var b = document.getElementById("audio-btn"); if (b) b.classList.toggle("active", !!(audioCtl && audioCtl.view)); }
+    function audioBtnSync() { var b = document.getElementById("audio-btn"); if (b) b.classList.toggle("active", !!(audioCtl && audioCtl.view)); topToolsSync(); }
     function audioDestroy() {
         var ctl = audioCtl;
         if (!ctl) return;
@@ -10450,13 +10450,13 @@
     }
 
     // Barre du haut (v301) : le bouton d'une fenêtre reste allumé tant qu'elle est ouverte (au téléphone, celui du menu qui la contient : « Outils » ou « ⋯ »).
-    // Le lecteur audio et l'enregistreur suivent leur propre état (audioBtnSync, recEmit).
+    // Le lecteur audio et l'enregistreur (dans « Outils » depuis la v306) appellent topToolsSync quand leur état change ; le lecteur épinglé compte comme ouvert.
     var TOP_TOOL_PANELS = { "metronome-btn": ["metronome-panel"], "aides-btn": ["aides-panel"], "scales-btn": ["scales-panel"], "harmony-btn": ["harmony-panel"], "tuner-btn": ["tuner-panel"], "trash-btn": ["trash-panel"], "settings-btn": ["settings-panel"],
-        "theory-btn": ["aides-panel", "scales-panel", "harmony-panel", "tuner-panel"], "more-btn": ["trash-panel"] };
+        "theory-btn": ["aides-panel", "scales-panel", "harmony-panel", "recorder-panel", "audio-panel"], "more-btn": ["trash-panel"] };
     function topToolsSync() {
         Object.keys(TOP_TOOL_PANELS).forEach(function (id) {
             var b = document.getElementById(id);
-            if (b) b.classList.toggle("active", TOP_TOOL_PANELS[id].some(function (c) { return !!document.querySelector(".backups-panel." + c); }));
+            if (b) b.classList.toggle("active", TOP_TOOL_PANELS[id].some(function (c) { return !!document.querySelector(".backups-panel." + c); }) || (id === "theory-btn" && !!(audioCtl && audioCtl.view)));
         });
     }
 
@@ -11065,7 +11065,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v305"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v306"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -17110,7 +17110,14 @@
         split: null, anL: null, anR: null, pkL: 0, pkR: 0, mix: null, openTok: 0, count: null };
     function recEmit() {
         var b = document.getElementById("rec-btn");
-        if (b) { b.classList.toggle("rec-live", rec.phase === "recording" || rec.phase === "counting"); b.classList.toggle("active", !!rec.panelClose); b.classList.toggle("rec-pending", rec.phase === "review"); }
+        if (b) {
+            var live = rec.phase === "recording" || rec.phase === "counting", pending = rec.phase === "review" || !!rec.waiting; // waiting : prise d'une séance précédente, vue au démarrage (recPendingMeta), relue à l'ouverture de l'enregistreur
+            b.classList.toggle("rec-live", live); b.classList.toggle("active", !!rec.panelClose); b.classList.toggle("rec-pending", pending);
+            // Rangé dans « Outils » ; il revient dans la barre tant qu'une prise est en cours ou attend d'être rangée (premier de la barre : rien d'autre ne bouge).
+            b.classList.toggle("in-tools", !live && !pending && rec.phase !== "finishing");
+            var t = live ? "Enregistrement en cours : revenir à l'enregistreur" : pending ? "Une prise attend d'être rangée" : "Enregistreur rapide";
+            if (b.title !== t) { b.title = t; b.setAttribute("aria-label", live || pending ? "Enregistreur rapide (" + (live ? "enregistrement en cours" : "une prise à ranger") + ")" : t); }
+        }
         rec.listeners.slice().forEach(function (fn) { try { fn(); } catch (e) {} });
     }
     function recSupported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); }
@@ -17722,10 +17729,13 @@
         recEmit();
     }
     // Reprise d'une prise non rangée restée d'une séance précédente.
+    function recPendingMeta() { try { var m = JSON.parse(localStorage.getItem(REC_KEYS.pending) || "null"); return m && m.name ? m : null; } catch (e) { return null; } }
     function recRestorePending() {
+        return recReadPending().then(function () { if (rec.waiting) { rec.waiting = false; recEmit(); } });
+    }
+    function recReadPending() {
         if (rec.take || recBusy()) return Promise.resolve();
-        var meta = null;
-        try { meta = JSON.parse(localStorage.getItem(REC_KEYS.pending) || "null"); } catch (e) {}
+        var meta = recPendingMeta();
         if (!meta || !meta.name || rec.prevs.some(function (t) { return t.at === meta.at; })) return Promise.resolve(); // mise de côté par « Recommencer » : « ↶ Prise précédente » la rappelle
         return getFileBlob(REC_PENDING_BLOB).then(function (blob) {
             if (!blob) { recClearPending(); return; }
@@ -27747,8 +27757,9 @@
     if ($tunerBtn) $tunerBtn.addEventListener("click", openTunerPanel);
     var $recBtn = document.getElementById("rec-btn");
     if ($recBtn) $recBtn.addEventListener("click", openRecorderPanel);
+    if (recPendingMeta()) { rec.waiting = true; recEmit(); } // une prise attend depuis la dernière fois : le bouton de l'enregistreur le montre dès l'ouverture de l'appli
     // Téléphone : la barre du haut tient sur DEUX lignes. Les outils rares sont regroupés derrière deux boutons (« Outils » : gammes, harmonie, aides,
-    // accordeur ; « Plus » : annuler, rétablir, corbeille). Les vrais boutons restent dans la page (masqués par le CSS) : le menu les actionne, donc
+    // enregistreur, lecteur audio ; « Plus » : annuler, rétablir, corbeille). Les vrais boutons restent dans la page (masqués par le CSS) : le menu les actionne, donc
     // rien ne change côté fonctionnement (raccourcis, états grisés, fenêtres).
     var topMenuEl = null;
     function closeTopMenu() {
@@ -27781,7 +27792,7 @@
     }
     var $theoryBtn = document.getElementById("theory-btn");
     if ($theoryBtn) $theoryBtn.addEventListener("click", function () {
-        openTopMenu($theoryBtn, [{ id: "scales-btn", label: "Gammes et arpèges" }, { id: "harmony-btn", label: "Harmonie" }, { id: "aides-btn", label: "Aides (cercle des quintes…)" }, { id: "tuner-btn", label: "Accordeur" }]);
+        openTopMenu($theoryBtn, [{ id: "scales-btn", label: "Gammes et arpèges" }, { id: "harmony-btn", label: "Harmonie" }, { id: "aides-btn", label: "Aides (cercle des quintes…)" }, { id: "rec-btn", label: "Enregistreur" }, { id: "audio-btn", label: "Lecteur audio" }]);
     });
     var $moreBtn = document.getElementById("more-btn");
     if ($moreBtn) $moreBtn.addEventListener("click", function () {

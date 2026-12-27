@@ -36,7 +36,7 @@ async function ouvrir(browser, { viewport = { width: 1280, height: 800 }, rate =
         } catch (e) { }
     }, { rate, mode, MP3 });
     await page.goto('http://localhost:8765/index.html');
-    await page.click('#audio-btn');
+    await page.evaluate(() => document.getElementById('audio-btn').click());
     await page.waitForSelector('.audio-player-rate', { timeout: 8000 });
     return { ctx, page, erreurs };
 }

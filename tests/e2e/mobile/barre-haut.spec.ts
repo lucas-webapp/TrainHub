@@ -1,5 +1,5 @@
 // MODULE « mobile » — BARRE DU HAUT ET BARRE DES CHAPITRES au téléphone (≤ 700 px). Observé en boîte noire (playwright-cli, 26/11/2026) : la barre du haut (`.top-bar`, collante) a deux rangées
-// (espace + compte, puis neuf icônes de 36 × 38 px) ; la barre des chapitres (`#chapter-bar`, collante aussi) remplace la colonne latérale et passe à la ligne. Les menus « Outils de musique » et « ⋯ »
+// (espace + compte, puis huit icônes de 36 × 38 px) ; la barre des chapitres (`#chapter-bar`, collante aussi) remplace la colonne latérale et passe à la ligne. Les menus « Outils de musique » et « ⋯ »
 // sont déjà éprouvés par leur contenu (`bibliotheque/annuler-retablir`, `outils`) : ici on vérifie qu'ils s'ouvrent au TOUCHER et tiennent dans l'écran.
 import { test, expect } from '../support/fixtures';
 import {
@@ -9,7 +9,7 @@ import {
 import { chapitre, titreOuvert } from '../bibliotheque/aide-bibliotheque';
 
 test.describe('Barre du haut au téléphone @mobile', () => {
-  test('les neuf icônes et la ligne de l\'espace tiennent dans l\'écran, sans se recouvrir, avec une cible tactile d\'au moins 32 px @critique', async ({ ouvrirAppli }) => {
+  test('les huit icônes et la ligne de l\'espace tiennent dans l\'écran, sans se recouvrir, avec une cible tactile d\'au moins 32 px @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirTel(ouvrirAppli);
     const boites: Array<{ nom: string; b: { x: number; y: number; width: number; height: number } }> = [];
     for (const nom of ICONES) {
@@ -40,8 +40,7 @@ test.describe('Barre du haut au téléphone @mobile', () => {
       ['Session guidée', () => page.getByRole('button', { name: '+ Nouvelle session' })],
       ['Entraînement libre', () => page.locator('#free-bar')],
       ['Métronome', () => page.locator('.metronome-panel')],
-      ['Enregistreur rapide', () => page.locator('.recorder-panel')],
-      ['Lecteur audio', () => page.locator('.audio-panel')],
+      ['Accordeur', () => page.locator('.tuner-panel')],
       ['Outils de musique', () => page.getByRole('menuitem', { name: 'Harmonie' })],
       ['Rechercher un exercice', () => page.getByPlaceholder(/^Rechercher un exercice/)],
       ['Plus d\'actions', () => page.getByRole('menuitem', { name: 'Corbeille' })],
@@ -59,7 +58,7 @@ test.describe('Barre du haut au téléphone @mobile', () => {
 
   test('les menus « Outils de musique » et « ⋯ » s\'ouvrent sous leur bouton, dans l\'écran, et se ferment en touchant à côté', async ({ ouvrirAppli }) => {
     const page = await ouvrirTel(ouvrirAppli);
-    for (const [nom, entrees] of [['Outils de musique', ['Gammes et arpèges', 'Harmonie', 'Aides (cercle des quintes…)', 'Accordeur']], ['Plus d\'actions', ['Annuler', 'Rétablir', 'Corbeille']]] as const) {
+    for (const [nom, entrees] of [['Outils de musique', ['Gammes et arpèges', 'Harmonie', 'Aides (cercle des quintes…)', 'Enregistreur', 'Lecteur audio']], ['Plus d\'actions', ['Annuler', 'Rétablir', 'Corbeille']]] as const) {
       await boutonHaut(page, nom).tap();
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();

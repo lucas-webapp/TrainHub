@@ -5,7 +5,7 @@
 import { test, expect } from '../support/fixtures';
 import { etatBibliotheque } from '../bibliotheque/aide-bibliotheque';
 import {
-  barreSelection, boutonHaut, bibliothequeLongue, commandesDehors, commencerSelection, dansLEcran, hauteurEcran, ligneDepart, ouvrirTel, pastilleChapitre, rangee, sansDefilementHorizontal, serecouvrent, taille,
+  barreSelection, boutonHaut, toucherOutil, bibliothequeLongue, commandesDehors, commencerSelection, dansLEcran, hauteurEcran, ligneDepart, ouvrirTel, pastilleChapitre, rangee, sansDefilementHorizontal, serecouvrent, taille,
   tailles, tientBientot, toucher,
 } from './aide-mobile';
 
@@ -49,7 +49,7 @@ test.describe('Barre de sélection au téléphone @mobile', () => {
   test('le lecteur audio affiché, la barre de sélection se pose au-dessus de lui sans le recouvrir', async ({ ouvrirAppli, page }) => {
     await ouvrirTel(ouvrirAppli, quatre());
     await commencerSelection(page, 'Un');
-    await boutonHaut(page, 'Lecteur audio').tap();
+    await toucherOutil(page, 'Lecteur audio');
     const lecteur = page.locator('.audio-panel');
     await expect(lecteur).toBeVisible();
     const [b, l] = [(await barreSelection(page).boundingBox())!, (await lecteur.boundingBox())!];

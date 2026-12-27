@@ -1,5 +1,5 @@
 // MODULE « mobile » — SEUILS DE MISE EN PAGE, vus depuis les projets ORDINATEUR (chromium, firefox, webkit, edge, tablette) en faisant varier la largeur de la fenêtre. Mesuré en boîte noire (26/11/2026, 13 largeurs de 480 à 1 440 px) :
-//   ≤ 760 px : barre du haut « téléphone » (neuf icônes, menu « ⋯ ») + barre des chapitres ; 761 → 879 px : barre du haut « ordinateur » (Annuler, Rétablir, Gammes… séparés) + barre des chapitres ; ≥ 880 px : colonne latérale.
+//   ≤ 760 px : barre du haut « téléphone » (huit icônes, menu « ⋯ ») + barre des chapitres ; 761 → 879 px : barre du haut « ordinateur » (Annuler, Rétablir, Gammes… séparés) + barre des chapitres ; ≥ 880 px : colonne latérale.
 //   (`tests/PLAN.md` et `CLAUDE-TRAINHUB.md` parlent d'une rupture à 700 px : les seuils mesurés de la barre du haut (760) et de la colonne (880) sont ailleurs ; la fonction `auTelephone` des aides (≤ 700) reste exacte pour les projets de test ; sans conséquence pour les tags `@mobile` / `@ordinateur`
 //   — aucun projet n'est entre 700 et 880 px —, mais un téléphone COUCHÉ (734 ou 863 px) tombe dans la zone intermédiaire : voir `rotation.spec.ts`.) Nulle part la page ne doit défiler de côté.
 import { test, expect } from '../support/fixtures';

@@ -1,6 +1,6 @@
 // MODULE « audio » — AIDES communes aux fichiers *.spec.ts du dossier (pas un test : le nom ne finit pas par .spec.ts).
 // Vocabulaire de l'appli, observé en boîte noire (playwright-cli et sondes Playwright, 13/12/2026) :
-//   LECTEUR : bouton « Lecteur audio » de la barre du haut (`#audio-btn`) ; fenêtre flottante `.audio-panel` (non modale, déplaçable) OU barre épinglée `#audio-dock` (punaise `.audio-pin`) ; le contenu
+//   LECTEUR : « Outils › Lecteur audio » (v306 ; `#audio-btn` reste dans la page, masqué) ; fenêtre flottante `.audio-panel` (non modale, déplaçable) OU barre épinglée `#audio-dock` (punaise `.audio-pin`) ; le contenu
 //   (`.audio-player`) est le même : nom du morceau (titre), « Modifier le son », punaise, ✕ « Fermer le lecteur » (arrête la lecture), onglets `.audio-tab` (aperçu en italique `.preview`, fixe sinon ;
 //   ✕ `.audio-tab-x`), jauge « Position dans le morceau », horloges `.audio-clock` / `.audio-clock-total`, transport (Recommencer, −5 s, Lecture/Pause, +5 s, Stop, Boucle, Enchaîner), « Couper / rétablir le son »,
 //   « Volume », « Vitesse de lecture » (25 à 150 %, pas de 5, − / +, clic sur « 100 % » = vitesse normale). Il n'y a qu'UN `<audio>` (dans `.audio-host`) : c'est lui qu'on interroge.
@@ -160,7 +160,11 @@ export const appelsMicro = (page: Page): Promise<any[]> => page.evaluate(() => (
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Lecteur : ce qu'on voit, ce que fait l'élément <audio>
 // ---------------------------------------------------------------------------------------------------------------------------------
-export const boutonLecteur = (page: Page) => page.getByRole('button', { name: 'Lecteur audio', exact: true });
+/** Une entrée du menu « Outils » (bouton « Outils de musique » de la barre du haut) : l'enregistreur et le lecteur audio y sont depuis la v306. */
+export const boutonOutils = (page: Page) => page.getByRole('button', { name: /^Outils de musique/ });
+export async function parLesOutils(page: Page, entree: string) { await boutonOutils(page).click(); await page.getByRole('menuitem', { name: entree, exact: true }).click(); }
+/** « Outils › Lecteur audio ». */
+export const ouvrirLecteur = (page: Page) => parLesOutils(page, 'Lecteur audio');
 export const boite = (page: Page) => page.locator('.audio-player');
 export const flottant = (page: Page) => page.locator('.audio-panel');
 export const barre = (page: Page) => page.locator('#audio-dock');
@@ -231,7 +235,7 @@ export async function ouvrirLecteurAvecLiens(page: Page, ouvrirAppli: (o?: any) 
   await espionnerSon(page, options.espion);
   await servirLesSons(page);
   await ouvrirAppli({ accueil: 'jamais', etat: options.etat ?? etatFiche(options.exercices ?? ['Gamme']), reglages: { ...listeDeLiens(baseURL, pistes), ...(options.reglages ?? {}) } });
-  await boutonLecteur(page).click();
+  await ouvrirLecteur(page);
   await expect(boite(page)).toBeVisible();
   if (!options.sansAttente) await attendreChargement(page);
   return page;
@@ -294,7 +298,8 @@ export async function deplier(zone: Locator, boite: '.rec-setup' | '.rec-fine' |
 }
 /** Ouvre l'enregistreur par le bouton de la barre du haut. */
 export async function ouvrirEnregistreur(page: Page) {
-  await boutonEnregistreur(page).click();
+  if (await boutonEnregistreur(page).isVisible()) await boutonEnregistreur(page).click();   // prise en cours ou à ranger : il est revenu dans la barre
+  else await parLesOutils(page, 'Enregistreur');
   await expect(enregistreur(page)).toBeVisible();
   return enregistreur(page);
 }
@@ -317,10 +322,9 @@ export async function dureeDeLaPrise(zone: Locator): Promise<number> {
 }
 export const boutonAccordeur = (page: Page) => page.locator('#tuner-btn');
 export const accordeur = (page: Page) => page.locator('.tuner-panel');
-/** Ouvre l'accordeur : entrée « Accordeur » du menu « Outils de musique ». */
+/** Ouvre l'accordeur : son bouton est toujours dans la barre du haut (v306). */
 export async function ouvrirAccordeur(page: Page) {
-  await page.getByRole('button', { name: /^Outils de musique/ }).click();
-  await page.getByRole('menuitem', { name: 'Accordeur', exact: true }).click();
+  await boutonAccordeur(page).click();
   await expect(accordeur(page)).toBeVisible();
 }
 export const noteAccordeur = (page: Page) => accordeur(page).locator('.tuner-note > span');

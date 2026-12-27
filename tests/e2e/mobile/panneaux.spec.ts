@@ -4,7 +4,7 @@
 // propre au petit écran — le panneau tient dans l'écran, rien ne sort à droite, le bouton « Fermer » se touche, et le contenu défile quand l'écran est bas (téléphone couché, clavier ouvert).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
-import { bibliothequeCourte, boutonFermer, boutonHaut, commandesDehors, dansLEcran, hauteurEcran, ligneDepart, ouvrirClavier, ouvrirTel, sansDefilementHorizontal, taille, tailles, toucher } from './aide-mobile';
+import { bibliothequeCourte, boutonFermer, boutonHaut, toucherOutil, commandesDehors, dansLEcran, hauteurEcran, ligneDepart, ouvrirClavier, ouvrirTel, sansDefilementHorizontal, taille, tailles, toucher } from './aide-mobile';
 import { etatSession } from '../session/aide-session';
 
 type Cas = { nom: string; ouvrir: (p: Page) => Promise<void>; racine: (p: Page) => Locator };
@@ -15,7 +15,7 @@ const CAS: Cas[] = [
   { nom: 'Gammes et arpèges', ouvrir: outil('Gammes et arpèges'), racine: (p) => p.locator('.scales-panel') },
   { nom: 'Harmonie', ouvrir: outil('Harmonie'), racine: (p) => p.locator('.harmony-panel') },
   { nom: 'Aides (cercle des quintes)', ouvrir: outil(/^Aides/), racine: (p) => p.locator('.aides-panel') },
-  { nom: 'Enregistreur rapide', ouvrir: (p) => boutonHaut(p, 'Enregistreur rapide').tap(), racine: (p) => p.locator('.recorder-panel') },
+  { nom: 'Enregistreur rapide', ouvrir: (p) => toucherOutil(p, 'Enregistreur'), racine: (p) => p.locator('.recorder-panel') },
 ];
 
 test.describe('Panneaux plein écran au téléphone @mobile', () => {
@@ -156,7 +156,7 @@ test.describe('Recherche et lecteur audio au téléphone @mobile', () => {
 
   test('le lecteur audio est un bandeau en bas de l\'écran, dans la largeur, sans cacher le haut de la page', async ({ ouvrirAppli, page }) => {
     await ouvrirTel(ouvrirAppli);
-    await boutonHaut(page, 'Lecteur audio').tap();
+    await toucherOutil(page, 'Lecteur audio');
     const lecteur = page.locator('.audio-panel');
     await expect(lecteur).toBeVisible();
     await dansLEcran(page, lecteur, 'lecteur audio');
@@ -173,7 +173,7 @@ test.describe('Recherche et lecteur audio au téléphone @mobile', () => {
 // (mesuré sur iPhone : « Plus d'actions », « Supprimer… » recouverts ; le menu n'est pas décalé au-dessus du lecteur).
 test('le lecteur audio affiché, le menu d\'un exercice reste entièrement touchable (aucune entrée recouverte par le lecteur) @mobile', async ({ ouvrirAppli, page }) => {
   await ouvrirTel(ouvrirAppli, bibliothequeCourte());
-  await boutonHaut(page, 'Lecteur audio').tap();
+  await toucherOutil(page, 'Lecteur audio');
   await expect(page.locator('.audio-panel')).toBeVisible();
   const { appuiLong, menuContextuel, rangee } = await import('./aide-mobile');
   await appuiLong(page, rangee(ligneDepart(page, 'Gamme majeure')));
@@ -193,7 +193,7 @@ test.describe('Panneaux en paysage et clavier ouvert @mobile', () => {
     await ouvrirTel(ouvrirAppli, bibliothequeCourte());
     const { paysage } = tailles(page, testInfo.project.name);
     await page.setViewportSize(paysage);
-    // Couché, le Pixel (863 px) prend la barre d'ordinateur (boutons « Gammes et arpèges »… séparés), l'iPhone (734 px) garde les neuf icônes : on ouvre l'outil par le chemin que la mise en page offre.
+    // Couché, le Pixel (863 px) prend la barre d'ordinateur (boutons « Gammes et arpèges »… séparés), l'iPhone (734 px) garde les huit icônes : on ouvre l'outil par le chemin que la mise en page offre.
     const gammes = async (p: Page) => { const menu = boutonHaut(p, 'Outils de musique'); if (await menu.isVisible()) await outil('Gammes et arpèges')(p); else await p.getByRole('button', { name: 'Gammes et arpèges', exact: true }).tap(); };
     for (const [ouvrir, racine] of [[(p: Page) => boutonHaut(p, 'Paramètres').tap(), page.locator('.settings-panel')], [gammes, page.locator('.scales-panel')]] as const) {
       await ouvrir(page);

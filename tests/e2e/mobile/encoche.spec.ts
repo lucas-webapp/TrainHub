@@ -4,7 +4,7 @@
 // `Emulation.setSafeAreaInsetsOverride`, CDP) et on vérifie que rien de touchable ne tombe dans les 34 px du bas. WebKit n'a pas cette émulation (ENV-MO-03) : à vérifier à la main sur iPhone, application installée.
 import { test, expect } from '../support/fixtures';
 import { DEJA_EPINGLE, etatMetro, jouer, ouvrirEpingle, volet } from '../metronome/aide-metronome';
-import { barreSelection, bibliothequeCourte, boutonHaut, commencerSelection, hauteurEcran, ouvrirTel } from './aide-mobile';
+import { barreSelection, bibliothequeCourte, boutonHaut, toucherOutil, commencerSelection, hauteurEcran, ouvrirTel } from './aide-mobile';
 
 const BAS = 34;
 async function zoneSure(page: import('@playwright/test').Page, browserName: string) {
@@ -53,7 +53,7 @@ test.describe('Encoche et zone sûre @mobile', () => {
     test.fixme(browserName === 'webkit', 'ENV-MO-03 : le WebKit de Playwright n\'émule pas la zone sûre (pas de CDP) ; à vérifier sur iPhone, application installée.');
     await ouvrirTel(ouvrirAppli, bibliothequeCourte());
     await zoneSure(page, browserName);
-    await boutonHaut(page, 'Lecteur audio').tap();
+    await toucherOutil(page, 'Lecteur audio');
     const lecteur = page.locator('.audio-panel');
     await expect(lecteur).toBeVisible();
     const h = await hauteurEcran(page);

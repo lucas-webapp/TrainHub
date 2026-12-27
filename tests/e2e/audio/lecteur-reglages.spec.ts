@@ -22,7 +22,7 @@ test.describe('Audio : volume, vitesse et boucle du lecteur @audio', () => {
     await A.volume(page).fill('65');
     await A.fermer(page).click();
     await page.reload();
-    await A.boutonLecteur(page).click();
+    await A.ouvrirLecteur(page);
     await expect(A.volume(page)).toHaveValue('65');
     await expect(A.texteVolume(page)).toHaveText('65 %');
   });
@@ -109,7 +109,7 @@ test.describe('Audio : volume, vitesse et boucle du lecteur @audio', () => {
     // Fermer puis rouvrir : les deux vitesses sont retrouvées.
     await A.fermer(page).click();
     await page.reload();
-    await A.boutonLecteur(page).click();
+    await A.ouvrirLecteur(page);
     await A.attendreChargement(page);
     await expect(A.texteVitesse(page)).toHaveText('130 %');
     await A.onglets(page).nth(0).click();

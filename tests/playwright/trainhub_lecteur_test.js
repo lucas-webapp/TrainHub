@@ -34,7 +34,7 @@ async function ouvrir(browser, { boucle = false, url = MP3, ctxExistant = null, 
     }, { boucle, url, seed });
     await page.goto('http://localhost:8765/index.html');
     await page.waitForTimeout(500);
-    if (ouvrirLecteur) { await page.click('#audio-btn'); await page.waitForSelector('.audio-play', { timeout: 8000 }); }
+    if (ouvrirLecteur) { await page.evaluate(() => document.getElementById('audio-btn').click()); await page.waitForSelector('.audio-play', { timeout: 8000 }); }
     return { ctx, page, erreurs };
 }
 const path = require('path');

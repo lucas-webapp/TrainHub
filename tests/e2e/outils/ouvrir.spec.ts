@@ -80,11 +80,11 @@ test.describe('Outils : ouvrir et fermer @outils', () => {
     await expect(gammes(page)).toBeVisible();
   });
 
-  test('au téléphone le menu « Outils de musique » propose les quatre outils et la fenêtre prend tout l\'écran @mobile @critique', async ({ page, ouvrirAppli }) => {
+  test('au téléphone le menu « Outils de musique » propose les cinq outils et la fenêtre prend tout l\'écran @mobile @critique', async ({ page, ouvrirAppli }) => {
     expect(auTelephone(page)).toBe(true);
     await ouvrirOutils(ouvrirAppli);
     await page.getByRole('button', { name: /^Outils de musique/ }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Gammes et arpèges', 'Harmonie', 'Aides (cercle des quintes…)', 'Accordeur']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Gammes et arpèges', 'Harmonie', 'Aides (cercle des quintes…)', 'Enregistreur', 'Lecteur audio']);
     await page.getByRole('menuitem', { name: 'Gammes et arpèges', exact: true }).click();
     const v = page.viewportSize()!, b = (await gammes(page).boundingBox())!;
     expect([Math.round(b.x), Math.round(b.y), Math.round(b.width)]).toEqual([0, 0, v.width]);

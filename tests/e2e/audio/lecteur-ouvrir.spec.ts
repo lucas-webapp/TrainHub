@@ -5,17 +5,17 @@ import { test, expect } from '../support/fixtures';
 import * as A from './aide-audio';
 
 test.describe('Audio : ouvrir, fermer, épingler le lecteur @audio', () => {
-  test('le bouton « Lecteur audio » ouvre une fenêtre vide qui l\'explique ; ✕ la ferme @critique @smoke', async ({ page, ouvrirAppli }) => {
+  test('« Outils › Lecteur audio » ouvre une fenêtre vide qui l\'explique ; ✕ la ferme @critique @smoke', async ({ page, ouvrirAppli }) => {
     await ouvrirAppli({ accueil: 'jamais', etat: A.etatFiche(['Gamme']) });
     await expect(A.boite(page)).toHaveCount(0);
-    await A.boutonLecteur(page).click();
+    await A.ouvrirLecteur(page);
     await expect(A.flottant(page)).toBeVisible();
     await expect(A.titreLecteur(page)).toHaveText('Lecteur audio');
     await expect(A.boite(page)).toContainText('Aucun morceau. Clic droit sur un fichier audio ou un lien › « Ajouter à la liste de lecture ».');
-    await expect(A.boutonLecteur(page)).toHaveClass(/\bactive\b/);
+    await expect(A.boutonOutils(page)).toHaveClass(/\bactive\b/);
     await A.fermer(page).click();
     await expect(A.boite(page)).toHaveCount(0);
-    await expect(A.boutonLecteur(page)).not.toHaveClass(/\bactive\b/);
+    await expect(A.boutonOutils(page)).not.toHaveClass(/\bactive\b/);
     expect(await A.surLeFichier(page)).toBe(0);
   });
 
@@ -64,7 +64,7 @@ test.describe('Audio : ouvrir, fermer, épingler le lecteur @audio', () => {
     expect(await A.surLeFichier(page)).toBe(0);
     expect((await A.evenements(page, 'pause')).length).toBeGreaterThan(avant);
     // La liste fixe est gardée : on rouvre le lecteur, le morceau est là, À L'ARRÊT.
-    await A.boutonLecteur(page).click();
+    await A.ouvrirLecteur(page);
     await expect(A.titreLecteur(page)).toHaveText('Backing');
     await A.attendreChargement(page);
     await A.enPause(page);
@@ -107,14 +107,14 @@ test.describe('Audio : ouvrir, fermer, épingler le lecteur @audio', () => {
     expect(await A.surLeFichier(page)).toBe(1);
   });
 
-  test('le choix « épinglé » est retenu : après rechargement, le bouton « Lecteur audio » rouvre la barre @ordinateur', async ({ page, ouvrirAppli, baseURL }) => {
+  test('le choix « épinglé » est retenu : après rechargement, « Outils › Lecteur audio » rouvre la barre @ordinateur', async ({ page, ouvrirAppli, baseURL }) => {
     await A.ouvrirLecteurAvecLiens(page, ouvrirAppli, baseURL!, [{ nom: 'Backing' }], { reglages: { 'trainhub.audioMode': 'dock' } });
     await expect(A.barre(page)).toBeVisible();
     await A.fermer(page).click();
     await expect(A.barre(page)).toBeHidden();
     await expect(page.locator('html')).not.toHaveClass(/audio-docked/);
     await page.reload();
-    await A.boutonLecteur(page).click();
+    await A.ouvrirLecteur(page);
     await expect(A.barre(page)).toBeVisible();
     await expect(A.titreLecteur(page)).toHaveText('Backing');
   });
@@ -125,7 +125,7 @@ test.describe('Audio : ouvrir, fermer, épingler le lecteur @audio', () => {
     await expect(A.ongletActif(page)).toContainText('Un');
     await A.fermer(page).click();
     await page.reload();
-    await A.boutonLecteur(page).click();
+    await A.ouvrirLecteur(page);
     await expect(A.onglets(page)).toHaveCount(2);
     await expect(A.onglets(page).nth(0)).toContainText('Un');
     await expect(A.onglets(page).nth(1)).toContainText('Deux');

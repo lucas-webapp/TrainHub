@@ -415,7 +415,7 @@ const rng = page => panneau(page).locator('.rec-wave-rng').innerText();
         await page.addInitScript(() => { try { localStorage.setItem('compteCloud.trainhub.nePlusProposer', '1'); } catch (e) { } });
         await page.goto('http://localhost:8765/index.html');
         await page.waitForTimeout(500);
-        await page.click('#rec-btn');
+        await page.evaluate(() => document.getElementById('rec-btn').click());
         await page.waitForSelector('.recorder-panel .rec-go');
         await page.waitForTimeout(500);
         await page.click('.recorder-panel .rec-go');

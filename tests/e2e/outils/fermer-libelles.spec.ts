@@ -48,17 +48,19 @@ test.describe('Fermer toujours au même endroit @outils', () => {
 });
 
 test.describe('Barre du haut @outils', () => {
-  test('ordinateur : « Outils » ouvre un menu avec les noms des quatre outils ; les icônes sans texte ont disparu @critique @ordinateur', async ({ ouvrirAppli }) => {
+  test('ordinateur : « Outils » ouvre un menu avec les noms des cinq outils ; les icônes sans texte ont disparu @critique @ordinateur', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: bibliothequeType() });
     const outils = page.getByRole('button', { name: 'Outils de musique' });
     await expect(outils).toContainText('Outils');
-    for (const id of ['#aides-btn', '#scales-btn', '#harmony-btn', '#tuner-btn']) await expect(page.locator(id)).toBeHidden();
-    for (const [nom, fen] of [['Gammes et arpèges', '.scales-panel'], ['Harmonie', '.harmony-panel'], ['Aides (cercle des quintes…)', '.aides-panel'], ['Accordeur', '.tuner-panel']]) {
+    for (const id of ['#aides-btn', '#scales-btn', '#harmony-btn', '#rec-btn', '#audio-btn']) await expect(page.locator(id)).toBeHidden();
+    for (const [nom, fen] of [['Gammes et arpèges', '.scales-panel'], ['Harmonie', '.harmony-panel'], ['Aides (cercle des quintes…)', '.aides-panel'], ['Enregistreur', '.recorder-panel'], ['Lecteur audio', '.audio-panel']]) {
       await outils.click();
-      await expect(page.getByRole('menuitem')).toHaveCount(4);
+      await expect(page.getByRole('menuitem')).toHaveCount(5);
       await page.getByRole('menuitem', { name: nom, exact: true }).click();
       await expect(page.locator(fen)).toBeVisible();
-      await page.keyboard.press('Escape');
+      if (fen === '.recorder-panel') await page.getByRole('button', { name: 'Fermer l\'enregistreur' }).click();   // fenêtres flottantes : Échap ne les ferme pas, elles accompagnent le travail
+      else if (fen === '.audio-panel') await page.getByRole('button', { name: 'Fermer le lecteur' }).click();
+      else await page.keyboard.press('Escape');
       await expect(page.locator(fen)).toHaveCount(0);
     }
   });

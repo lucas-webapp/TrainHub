@@ -162,10 +162,10 @@ test.describe('Audio : accordeur @audio', () => {
     expect(erreurs).toEqual([]);
   });
 
-  test('au téléphone : le bouton « Accordeur » n\'est pas dans la barre du haut, il est dans le menu « Outils de musique » ; la fenêtre tient dans l\'écran @mobile', async ({ page, ouvrirAppli }) => {
+  test('au téléphone aussi, le bouton « Accordeur » est dans la barre du haut (v306) ; la fenêtre tient dans l\'écran @mobile', async ({ page, ouvrirAppli }) => {
     await A.espionnerSon(page, { micro: 'tonalite', hz: 440 });
     await ouvrirAppli(depart);
-    await expect(A.boutonAccordeur(page)).toBeHidden();
+    await expect(A.boutonAccordeur(page)).toBeInViewport({ ratio: 1 });
     await ouvrir(page);
     const r = (await A.accordeur(page).boundingBox())!;
     const vue = page.viewportSize()!;

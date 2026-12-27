@@ -1,6 +1,6 @@
 // MODULE « mobile » — AIDES communes aux fichiers *.spec.ts du dossier (pas un test : le nom ne finit pas par .spec.ts).
 // Vocabulaire de l'appli au téléphone (≤ 700 px), observé en boîte noire (playwright-cli et projets mobile-android / mobile-iphone, 26/11/2026) :
-//   - en haut, `.top-bar` COLLANTE sur deux rangées : espace (liste, + , crayon, pilule du compte), puis neuf icônes (Session guidée, Entraînement libre, Métronome, Enregistreur rapide, Lecteur audio,
+//   - en haut, `.top-bar` COLLANTE sur deux rangées : espace (liste, + , crayon, pilule du compte), puis huit icônes (Session guidée, Entraînement libre, Métronome, Enregistreur rapide, Lecteur audio,
 //     Outils de musique, Rechercher, Plus d'actions « ⋯ », Paramètres), 36 × 38 px ; dessous, `#chapter-bar` (pastilles des chapitres, à la place de la colonne latérale), COLLANTE aussi, qui passe à la ligne ;
 //   - les panneaux (`.backups-panel` : Paramètres, Corbeille, Gammes, Harmonie, Aides, Enregistreur…) prennent TOUT l'écran (0,0 → largeur × hauteur) avec un bouton « Fermer » en bas ;
 //     le Lecteur audio est un bandeau en bas (`.audio-panel`) ; la recherche, la liste des sessions et ses écrans (calendrier, historique, statistiques) s'affichent dans la page ;
@@ -197,8 +197,10 @@ export const pastilles = (page: Page) => page.locator('#chapter-bar .chapter-chi
 /** Une pastille de chapitre, quelle que soit la largeur (le `chapitre()` de la bibliothèque choisit la colonne latérale au-dessus de 700 px, or téléphone couché la barre des chapitres reste). */
 export const pastilleChapitre = (page: Page, nom: string) => page.locator('#chapter-bar .chapter-chip:not(.virtual-favorites):not(.virtual-archived)').filter({ has: page.locator('.chapter-chip-label', { hasText: new RegExp(`^\\s*${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }) });
 /** Les boutons de la rangée d'icônes (noms accessibles). */
-export const ICONES = ['Session guidée', 'Entraînement libre', 'Métronome', 'Enregistreur rapide', 'Lecteur audio', 'Outils de musique', 'Rechercher un exercice', 'Plus d\'actions', 'Paramètres'];
+export const ICONES = ['Session guidée', 'Entraînement libre', 'Métronome', 'Accordeur', 'Outils de musique', 'Rechercher un exercice', 'Plus d\'actions', 'Paramètres'];
 export const boutonHaut = (page: Page, nom: string) => page.locator('.top-bar').getByRole('button', { name: nom, exact: true });
+/** Touche « Outils », puis l'entrée (l'enregistreur et le lecteur audio y sont depuis la v306). */
+export async function toucherOutil(page: Page, entree: string | RegExp) { await boutonHaut(page, 'Outils de musique').tap(); await page.getByRole('menuitem', { name: entree }).tap(); }
 /** Un panneau plein écran (`.backups-panel`) affiché. */
 export const panneau = (page: Page) => page.locator('.backups-panel');
 /** Le bouton qui ferme un panneau : « Fermer », ou « Fermer l'outil Harmonie »… */

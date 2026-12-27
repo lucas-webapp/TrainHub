@@ -1,5 +1,5 @@
 // MODULE « mobile » — ROTATION portrait / paysage. Observé en boîte noire (playwright-cli, 26/11/2026) : un téléphone couché fait 734 × 343 (iPhone 15) ou 863 × 360 (Pixel 7), profils « landscape » de Playwright, donc PLUS DE 700 px ;
-// la colonne latérale n'apparaît pas pour autant (la barre des chapitres reste) ; la barre du haut a la forme « téléphone » à 734 px (neuf icônes) et la forme « ordinateur » à 863 px (boutons séparés : Annuler, Rétablir, Gammes…).
+// la colonne latérale n'apparaît pas pour autant (la barre des chapitres reste) ; la barre du haut a la forme « téléphone » à 734 px (huit icônes) et la forme « ordinateur » à 863 px (boutons séparés : Annuler, Rétablir, Gammes…).
 // Le test fait donc PIVOTER la fenêtre (`setViewportSize`, comme le fait le navigateur à la rotation) et vérifie ce qui doit survivre : l'état, ce qui est tapé, la lecture du métronome, les panneaux ouverts, et que rien ne sort de l'écran.
 import { test, expect } from '../support/fixtures';
 import { etatFiche, fiche, ligneDepart } from '../fiche/aide-fiche';

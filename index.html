@@ -67,7 +67,10 @@
         <button type="button" id="metronome-btn" class="icon-btn btn-ghost metronome-btn-highlight" title="Métronome" aria-label="Métronome">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 2.6h2.8l4.1 18.8H6.5Z"/><path d="M7.7 17h8.6"/><path d="M12.1 13.8 18.7 6.2"/></svg>
         </button>
-        <button type="button" id="theory-btn" class="btn-ghost tools-btn" title="Gammes, harmonie, aides, accordeur" aria-label="Outils de musique" aria-haspopup="menu">
+        <button type="button" id="tuner-btn" class="icon-btn btn-ghost" title="Accordeur (micro ou carte son)" aria-label="Accordeur">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 3v7a3.5 3.5 0 0 0 7 0V3"/><line x1="12" y1="13.5" x2="12" y2="20"/><line x1="9.5" y1="21" x2="14.5" y2="21"/></svg>
+        </button>
+        <button type="button" id="theory-btn" class="btn-ghost tools-btn" title="Gammes, harmonie, aides, enregistreur, lecteur audio" aria-label="Outils de musique" aria-haspopup="menu">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
             <span>Outils</span>
         </button>
@@ -80,13 +83,10 @@
         <button type="button" id="harmony-btn" class="icon-btn btn-ghost in-tools" title="Harmonie (degrés et accords d'une gamme)" aria-label="Harmonie">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 10h18M3 15h18M3 20h18" stroke-width="1.2" opacity=".55"/><ellipse cx="9" cy="17.5" rx="2.6" ry="2" fill="currentColor" stroke="none"/><ellipse cx="9" cy="12.5" rx="2.6" ry="2" fill="currentColor" stroke="none"/><ellipse cx="9" cy="7.5" rx="2.6" ry="2" fill="currentColor" stroke="none"/><path d="M11.6 17.5V4"/></svg>
         </button>
-        <button type="button" id="tuner-btn" class="icon-btn btn-ghost in-tools" title="Accordeur (micro ou carte son)" aria-label="Accordeur">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 3v7a3.5 3.5 0 0 0 7 0V3"/><line x1="12" y1="13.5" x2="12" y2="20"/><line x1="9.5" y1="21" x2="14.5" y2="21"/></svg>
-        </button>
-        <button type="button" id="rec-btn" class="icon-btn btn-ghost" title="Enregistreur rapide (micro ou carte son, métronome en fond, rangé dans un exercice)" aria-label="Enregistreur rapide">
+        <button type="button" id="rec-btn" class="icon-btn btn-ghost in-tools" title="Enregistreur rapide (micro ou carte son, métronome en fond, rangé dans un exercice)" aria-label="Enregistreur rapide">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2.5" width="6" height="11" rx="3"/><path d="M4.5 11a7 7 0 0 0 13 3.6"/><path d="M11.5 18v3.5"/><path d="M8.5 21.5h6"/><circle cx="19" cy="5.5" r="2.3" fill="#ff5252" stroke="none"/></svg>
         </button>
-        <button type="button" id="audio-btn" class="icon-btn btn-ghost" title="Lecteur audio et liste de lecture" aria-label="Lecteur audio">
+        <button type="button" id="audio-btn" class="icon-btn btn-ghost in-tools" title="Lecteur audio et liste de lecture" aria-label="Lecteur audio">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 14v4a2 2 0 0 1-2 2h-1v-6h3"/><path d="M3 14v4a2 2 0 0 0 2 2h1v-6H3"/></svg>
         </button>
         <button type="button" id="trash-btn" class="icon-btn btn-ghost phone-hide" title="Corbeille" aria-label="Corbeille">

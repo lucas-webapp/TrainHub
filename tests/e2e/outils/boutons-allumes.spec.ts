@@ -22,27 +22,29 @@ test.describe('Boutons allumés de la barre du haut @outils', () => {
     const page = await ouvrirAppli({ etat: bibliothequeType() });
     const parMenu = (nom: string) => async () => { await page.getByRole('button', { name: 'Outils de musique' }).click(); await page.getByRole('menuitem', { name: nom }).click(); };
     const direct = (id: string) => () => page.locator(id).click();
-    for (const [id, ouvrir] of [['#metronome-btn', direct('#metronome-btn')], ['#theory-btn', parMenu('Aides')], ['#theory-btn', parMenu('Gammes')], ['#theory-btn', parMenu('Harmonie')], ['#theory-btn', parMenu('Accordeur')],
+    for (const [id, ouvrir] of [['#metronome-btn', direct('#metronome-btn')], ['#theory-btn', parMenu('Aides')], ['#theory-btn', parMenu('Gammes')], ['#theory-btn', parMenu('Harmonie')], ['#tuner-btn', direct('#tuner-btn')], ['#theory-btn', parMenu('Enregistreur')],
       ['#trash-btn', direct('#trash-btn')], ['#settings-btn', direct('#settings-btn')]] as const) {
       await eteint(page, id);
       await ouvrir();
       await allume(page, id);
-      await page.keyboard.press('Escape');
+      const flottant = page.getByRole('button', { name: 'Fermer l\'enregistreur' });   // fenêtre flottante : Échap ne la ferme pas
+      if (await flottant.isVisible()) await flottant.click(); else await page.keyboard.press('Escape');
       await expect(page.locator('.backups-panel')).toHaveCount(0);
       await page.mouse.move(700, 500);
       await eteint(page, id);
     }
   });
 
-  test('Session, Libre et le lecteur audio ont le même vert, dans les deux thèmes ; le chrono libre garde son violet @critique @ordinateur', async ({ ouvrirAppli }) => {
+  test('Session, Libre et « Outils » (lecteur audio ouvert) ont le même vert, dans les deux thèmes ; le chrono libre garde son violet @critique @ordinateur', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: bibliothequeType() });
     await page.locator('#free-btn').click();
-    await page.locator('#audio-btn').click();
+    await page.getByRole('button', { name: 'Outils de musique' }).click();
+    await page.getByRole('menuitem', { name: 'Lecteur audio' }).click();
     await page.locator('#guided-session-btn').click();
     await page.mouse.move(700, 500);
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
-      for (const id of ['#free-btn', '#audio-btn', '#guided-session-btn']) await allume(page, id);
+      for (const id of ['#free-btn', '#theory-btn', '#guided-session-btn']) await allume(page, id);
     }
     await expect(page.locator('#free-bar')).toBeVisible();
     await page.locator('#guided-session-btn').click();
