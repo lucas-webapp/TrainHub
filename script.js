@@ -1218,7 +1218,7 @@
     // Envoi : "ok" | "nolocal" (le contenu n'est pas sur cet appareil) | "fail". L'indicateur meta.cloud n'est posé qu'à la fin.
     function cloudUploadFile(meta) {
         if (!cloudSignedIn()) return Promise.resolve("fail");
-        return getFileBlob(meta.id).then(function (blob) {
+        return cloudTrack(getFileBlob(meta.id).then(function (blob) {
             if (!blob) return "nolocal";
             var n = cloudChunkCount(blob.size), cid = cloudId(meta), i = 0;
             function sendChunk(j) {
@@ -1240,7 +1240,7 @@
                 persist();
                 return "ok";
             });
-        }).catch(function (e) { console.warn("Envoi du fichier vers le cloud impossible", e); return "fail"; });
+        }).catch(function (e) { console.warn("Envoi du fichier vers le cloud impossible", e); return "fail"; }));
     }
     function cloudDeleteChunks(cid, n) {
         if (!cloudSignedIn()) return;
@@ -1448,12 +1448,12 @@
     }
     function cloudUploadImage(meta) {
         if (!db || !currentUser) return Promise.resolve(false);
-        return getFileBlob(meta.id).then(function (blob) {
+        return cloudTrack(getFileBlob(meta.id).then(function (blob) {
             if (!blob) return false;
             return blobToDataUrl(blob).then(function (dataUrl) {
                 return cloudImageDoc(meta.id).set({ data: dataUrl, type: meta.type || blob.type, name: meta.name || "", updatedAt: Date.now() });
             }).then(function () { meta.cloud = true; shareMetaState(meta, "image"); persist(); return true; });
-        }).catch(function (e) { console.warn("Envoi de l'image vers le cloud impossible", e); return false; });
+        }).catch(function (e) { console.warn("Envoi de l'image vers le cloud impossible", e); return false; }));
     }
     function cloudDeleteImage(id) {
         if (!db || !currentUser) return;
@@ -9048,6 +9048,25 @@
     function setSyncStatus(mode) {
         compte.etat(mode || null);
     }
+    // SY-05 (v309) : « Synchronisé » ne se dit que s'il ne reste RIEN à envoyer. Avant, tout envoi qui se terminait le disait, même si une modification plus récente
+    // attendait, si un fichier partait encore ou si le cloud avait refusé l'état. Donc plus jamais de setSyncStatus("synced") à la main : syncShow() regarde ce qui reste.
+    var cloudJobs = [];        // envois en route pour CETTE connexion (liste neuve à chaque changement de compte : un envoi resté en plan ne bloque pas la suivante)
+    var cloudFailed = null;    // dernière erreur du document principal : l'état de cet appareil n'est pas dans le cloud
+    var logFailed = false;     // le journal n'a pas pu être envoyé (ou relu) ; remis à zéro au prochain envoi réussi
+    function syncShow() {
+        if (!currentUser || !docRef) return;
+        if (pushTimer) setSyncStatus("pending");
+        else if (cloudJobs.length) setSyncStatus("syncing");
+        else if (cloudFailed) setCloudErrorStatus(cloudFailed);
+        else setSyncStatus(logFailed ? "error" : "synced");
+    }
+    // Suit un envoi (une promesse) : la pastille le montre tant qu'il dure.
+    function cloudTrack(promise) {
+        var jobs = cloudJobs, job = {};
+        jobs.push(job); syncShow();
+        function end() { var i = jobs.indexOf(job); if (i !== -1) jobs.splice(i, 1); if (jobs === cloudJobs) syncShow(); }
+        return promise.then(function (v) { end(); return v; }, function (e) { end(); throw e; });
+    }
 
     // ---------- garde-fou : fermeture pendant une synchro en cours ou en échec ----------
     // La sauvegarde locale (localStorage) est, elle, toujours faite avant même d'essayer d'envoyer
@@ -9133,7 +9152,7 @@
             return logCloudDoc(m).set({ month: m, records: b.records, deleted: b.deleted, updatedAt: at }).then(function () {
                 if (logMonths[m].updatedAt === at) logDirtyDrop(m);
             });
-        }));
+        })).then(function (v) { logFailed = false; return v; }, function (e) { logFailed = true; throw e; });
     }
     // Une même séance (même identifiant) peut exister en deux versions : une séance libre du jour grossit à chaque bout ajouté (`parts`).
     // On garde la plus complète ; à égalité, celle du lot le plus récemment modifié (localNewer).
@@ -9199,7 +9218,7 @@
                 return logMergeRemote(m, snap.data());
             });
         });
-        return Promise.all(tasks).then(function (changed) {
+        return cloudTrack(Promise.all(tasks).then(function (changed) {
             if (consolidateFreeRecords()) changed.push(true); // un autre appareil a pu ajouter un bout d'entraînement libre ce jour-là
             return logPushDirty().then(function () {
                 logPendingReport();
@@ -9208,7 +9227,7 @@
                 // les autres appareils n'ont aucune raison de relire le journal. Une seule fois : une fois publié, les signatures concordent.
                 if (currentUser && docRef && publishedLogRev !== null && logRevSig(logRevMap()) !== publishedLogRev) scheduleCloudPush();
             });
-        }).catch(function (e) { console.error("Synchro du journal impossible", e); setSyncStatus("error"); logPendingFailNotice(); });
+        })).catch(function (e) { console.error("Synchro du journal impossible", e); logFailed = true; syncShow(); logPendingFailNotice(); });
     }
 
     function applyRemoteState(remote) {
@@ -9224,10 +9243,14 @@
         render();
     }
 
+    function detachSnapshotListener() { if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; } }
     function attachSnapshotListener() {
         if (!docRef) return;
-        unsubscribeSnapshot = docRef.onSnapshot(function (snap) {
-            if (!snap.exists || snap.metadata.hasPendingWrites) return;
+        detachSnapshotListener();
+        function onSnap(snap) {
+            if (snap.metadata.hasPendingWrites) return;
+            if (firstSyncDue && !snap.metadata.fromCache) { cloudFirstSync(); return; } // le cloud répond de nouveau : la première synchro, manquée, est refaite
+            if (!snap.exists) return;
             var remote = snap.data();
             var rev = remote.settings ? remote.settings.logRev : null;
             if (!isRemoteNewer(remote)) {
@@ -9237,17 +9260,21 @@
                     publishedLogRev = annonce;
                     if (logRevDiffers(rev)) logSyncFromCloud(rev);
                 }
-                setSyncStatus("synced");
+                syncShow();
                 return;
             }
             publishedLogRev = logRevSig(rev);
             applyRemoteState(remote);
+            cloudFailed = null; // cet appareil a maintenant l'état du cloud
             logSyncFromCloud(rev);
-            setSyncStatus("synced");
-        }, function (e) {
+            syncShow();
+        }
+        function onLost(e) {
             console.error("Écoute de la synchro interrompue", e);
             setSyncStatus("error");
-        });
+        }
+        // Première synchro manquée : on veut aussi savoir que le cloud répond « rien ici », ou que l'envoi en attente est passé (sans quoi l'écoute se tait).
+        unsubscribeSnapshot = firstSyncDue ? docRef.onSnapshot({ includeMetadataChanges: true }, onSnap, onLost) : docRef.onSnapshot(onSnap, onLost);
     }
 
     // Conflit de première synchronisation : le cloud contient nettement plus d'exercices que cet appareil. Le choix sûr
@@ -9275,10 +9302,9 @@
         authSettledResolve();
         compte.authPrete(user); // la seule réponse de Firebase : fait apparaître la pilule, et la fenêtre d'accueil si personne n'est connecté
         updateAuthUI(user);
-        if (unsubscribeSnapshot) {
-            unsubscribeSnapshot();
-            unsubscribeSnapshot = null;
-        }
+        detachSnapshotListener();
+        if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; } // la première synchro du compte suivant compare et envoie elle-même
+        cloudJobs = []; cloudFailed = null; logFailed = false; firstSyncDue = false; firstSyncRetries = 0;
         if (!user) {
             docRef = null;
             setSyncStatus(null);
@@ -9286,8 +9312,18 @@
             return;
         }
         docRef = db.collection("users").doc(user.uid).collection("apps").doc(FIREBASE_APP_SLUG);
-        setSyncStatus("syncing");
-        docRef.get().then(function (snap) {
+        cloudFirstSync();
+    }
+
+    // Première synchro d'une connexion : on compare avec le cloud, puis on reprend sa version ou on envoie la nôtre. Sans réseau, elle échoue ; elle est refaite dès que
+    // le cloud répond. (Avant la v309 : non, et une modification pas encore partie restait sur l'appareil sous « Synchronisé », jusqu'à la modification suivante.)
+    var firstSyncDue = false, firstSyncRetries = 0;
+    var FIRST_SYNC_MAX_RETRIES = 10;
+    function cloudFirstSync() {
+        var ref = docRef, again = firstSyncRetries > 0;
+        firstSyncDue = false;
+        cloudTrack(ref.get().then(function (snap) {
+            if (docRef !== ref) return null; // déconnecté, ou autre compte, entre-temps
             var remote = snap.exists ? snap.data() : null;
             remoteLogRev = remote && remote.settings ? remote.settings.logRev : null;
             publishedLogRev = remote ? logRevSig(remoteLogRev) : null;
@@ -9318,18 +9354,22 @@
             }
             return cloudWriteState();
         }).then(function () {
-            setSyncStatus("synced");
+            if (docRef !== ref) return;
+            cloudFailed = null;
             attachSnapshotListener();
             syncImagesToCloud();
             syncFilesToCloud();
             cloudWarnLevels();
             logSyncFromCloud(remoteLogRev);
-            render();
+            var a = document.activeElement;
+            if (!again || !a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) render(); // refaite en cours de route : ne pas effacer ce qui est en train d'être tapé
         }).catch(function (e) {
             console.error("Synchro initiale impossible", e);
-            setCloudErrorStatus(e);
+            if (docRef !== ref) return;
+            cloudFailed = e;
+            firstSyncDue = !!e && e.code === "unavailable" && firstSyncRetries++ < FIRST_SYNC_MAX_RETRIES; // pas de réseau ; un refus du serveur, lui, se répéterait
             attachSnapshotListener();
-        });
+        }));
     }
 
     // RO-01 : un document Firestore ne peut pas dépasser 1 Mio, et l'état entier de la bibliothèque en est UN. Au-delà, l'envoi échouait pour toujours sous une
@@ -9350,22 +9390,23 @@
     }
 
     function pushToCloud() {
+        pushTimer = null;
         if (!currentUser || !docRef) return;
-        setSyncStatus("syncing");
+        var ref = docRef;
         // le journal d'abord : un autre appareil qui voit le document principal doit trouver les lots à jour
-        logPushDirty().catch(function (e) { console.error("Envoi du journal impossible", e); }).then(function () { return cloudWriteState(); }).then(function () {
-            setSyncStatus("synced");
+        cloudTrack(logPushDirty().catch(function (e) { console.error("Envoi du journal impossible", e); }).then(function () { return docRef === ref ? cloudWriteState() : null; }).then(function () {
+            if (docRef === ref) cloudFailed = null;
         }).catch(function (e) {
             console.error("Envoi vers le cloud impossible", e);
-            setSyncStatus("error");
-        });
+            if (docRef === ref) cloudFailed = e;
+        }));
     }
 
     function scheduleCloudPush() {
         if (!currentUser || !docRef) return;
-        setSyncStatus("pending");
         if (pushTimer) clearTimeout(pushTimer);
         pushTimer = setTimeout(pushToCloud, PUSH_DEBOUNCE_MS);
+        syncShow();
     }
 
     function initFirebase() {
@@ -11065,7 +11106,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v308"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v309"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }

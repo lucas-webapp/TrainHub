@@ -28,6 +28,7 @@ test.describe('Données : importer une sauvegarde @donnees', () => {
     await D.choisirPourImport(page, D.fichierJson('autre.json', exporte(['Importé'])));
     await D.refuser(page);
     await D.choisirPourImport(page, D.fichierJson('autre.json', exporte(['Importé'])));
+    await expect(D.boite(page)).toContainText('Importer cette sauvegarde ?');   // le fichier est lu en différé : Échap avant la question ne fermerait rien
     await page.keyboard.press('Escape');
     await expect(D.boite(page)).toHaveCount(0);
     expect(await D.titresEnregistres(page)).toEqual(['Local']);

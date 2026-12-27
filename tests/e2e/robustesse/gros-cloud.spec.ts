@@ -1,7 +1,7 @@
 // MODULE « robustesse » — TRÈS GROS CONTENU DANS LE CLOUD (émulateur Firestore). Observé en boîte noire (17/12/2026, Chromium) : un document Firestore ne peut pas dépasser 1 Mio. L'état entier de la bibliothèque est UN
 // document (`trainhub`) : 3 850 exercices avec notes (≈ 0,93 Mo de JSON) passent ; ≈ 1,05 Mo ne passent plus. Le journal, lui, est découpé par mois (`trainhub-log-AAAA-MM`) : 3 000 séances ≈ 2 Mo passent sans souci.
 // Au-delà de la limite : pastille « trop volumineux » (v295, RO-01 ; avant : « erreur » et une info-bulle générique), qui dit la taille, la limite et que tout reste sur l'appareil ; rien dans le cloud.
-import { test, expect, adresse, document, documents, lancerConnexion, pastille, exercicesDe } from '../synchro/aide-synchro';
+import { test, expect, adresse, document, documents, etatsPastille, lancerConnexion, noterEtatsPastille, pastille, exercicesDe } from '../synchro/aide-synchro';
 import { etatBibliotheque, ajouterExercice, lireEtat, ouvrirChapitre } from '../bibliotheque/aide-bibliotheque';
 import { exporterJson, importerEtConfirmer, fichierJson } from '../donnees/aide-donnees';
 import { ECHEC_RESEAU_WEBKIT, GRANDE, NB_SEANCES, MAINTENANT_RO, figerHorloge, grandJournal, grandeBibliotheque, surveillerErreurs, attendreSynchro, connecter } from './aide-robustesse';
@@ -67,6 +67,23 @@ test.describe('Robustesse : très gros contenu dans le cloud @robustesse @synchr
     expect(await nbLocaux(page)).toBe(3851);
     await expect(pastille(page)).toHaveAttribute('data-etat', 'toolarge', { timeout: 60_000 });
     expect(erreurs.liste).toEqual([]);
+  });
+
+  test('trop volumineux alors que le cloud garde une version plus ancienne : la pastille ne passe pas à « Synchronisé » (rien n\'est parti) @critique', async ({ page, ouvrirAppli }, testInfo) => {
+    await ouvrirAppli({ accueil: 'jamais', exercices: [{ titre: 'Petit' }] });
+    const uid = await connecter(page, adresse(testInfo.project.name, 'e2e-trop-gros-ancien'));
+    await expect.poll(async () => exercicesDe(await document(uid, 'trainhub')).map((e) => e.title)).toEqual(['Petit']);
+    await page.clock.setFixedTime(new Date(Date.now() + 60_000));   // l'état de départ porte l'heure réelle : la grande bibliothèque doit être plus récente que lui
+    await importerEtConfirmer(page, fichierJson('grande.json', JSON.stringify(etatBibliotheque(grandeBibliotheque(TROP_GRANDE)))));
+    await expect(pastille(page)).toHaveAttribute('data-etat', /^(error|toolarge)$/, { timeout: 60_000 });
+    await page.reload();                                    // à la réouverture aussi : l'écoute du cloud y relit l'ancienne version
+    await noterEtatsPastille(page);
+    await expect.poll(async () => (await etatsPastille(page)).some((e) => /^(error|toolarge)$/.test(e)), { timeout: 60_000 }).toBe(true);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 2500)));   // laisse arriver ce que l'écoute du cloud renvoie
+    expect(await etatsPastille(page)).not.toContain('synced');
+    await expect(pastille(page)).toHaveAttribute('data-etat', /^(error|toolarge)$/);
+    expect(await nbLocaux(page)).toBe(3850);
+    expect(exercicesDe(await document(uid, 'trainhub')).map((e) => e.title)).toEqual(['Petit']);
   });
 
   test('document principal au-delà de 1 Mio : l\'appli dit pourquoi la synchro ne passe pas (données trop volumineuses)', async ({ page, ouvrirAppli }, testInfo) => {
