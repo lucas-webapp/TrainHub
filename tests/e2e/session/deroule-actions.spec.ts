@@ -103,7 +103,7 @@ test.describe('Session : actions pendant le déroulé @session', () => {
     await page.locator('.gs-run-dice').click();
     await expect(page.getByRole('button', { name: 'Voir sur le manche' })).toBeVisible();
     await expect(page.getByText(/À tirer au sort/)).toBeHidden();
-    await expect.poll(async () => (await exerciceEnregistre(page, 'Alpha'))[0].exo.dice?.cfg?.v).toBe(2);
+    await expect.poll(async () => (await exerciceEnregistre(page, 'Alpha'))[0].exo.dice?.cfg?.on?.key).toBe(true);
     // Le dé est propre à l'exercice : Bravo n'en a pas.
     await page.getByRole('button', { name: 'Suivant →' }).click();
     await expect(titreExercice(page)).toHaveText('Bravo');

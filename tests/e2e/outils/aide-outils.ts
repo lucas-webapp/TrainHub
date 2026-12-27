@@ -8,7 +8,7 @@
 //   case jouée, `-root` pour la tonique, une étiquette `.fretboard-note-label`) ou clavier de piano (`.piano-scale-svg`), dé de gammes. Réglages gardés par appareil : `trainhub.scalesPrefs.v1`.
 //   HARMONIE : vues Degrés / Progressions, tonique, gamme à harmoniser, Triades / Tétrades / Ext., fenêtre « Affichage », dé d'harmonie, lecteur de grille (Lecture, tempo, boucle, décompte, clic).
 //   Réglages gardés par appareil : `trainhub.harmonyPrefs.v1` (dont les progressions perso `myProgs` et l'instrument PAR ESPACE `instByWs`). AIDES : cercle des quintes (figure fixe).
-//   DÉS (gammes / harmonie) : fenêtre `.dice-panel` à trois onglets Tirage / Réglages / Préréglages ; tirage SANS REMISE par dimension (un sac par dé, `trainhub.diceBag.v1`).
+//   DÉS (gammes / harmonie) : fenêtre `.dice-panel` à deux onglets depuis la v308, Tirage / Choix (préréglages en pastilles `.dp-chip`, puis un onglet par dé `.dice-par-btn` et ses choix `.dice-opt`) ; tirage SANS REMISE par dimension (un sac par dé, `trainhub.diceBag.v1`).
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '../support/fixtures';
 import { etatFiche } from '../fiche/aide-fiche';
@@ -294,10 +294,22 @@ export function numeral(gamme: number[], degre: number, tetrade: boolean): strin
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Dés
 // ---------------------------------------------------------------------------------------------------------------------------------
-export const ongletDe = (page: Page, nom: 'Tirage' | 'Réglages' | 'Préréglages') => de(page).getByRole('tab', { name: nom, exact: true });
+export const ongletDe = (page: Page, nom: 'Tirage' | 'Choix') => de(page).locator('.dice-views').getByRole('tab', { name: nom, exact: true });
+/** « Choix » : l'onglet d'un dé (« Tonalité », « Gamme ou mode », « Progression »…), avec son nombre de choix en dessous. */
+export const ongletChoix = (page: Page, nom: string) => de(page).locator('.dice-par').getByRole('tab', { name: new RegExp(`^${nom}`) });
+export async function ouvrirChoix(page: Page, nom: string) { await ongletDe(page, 'Choix').click(); await ongletChoix(page, nom).click(); }
+/** Une case de l'onglet ouvert (« C », « Majeur (ionien) »…). */
+export const caseDe = (page: Page, nom: string) => de(page).locator('.dice-opt').filter({ has: page.locator('.dice-name', { hasText: new RegExp(`^${nom.replace(/[()/]/g, '\\$&')}$`) }) });
+/** L'interrupteur « Tirer une tonalité », « Tirer une gamme ou un mode »… de l'onglet ouvert. */
+export const interrupteurDe = (page: Page) => de(page).getByRole('switch');
+/** La case d'un groupe (« Gammes », « Modes du majeur »…) : coche ou décoche tout le groupe. */
+export const groupeDe = (page: Page, titre: string) => de(page).getByRole('checkbox', { name: `${titre} : tout cocher`, exact: true });
+export const prereglageDe = (page: Page, nom: string) => de(page).locator('.dp-chip').filter({ hasText: new RegExp(`^${nom}$`) });
+export const garderDe = (page: Page, dé: string) => de(page).locator(`.dice-card-${dé} .dice-keep`);
+/** Ce que le dé tire en ce moment (ligne du haut du Tirage : nom des choix, puis leur contenu). */
+export const resumeChoix = (page: Page) => de(page).locator('.dice-what');
 export const tirer = (page: Page) => de(page).locator('.dice-go');
 export const tirage = (page: Page) => de(page).locator('.dice-sum-big');
-export const fenetreRubrique = (page: Page) => page.locator('.harm-pop');
 /** Tire n fois et rend le résumé de chaque tirage (« D♭ · Pentatonique majeure »). */
 export async function tirerN(page: Page, n: number): Promise<string[]> {
   const res: string[] = [];

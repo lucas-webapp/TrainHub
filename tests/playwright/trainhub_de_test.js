@@ -61,8 +61,8 @@ const tirer = (page, n, o = {}) => page.evaluate(({ n, o }) => {
         check(new Set(avant.concat(apres).map(x => x.key)).size === 12, 'après un rechargement de l\'appli, le tour des 12 tonalités continue là où il en était');
         // plusieurs dés : mode ≠ gamme, tous les modes passent
         const m = await tirer(page, 70, { cfg: { on: { key: true, scale: true, mode: true, notes: false }, scale: ['major', 'aeolian'], mode: ['major', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'] } });
-        check(m.every(x => x.mode !== x.scale), 'le mode tiré n\'est jamais le même que la gamme (pas de « Majeur · Ionien »)');
-        check(new Set(m.slice(0, 14).map(x => x.mode)).size >= 6, 'les modes tournent aussi sans remise (au moins 6 sur 14 tirages)');
+        check(m.every(x => (x.mode === undefined) !== (x.scale === undefined)), 'une gamme OU un mode, jamais les deux (v308)');
+        check([0, 7, 14, 21].every(k => new Set(m.slice(k, k + 7).map(x => x.mode || x.scale)).size === 7), 'gammes et modes dans un seul sac : les 7 choix sortent chacun une fois par tour (majeur et ionien ne comptent qu\'une fois)');
         // réglage restreint : 3 tonalités seulement
         await page.evaluate(() => localStorage.removeItem('trainhub.diceBag.v1'));
         const r = await tirer(page, 30, { cfg: { on: { key: true, scale: false, mode: false, notes: false }, key: [true, false, false, false, true, false, false, true, false, false, false, false] } });

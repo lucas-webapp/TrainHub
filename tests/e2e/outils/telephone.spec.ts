@@ -96,8 +96,9 @@ test.describe('Outils : téléphone @outils @mobile', () => {
     await tirer(page).click();
     await expect(de(page).locator('.dice-sum-big')).toHaveText(/ · /);
     await expect(de(page).getByRole('button', { name: 'Voir sur le manche' })).toBeVisible();
-    await ongletDe(page, 'Réglages').click();
-    await expect(de(page).locator('.dice-rub').first()).toBeInViewport();
+    await ongletDe(page, 'Choix').click();
+    await sansDebordement(page, de(page));
+    await expect(de(page).getByRole('switch')).toBeInViewport({ ratio: 1 });
     await pagePasLargeur(page);
   });
 

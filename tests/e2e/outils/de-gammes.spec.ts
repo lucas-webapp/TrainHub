@@ -1,26 +1,29 @@
 // MODULE « outils » — DÉ DE GAMMES (depuis l'outil Gammes et arpèges, bouton dé) : tirage d'une tonalité et d'une gamme, SANS REMISE par dimension (un sac par dé : les 12 tonalités sortent une fois chacune avant
-// qu'aucune ne revienne, les 4 gammes de base une fois chacune tous les 4 tirages), réglages (ce qu'on tire, tonalités, gammes possibles), préréglages, historique. Observé le 04/12/2026.
+// qu'aucune ne revienne, les 4 gammes de base une fois chacune tous les 4 tirages), choix (tonalités, gammes ou modes, notes à jouer), préréglages, historique. Observé le 04/12/2026 ; refait en v308 (27/12/2026) : deux onglets, une gamme OU un mode, « Garder », le tour restant.
 // Le dé d'un EXERCICE (allumer, tirer, retirer) est testé dans le module `fiche` (de.spec.ts).
 import { test, expect } from '../support/fixtures';
-import { auTelephone, boutonGamme, choixTonique, de, gammes, hauteur, lireCle, lireResume, ongletDe, ouvrirOutil, ouvrirOutils, tirage, tirer, tirerN, CLE_GAMMES, CLE_SAC, GAMMES } from './aide-outils';
+import {
+  auTelephone, boutonGamme, caseDe, choixTonique, de, gammes, groupeDe, hauteur, interrupteurDe, lireCle, lireResume, ongletChoix, ongletDe, ouvrirChoix, ouvrirOutil, ouvrirOutils, prereglageDe, resumeChoix, tirage, tirer, tirerN,
+  CLE_GAMMES, CLE_SAC, GAMMES,
+} from './aide-outils';
 import type { Page } from '@playwright/test';
 
 const BASE = ['Majeur', 'Mineur naturel', 'Pentatonique majeure', 'Pentatonique mineure'];
-const pop = (page: Page) => page.locator('.harm-pop');
-const rubrique = (page: Page, nom: string) => de(page).locator('.dice-rub', { hasText: nom });
 async function ouvrirDe(page: Page) { await ouvrirOutil(page, 'gammes'); await gammes(page).locator('.scales-dice-btn').click(); await expect(de(page)).toBeVisible(); }
 const decouper = (t: string) => { const [cle, ...reste] = t.split(' · '); return { cle, gamme: reste.join(' · ') }; };
-async function reglage(page: Page, nom: string) { await ongletDe(page, 'Réglages').click(); await rubrique(page, nom).click(); await expect(pop(page)).toBeVisible(); }
+const bouton = (page: Page, nom: string) => de(page).getByRole('button', { name: nom, exact: true });
 
 test.describe('Outils : dé de gammes, tirage @outils', () => {
-  test('la fenêtre « Dé de gammes » s\'ouvre sur le bouton dé : trois onglets, aucun tirage, « 48 tirages possibles » @critique', async ({ ouvrirAppli }) => {
+  test('la fenêtre « Dé de gammes » s\'ouvre sur le bouton dé : deux onglets, aucun tirage, ce que le dé va tirer @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
     await expect(de(page).locator('.dice-title')).toHaveText('Dé de gammes');
-    await expect(de(page).getByRole('tab')).toHaveText(['Tirage', 'Réglages', 'Préréglages']);
+    await expect(de(page).locator('.dice-views').getByRole('tab')).toHaveText(['Tirage', 'Choix']);
     await expect(ongletDe(page, 'Tirage')).toHaveAttribute('aria-selected', 'true');
     await expect(de(page).locator('.dice-empty-title')).toHaveText('Pas encore de tirage');
-    await expect(de(page).locator('.dice-count')).toHaveText('Tire : tonalité, gamme · 48 tirages possibles');
+    await expect(de(page).locator('.dice-empty-list li')).toHaveText(['une tonalité', 'une gamme ou un mode']);
+    await expect(resumeChoix(page)).toContainText('Gammes de base');
+    await expect(resumeChoix(page)).toContainText('12 tonalités · 4 gammes');
     await expect(tirer(page)).toBeVisible();
   });
 
@@ -48,7 +51,6 @@ test.describe('Outils : dé de gammes, tirage @outils', () => {
     await expect(choixTonique(gammes(page))).toHaveValue(String(hauteur(cle)));
     await expect(gammes(page).locator('.scales-summary')).toContainText(`Tirage : ${cle} · ${gamme}`);
     expect((await lireResume(page)).titre).toContain(gamme);
-    await expect(de(page).locator('.dice-card-scale')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('SANS REMISE : sur 12 tirages de suite, les 12 tonalités sortent chacune une fois ; sur 4, les 4 gammes de base ; puis ça recommence @critique', async ({ ouvrirAppli }) => {
@@ -117,157 +119,162 @@ test.describe('Outils : dé de gammes, tirage @outils', () => {
   });
 });
 
-test.describe('Outils : dé de gammes, réglages et préréglages @outils', () => {
-  test('« Ce qu\'on tire au sort » : décocher « Gamme » ne tire plus que la tonalité (12 tirages possibles) @critique', async ({ ouvrirAppli }) => {
+test.describe('Outils : dé de gammes, « Choix » @outils', () => {
+  test('un onglet par dé, avec son nombre de choix ; éteindre « Gamme ou mode » ne tire plus que la tonalité @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Ce qu\'on tire au sort');
-    await expect(pop(page)).toContainText('Tonalité');
-    await expect(pop(page)).toContainText('12 choix');
-    await expect(pop(page)).toContainText('Mode');
-    await expect(pop(page)).toContainText('Notes à jouer');
-    await pop(page).getByText('Gamme', { exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await expect(rubrique(page, 'Ce qu\'on tire au sort')).toContainText('Tonalité');
-    await expect(rubrique(page, 'Ce qu\'on tire au sort')).not.toContainText('Gamme');
-    await ongletDe(page, 'Tirage').click();
-    await expect(de(page).locator('.dice-count')).toHaveText('Tire : tonalité · 12 tirages possibles');
+    await ouvrirChoix(page, 'Tonalité');
+    await expect(de(page).locator('.dice-par').getByRole('tab')).toHaveText([/^Tonalité\s*12 sur 12$/, /^Gamme ou mode\s*4 choix$/, /^Notes à jouer\s*non tiré$/]);
+    await ongletChoix(page, 'Gamme ou mode').click();
+    await expect(interrupteurDe(page)).toHaveAttribute('aria-checked', 'true');
+    await interrupteurDe(page).click();
+    await expect(interrupteurDe(page)).toHaveAttribute('aria-checked', 'false');
+    await expect(ongletChoix(page, 'Gamme ou mode')).toContainText('non tiré');
     await tirer(page).click();
     await expect(tirage(page)).toHaveText(/^[A-G][♯♭]?(\/[A-G][♯♭])?$/);   // une touche noire s'écrit « A♯/B♭ »
+    // rallumer retrouve les choix d'avant
+    await ouvrirChoix(page, 'Gamme ou mode');
+    await interrupteurDe(page).click();
+    await expect(ongletChoix(page, 'Gamme ou mode')).toContainText('4 choix');
   });
 
-  test('« Tonalités possibles » : « Aucune » puis Do seul ; chaque tirage est alors en Do (4 tirages possibles) @critique', async ({ ouvrirAppli }) => {
+  test('« Tonalité » : « Aucune » bloque le tirage et le dit ; puis Do seul, et chaque tirage est en Do @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Tonalités possibles');
-    await pop(page).getByRole('button', { name: 'Aucune' }).click();
-    await pop(page).getByRole('button', { name: 'C', exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await expect(rubrique(page, 'Tonalités possibles')).toContainText('1 sur 12');
-    await ongletDe(page, 'Tirage').click();
-    await expect(de(page).locator('.dice-count')).toHaveText('Tire : tonalité, gamme · 4 tirages possibles');
+    await ouvrirChoix(page, 'Tonalité');
+    await bouton(page, 'Aucune').click();
+    await expect(tirer(page)).toBeDisabled();
+    await expect(de(page).locator('.dice-msg')).toHaveText('« Tonalité » : coche au moins un choix.');
+    await caseDe(page, 'C').click();
+    await expect(tirer(page)).toBeEnabled();
+    await expect(de(page).locator('.dice-msg')).toBeHidden();
+    await expect(ongletChoix(page, 'Tonalité')).toContainText('1 sur 12');
     for (const t of await tirerN(page, 8)) expect(t).toMatch(/^C · /);
   });
 
-  test('« Tonalités possibles » : « Naturelles » ne garde que les 7 notes sans altération ; « Toutes » rend les 12', async ({ ouvrirAppli }) => {
+  test('« Tonalité » : « Naturelles » ne garde que les 7 notes sans altération ; « Toutes » rend les 12', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Tonalités possibles');
-    await pop(page).getByRole('button', { name: 'Naturelles' }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await expect(rubrique(page, 'Tonalités possibles')).toContainText('7 sur 12');
-    await ongletDe(page, 'Tirage').click();
+    await ouvrirChoix(page, 'Tonalité');
+    await bouton(page, 'Naturelles').click();
+    await expect(ongletChoix(page, 'Tonalité')).toContainText('7 sur 12');
     for (const t of await tirerN(page, 14)) expect(t).toMatch(/^[A-G] · /);
-    await ongletDe(page, 'Réglages').click();
-    await rubrique(page, 'Tonalités possibles').click();
-    await pop(page).getByRole('button', { name: 'Toutes' }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await expect(rubrique(page, 'Tonalités possibles')).toContainText('12 sur 12');
+    await ouvrirChoix(page, 'Tonalité');
+    await bouton(page, 'Toutes').click();
+    await expect(ongletChoix(page, 'Tonalité')).toContainText('12 sur 12');
   });
 
-  test('« Gammes possibles » : « Aucun » puis Majeur seul ; tous les tirages sont en majeur @critique', async ({ ouvrirAppli }) => {
+  test('« Gamme ou mode » : ne garder que Majeur ; tous les tirages sont en majeur @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Gammes possibles');
-    await expect(pop(page)).toContainText('4 cochées');
-    await pop(page).getByRole('button', { name: 'Aucun' }).click();
-    await pop(page).getByText('Majeur', { exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await expect(rubrique(page, 'Gammes possibles')).toContainText('1 gamme');
-    await ongletDe(page, 'Tirage').click();
-    await expect(de(page).locator('.dice-count')).toHaveText('Tire : tonalité, gamme · 12 tirages possibles');
+    await ouvrirChoix(page, 'Gamme ou mode');
+    await groupeDe(page, 'Gammes').click();   // tout décoché
+    await expect(ongletChoix(page, 'Gamme ou mode')).toContainText('0 choix');
+    await caseDe(page, 'Majeur (ionien)').click();
+    await expect(groupeDe(page, 'Gammes')).toHaveAttribute('aria-checked', 'mixed');
+    await expect(ongletChoix(page, 'Gamme ou mode')).toContainText('1 choix');
     for (const t of await tirerN(page, 12)) expect(t).toMatch(/ · Majeur$/);
   });
 
-  test('« Gammes possibles » : « ▸ Plus de gammes » propose le reste de la liste, et une gamme rare cochée peut sortir', async ({ ouvrirAppli }) => {
+  test('un groupe fermé s\'ouvre et se referme ; une gamme rare cochée peut sortir', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Gammes possibles');
-    await pop(page).getByRole('button', { name: 'Aucun' }).click();
-    await pop(page).getByText('▸ Plus de gammes').click();
-    await pop(page).getByText('Blues mineur', { exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await ongletDe(page, 'Tirage').click();
+    await ouvrirChoix(page, 'Gamme ou mode');
+    await groupeDe(page, 'Gammes').click();
+    await expect(caseDe(page, 'Blues mineur')).toBeHidden();
+    await de(page).getByRole('button', { name: /^Blues/ }).click();
+    await caseDe(page, 'Blues mineur').click();
     for (const t of await tirerN(page, 3)) expect(t).toMatch(/ · Blues mineur$/);
   });
 
-  test('ajouter les modes : le dé tire aussi un mode (7 faces), sans remise sur sept tirages', async ({ ouvrirAppli }) => {
+  test('« Modes du majeur » : les sept modes sortent chacun une fois en sept tirages, sous leur nom de mode', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Ce qu\'on tire au sort');
-    await pop(page).getByText('Mode', { exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await expect(rubrique(page, 'Ce qu\'on tire au sort')).toContainText('Mode');
-    // sans « Majeur » ni « Mineur naturel » : aucun mode ne peut faire doublon avec la gamme, les sept sortent donc toujours chacun une fois
-    await reglage(page, 'Gammes possibles');
-    for (const g of ['Majeur', 'Mineur naturel']) await pop(page).getByText(g, { exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await ongletDe(page, 'Tirage').click();
-    await expect(de(page).locator('.dice-count')).toContainText('tonalité, gamme, mode');
-    const modes: string[] = [];   // sur une touche noire le nom du mode est précédé de la note (« C♯ Locrien »)
-    const carte = de(page).locator('.dice-card-mode .dice-card-val');
-    for (let i = 0; i < 7; i++) {
-      const avant = i === 0 ? null : await carte.innerText();
-      await tirer(page).click();
-      if (avant !== null) await expect.poll(() => carte.innerText()).not.toBe(avant);   // le tirage suivant remplace le texte (jamais deux fois le même d'affilée : sans remise)
-      modes.push((await carte.innerText()).trim().replace(/^[A-G][♯♭]?\s+/, ''));
-    }
-    expect(new Set(modes).size).toBe(7);
+    await ongletDe(page, 'Choix').click();
+    await prereglageDe(page, 'Modes du majeur').click();
+    await expect(ongletChoix(page, 'Gamme ou mode')).toContainText('7 choix');
+    const modes = (await tirerN(page, 7)).map((t) => decouper(t).gamme);
     expect([...modes].sort()).toEqual(['Dorien', 'Locrien', 'Lydien', 'Mixolydien', 'Phrygien', 'Ionien', 'Éolien'].sort());
+    await expect(de(page).locator('.dice-card-mode .dice-card-name')).toHaveText('Mode');
   });
 
-  test('les cinq préréglages fournis sont là ; en cliquer un le charge sans tirer ; la liste du Tirage l\'annonce @critique', async ({ ouvrirAppli }) => {
+  test('les cinq préréglages fournis sont là ; en toucher un le charge sans tirer ; le Tirage l\'annonce @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await ongletDe(page, 'Préréglages').click();
-    await expect(de(page).locator('.dp-chip')).toContainText(['Gammes de base', 'Modes du majeur', 'Tétrades modes', 'Mineur harmonique', 'Routine complète']);
-    await expect(de(page).locator('.dp-chip')).toHaveCount(5);
-    await de(page).locator('.dp-chip', { hasText: 'Mineur harmonique' }).click();
+    await ongletDe(page, 'Choix').click();
+    await expect(de(page).locator('.dp-chip')).toHaveText(['Gammes de base', 'Modes du majeur', 'Tétrades modes', 'Mineur harmonique', 'Routine complète']);
+    await expect(prereglageDe(page, 'Gammes de base')).toHaveAttribute('aria-pressed', 'true');
+    await prereglageDe(page, 'Mineur harmonique').click();
+    await expect(prereglageDe(page, 'Mineur harmonique')).toHaveAttribute('aria-pressed', 'true');
+    await expect(de(page).locator('.dp-state')).toHaveText('12 tonalités · Mineur harmonique');
     await ongletDe(page, 'Tirage').click();
-    await expect(de(page).locator('.dice-count')).toHaveText('Tire : tonalité, gamme · 12 tirages possibles');
     await expect(de(page).locator('.dice-empty-title')).toBeVisible();
-    await expect(de(page).getByLabel('Préréglage')).toHaveValue(/\S/);
-    await expect(de(page).getByLabel('Préréglage').locator('option:checked')).toHaveText('Mineur harmonique');
+    await expect(resumeChoix(page)).toContainText('Mineur harmonique');
     await tirer(page).click();
     await expect(tirage(page)).toHaveText(/^[A-G][♯♭]? · Mineur harmonique$/);
   });
 
-  test('« Enregistrer sous… » crée son préréglage ; modifier ensuite le réglage affiche « modifié » @critique', async ({ ouvrirAppli }) => {
+  test('modifier un préréglage : « modifié », « Revenir » l\'annule, « Enregistrer » le remplace @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Tonalités possibles');
-    await pop(page).getByRole('button', { name: 'Aucune' }).click();
-    await pop(page).getByRole('button', { name: 'G', exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await de(page).getByRole('button', { name: 'Enregistrer sous…' }).click();
-    const d = page.locator('.app-dialog');
-    await d.getByRole('textbox').fill('Sol seulement');
-    await d.getByRole('button', { name: /^(OK|Enregistrer)$/ }).click();
-    await ongletDe(page, 'Préréglages').click();
-    await expect(de(page).locator('.dp-chip', { hasText: 'Sol seulement' })).toBeVisible();
-    await expect(de(page).locator('.dp-chip')).toHaveCount(6);
-    await ongletDe(page, 'Tirage').click();
-    await expect(de(page).getByLabel('Préréglage').locator('option:checked')).toHaveText('Sol seulement');
-    await expect(de(page).locator('.dice-preset-row .dp-badge')).toBeHidden();
-    await ongletDe(page, 'Réglages').click();
-    await rubrique(page, 'Tonalités possibles').click();
-    await pop(page).getByRole('button', { name: 'D', exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
-    await ongletDe(page, 'Tirage').click();
-    await expect(de(page).locator('.dice-preset-row .dp-badge')).toBeVisible();
+    await ouvrirChoix(page, 'Tonalité');
+    await prereglageDe(page, 'Modes du majeur').click();
+    const etat = de(page).locator('.dp-state');
+    await caseDe(page, 'C').click();
+    await expect(etat).toContainText('« Modes du majeur », modifié');
+    await caseDe(page, 'C').click();   // recocher : ce n'est plus modifié
+    await expect(etat).not.toContainText('modifié');
+    await caseDe(page, 'C').click();
+    await etat.getByRole('button', { name: 'Revenir' }).click();
+    await expect(etat).not.toContainText('modifié');
+    await expect(ongletChoix(page, 'Tonalité')).toContainText('12 sur 12');
+    await caseDe(page, 'C').click();
+    await etat.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await expect(etat).not.toContainText('modifié');
+    await prereglageDe(page, 'Gammes de base').click();
+    await prereglageDe(page, 'Modes du majeur').click();
+    await expect(ongletChoix(page, 'Tonalité')).toContainText('11 sur 12');
   });
 
-  test('les réglages du dé sont gardés après rechargement (trainhub.scalesPrefs.v1)', async ({ ouvrirAppli }) => {
+  test('« Enregistrer comme nouveau préréglage… » crée le sien ; il se renomme, se duplique et se supprime depuis « ⋯ » @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirOutils(ouvrirAppli);
     await ouvrirDe(page);
-    await reglage(page, 'Tonalités possibles');
-    await pop(page).getByRole('button', { name: 'Aucune' }).click();
-    await pop(page).getByRole('button', { name: 'E', exact: true }).click();
-    await pop(page).getByRole('button', { name: 'OK' }).click();
+    await ouvrirChoix(page, 'Tonalité');
+    await bouton(page, 'Aucune').click();
+    await caseDe(page, 'G').click();
+    const plus = de(page).getByRole('button', { name: 'Actions sur les préréglages' }), action = (n: string) => page.getByRole('menu').getByText(n, { exact: true }), dialogue = page.locator('.app-dialog');
+    await plus.click();
+    await action('Enregistrer comme nouveau préréglage…').click();
+    await dialogue.getByRole('textbox').fill('Sol seulement');
+    await dialogue.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await expect(prereglageDe(page, 'Sol seulement')).toHaveAttribute('aria-pressed', 'true');
+    await expect(de(page).locator('.dp-chip')).toHaveCount(6);
+    await plus.click();
+    await action('Renommer « Sol seulement »…').click();
+    await dialogue.getByRole('textbox').fill('Sol');
+    await dialogue.getByRole('button', { name: 'Renommer', exact: true }).click();
+    await expect(prereglageDe(page, 'Sol')).toBeVisible();
+    await plus.click();
+    await action('Dupliquer « Sol »').click();
+    await expect(prereglageDe(page, 'Sol \\(copie\\)')).toBeVisible();
+    await plus.click();
+    await action('Supprimer « Sol »…').click();
+    await page.getByRole('dialog', { name: 'Supprimer « Sol » ?' }).getByRole('button', { name: 'Supprimer' }).click();
+    await expect(prereglageDe(page, 'Sol')).toHaveCount(0);
+    await expect(de(page).locator('.dp-chip')).toHaveCount(6);
+  });
+
+  test('les choix du dé sont gardés après rechargement (trainhub.scalesPrefs.v1)', async ({ ouvrirAppli }) => {
+    const page = await ouvrirOutils(ouvrirAppli);
+    await ouvrirDe(page);
+    await ouvrirChoix(page, 'Tonalité');
+    await bouton(page, 'Aucune').click();
+    await caseDe(page, 'E').click();
     await expect.poll(async () => (await lireCle(page, CLE_GAMMES)).dice.cfg.key.filter(Boolean).length).toBe(1);
     await page.reload();
     await ouvrirDe(page);
-    await ongletDe(page, 'Réglages').click();
-    await expect(rubrique(page, 'Tonalités possibles')).toContainText('1 sur 12');
+    await expect(resumeChoix(page)).toContainText('E · 4 gammes');
+    await ongletDe(page, 'Choix').click();
+    await expect(ongletChoix(page, 'Tonalité')).toContainText('1 sur 12');
   });
 });

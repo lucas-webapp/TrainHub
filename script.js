@@ -3384,7 +3384,7 @@
                 } });
             });
         });
-        if (!items.length) items.push({ label: "Aucun préréglage : crée-en dans l'outil Gammes (dé)", open: function () {} });
+        if (!items.length) items.push({ label: "Aucun préréglage : enregistre-en un dans l'outil Gammes (dé › Choix)", open: function () {} });
         if (exs.some(function (ex) { return !!ex.dice; })) items.push({ label: "✕ Retirer le dé de ces exercices", open: function () {
             var olds = exs.map(function (ex) { return ex.dice ? cloneJson(ex.dice) : null; });
             exs.forEach(function (ex) { delete ex.dice; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); });
@@ -11065,7 +11065,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v307"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v308"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }
@@ -13960,92 +13960,92 @@
         window.addEventListener("keydown", onKey, true);
     }
 
-    // ---------- dé de gamme : plusieurs dés indépendants (Tonalité, Gamme, Mode, Exercice) ----------
-    // Un réglage du dé (cfg) dit quels dés lancer et, pour chacun, quelles faces il porte. Les dés sont indépendants : la tonalité est
-    // tirée une fois, chaque autre dé actif tire une de ses faces, et le résumé les met bout à bout (« D · Locrien · Tétrade (4 notes) »).
-    // cfg = { on: { key, scale, mode, notes }, key: [12 booléens], scale: [clés de gamme], mode: [clés de mode], notes: [ids] }
+    // ---------- dé de gammes : trois dés indépendants (Tonalité · Gamme ou mode · Notes à jouer) ----------
+    // Un réglage (cfg) dit quels dés lancer et, pour chacun, les choix permis. « Gamme ou mode » est UN seul dé depuis la v308 : avant, une gamme et un mode
+    // étaient tirés chacun de leur côté et se contredisaient une fois sur deux (« Ré · Pentatonique mineure · Lydien »).
+    // cfg = { v: 3, on: { key, scale, mode, notes }, key: [12 booléens], scale: [clés], mode: [clés], notes: [ids] } : la forme d'avant, que les autres appareils
+    // comprennent. Les gammes et modes cochés sont `scale` + `mode` (jamais la même clé dans les deux) ; dans `mode`, « major » s'appelle Ionien.
     var DICE_MODE_LABELS = { major: "Ionien", aeolian: "Éolien" };
+    var DICE_BOTH_LABELS = { major: "Majeur (ionien)", aeolian: "Mineur naturel (éolien)" }; // dans la liste des choix : une seule case pour les deux noms
     var DICE_NOTES = [["scale", "Gamme complète", "7 notes"], ["blues", "Gamme blues", "6 notes"], ["penta", "Pentatonique", "5 notes"], ["tetrad", "Tétrade", "4 notes"], ["triad", "Triade", "3 notes"]];
     var DICE_DICE = [
-        { id: "key", name: "Tonalité" },
-        { id: "scale", name: "Gamme", moreLabel: "Plus de gammes", groups: [
-            { title: "Gammes de base", keys: ["major", "aeolian", "majorPenta", "minorPenta"] },
-            { title: "Mineures harmonique et mélodique", more: true, keys: ["harmonicMinor", "melodicMinor"] },
-            { title: "Blues", more: true, keys: ["blues", "bluesMajor"] },
-            { title: "Autres gammes", more: true, keys: SCALE_MENU[7].keys.filter(function (k) { return k !== "bluesMajor"; }) },
-            { title: "Gammes du monde", more: true, keys: SCALE_MENU[8].keys }] },
-        { id: "mode", name: "Mode", moreLabel: "Modes du mineur mélodique et harmonique", groups: [
-            { title: "Modes du majeur", keys: ["major", "dorian", "phrygian", "lydian", "mixolydian", "aeolian", "locrian"] },
-            { title: "Modes du mineur mélodique", more: true, keys: ["melodicMinor"].concat(SCALE_MENU[5].keys) },
-            { title: "Modes du mineur harmonique", more: true, keys: ["harmonicMinor"].concat(SCALE_MENU[6].keys) }] },
-        { id: "notes", name: "Notes à jouer" }
+        { id: "key", name: "Tonalité", one: "une tonalité", many: "tonalités", off: "Le dé ne tire pas la tonalité : à toi de la choisir." },
+        { id: "color", name: "Gamme ou mode", one: "une gamme ou un mode", many: "gammes et modes", off: "Le dé ne tire ni gamme ni mode : à toi de choisir." },
+        { id: "notes", name: "Notes à jouer", one: "les notes à jouer (gamme entière, pentatonique, arpège…)", many: "notes à jouer", off: "Le dé ne tire pas les notes à jouer : tu joues la gamme entière." }
     ];
-    var DICE_DEFAULT_ON = { key: true, scale: true, mode: false, notes: false };
+    var DICE_BASE_MODES = ["major", "dorian", "phrygian", "lydian", "mixolydian", "aeolian", "locrian"];
+    var DICE_SCALE_BASE = ["major", "aeolian", "majorPenta", "minorPenta"];
+    var DICE_COLOR_GROUPS = [ // chaque gamme n'est proposée qu'une fois ; `mode` : liste où ranger le choix
+        { id: "base", title: "Gammes", keys: DICE_SCALE_BASE },
+        { id: "modes", title: "Modes du majeur", mode: true, keys: ["dorian", "phrygian", "lydian", "mixolydian", "locrian"] },
+        { id: "min", title: "Mineures harmonique et mélodique", keys: ["harmonicMinor", "melodicMinor"] },
+        { id: "blues", title: "Blues", keys: ["blues", "bluesMajor"] },
+        { id: "melo", title: "Modes du mineur mélodique", mode: true, keys: SCALE_MENU[5].keys },
+        { id: "harmo", title: "Modes du mineur harmonique", mode: true, keys: SCALE_MENU[6].keys },
+        { id: "other", title: "Autres gammes", keys: SCALE_MENU[7].keys.filter(function (k) { return k !== "bluesMajor"; }) },
+        { id: "world", title: "Gammes du monde", keys: SCALE_MENU[8].keys }
+    ];
+    var DICE_CATALOG = {
+        scale: [].concat.apply([], DICE_COLOR_GROUPS.filter(function (g) { return !g.mode; }).map(function (g) { return g.keys; })),
+        mode: DICE_BASE_MODES.concat(["melodicMinor"], SCALE_MENU[5].keys, ["harmonicMinor"], SCALE_MENU[6].keys),
+        notes: DICE_NOTES.map(function (n) { return n[0]; })
+    };
     function diceDie(id) { return DICE_DICE.filter(function (d) { return d.id === id; })[0]; }
-    // Faces possibles d'un dé, dans l'ordre d'affichage.
-    function diceCatalog(id) {
-        if (id === "key") return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-        if (id === "notes") return DICE_NOTES.map(function (n) { return n[0]; });
-        var out = [];
-        diceDie(id).groups.forEach(function (g) { g.keys.forEach(function (k) { if (out.indexOf(k) === -1 && scaleDefByKey(k)) out.push(k); }); });
-        return out;
-    }
-    function diceDefaultFaces(id) {
-        if (id === "notes") return diceCatalog("notes");
-        return diceDie(id).groups[0].keys.filter(function (k) { return !!scaleDefByKey(k); });
+    function diceDefaultFaces(id) { return (id === "scale" ? DICE_SCALE_BASE : id === "mode" ? DICE_BASE_MODES : DICE_CATALOG[id]).slice(); }
+    // Un choix n'est que dans une des deux listes, et `on` suit les listes. Dé allumé sans aucun choix coché : `on.scale` reste vrai (réglage à corriger, on le dit).
+    function diceTidy(c) {
+        c.mode = c.mode.filter(function (k) { return c.scale.indexOf(k) === -1; });
+        if (c.on.scale || c.on.mode) { c.on.mode = c.mode.length > 0; c.on.scale = c.scale.length > 0 || !c.on.mode; }
+        return c;
     }
     // Réglage complet et valide. `into` : l'objet à remettre d'aplomb sur place (la fenêtre du dé modifie le réglage en place).
     function diceNormCfg(c, into) {
         c = c && typeof c === "object" ? c : {};
-        var out = into || {}, on = c.on && typeof c.on === "object" ? c.on : {}, newOn = {}, keys = [];
-        DICE_DICE.forEach(function (d) { newOn[d.id] = typeof on[d.id] === "boolean" ? on[d.id] : DICE_DEFAULT_ON[d.id]; });
+        var out = into || {}, on = c.on && typeof c.on === "object" ? c.on : {}, dflt = { key: true, scale: true, mode: false, notes: false }, newOn = {}, keys = [];
+        Object.keys(dflt).forEach(function (id) { newOn[id] = typeof on[id] === "boolean" ? on[id] : dflt[id]; });
         for (var i = 0; i < 12; i++) keys.push(Array.isArray(c.key) && typeof c.key[i] === "boolean" ? c.key[i] : true);
         var faces = {};
         ["scale", "mode", "notes"].forEach(function (id) {
-            var cat = diceCatalog(id);
-            faces[id] = Array.isArray(c[id]) ? c[id].filter(function (k, j, a) { return cat.indexOf(k) !== -1 && a.indexOf(k) === j; }) : diceDefaultFaces(id);
+            faces[id] = Array.isArray(c[id]) ? c[id].filter(function (k, j, a) { return DICE_CATALOG[id].indexOf(k) !== -1 && (id === "notes" || !!scaleDefByKey(k)) && a.indexOf(k) === j; }) : diceDefaultFaces(id);
         });
-        // v2 : les gammes de base sont majeur, mineur naturel et les deux pentatoniques (avant : avec l'harmonique et la mélodique). Un réglage
-        // d'avant qui avait EXACTEMENT les anciennes gammes de base passe aux nouvelles, une fois ; ensuite ses choix ne sont plus touchés.
-        if (c.v !== 2 && faces.scale.length === 4 && ["major", "aeolian", "harmonicMinor", "melodicMinor"].every(function (k) { return faces.scale.indexOf(k) !== -1; })) faces.scale = diceDefaultFaces("scale");
+        // avant la v2, les gammes de base comptaient l'harmonique et la mélodique : un réglage qui avait EXACTEMENT celles-là passe aux nouvelles, une fois
+        if (!(c.v >= 2) && faces.scale.length === 4 && ["major", "aeolian", "harmonicMinor", "melodicMinor"].every(function (k) { return faces.scale.indexOf(k) !== -1; })) faces.scale = diceDefaultFaces("scale");
+        // avant la v3, gammes et modes étaient deux dés : la liste du dé éteint ne compte pas
+        if (!(c.v >= 3)) { if (!newOn.mode) faces.mode = []; if (newOn.mode && !newOn.scale) faces.scale = []; }
         Object.keys(out).forEach(function (k) { if (["v", "on", "key", "scale", "mode", "notes"].indexOf(k) === -1) delete out[k]; });
-        out.v = 2; out.on = newOn; out.key = keys; out.scale = faces.scale; out.mode = faces.mode; out.notes = faces.notes;
-        return out;
+        out.v = 3; out.on = newOn; out.key = keys; out.scale = faces.scale; out.mode = faces.mode; out.notes = faces.notes;
+        return diceTidy(out);
     }
+    function diceIsOn(cfg, id) { return id === "color" ? cfg.on.scale || cfg.on.mode : cfg.on[id]; }
     function diceFaces(cfg, id) {
         if (id === "key") return cfg.key.map(function (on, pc) { return on ? pc : -1; }).filter(function (pc) { return pc >= 0; });
-        return cfg[id];
+        return id === "color" ? cfg.scale.concat(cfg.mode) : cfg.notes;
     }
-    function diceActiveIds(cfg) { return DICE_DICE.filter(function (d) { return cfg.on[d.id]; }).map(function (d) { return d.id; }); }
+    function diceActiveIds(cfg) { return DICE_DICE.filter(function (d) { return diceIsOn(cfg, d.id); }).map(function (d) { return d.id; }); }
     function diceEmptyDice(cfg) { return diceActiveIds(cfg).filter(function (id) { return !diceFaces(cfg, id).length; }); }
-    function diceFaceLabel(id, f) {
+    function diceFaceLabel(id, f) { // id : « key », « scale », « mode » ou « notes »
         if (id === "key") return typeof f === "number" && f >= 0 && f < 12 ? diceKeyName(f) : "?";
         if (id === "notes") { var n = DICE_NOTES.filter(function (x) { return x[0] === f; })[0]; return n ? n[1] + " (" + n[2] + ")" : String(f); }
         var d = scaleDefByKey(f);
         if (!d) return String(f);
         return id === "mode" && DICE_MODE_LABELS[f] ? DICE_MODE_LABELS[f] : d.label;
     }
-    // Nombre de tirages différents (produit des faces des dés actifs).
-    function diceCombos(cfg) {
-        var ids = diceActiveIds(cfg), n = ids.length ? 1 : 0;
-        ids.forEach(function (id) { n *= diceFaces(cfg, id).length; });
-        return n;
-    }
-    // Le réglage en quelques mots : « Tonalité · Mode (7) · Tétrade (4 notes) ». Un dé à une seule face donne directement cette face.
+    function diceMany(cfg, id) { return id !== "color" ? diceDie(id).many : !cfg.mode.length ? "gammes" : !cfg.scale.length ? "modes" : "gammes et modes"; }
+    // Le réglage en quelques mots : « 12 tonalités · 9 gammes et modes · Tétrade (4 notes) ». Un dé à un seul choix donne directement ce choix.
     function diceSummary(cfg) {
         var parts = [];
         diceActiveIds(cfg).forEach(function (id) {
-            var f = diceFaces(cfg, id), d = diceDie(id);
-            if (f.length === 1) parts.push(diceFaceLabel(id, f[0]));
-            else if (id === "key" && f.length === 12) parts.push("Tonalité");
-            else parts.push(d.name + " (" + f.length + ")");
+            var f = diceFaces(cfg, id), n = f.length;
+            if (n === 1) parts.push(diceFaceLabel(id === "color" ? (cfg.mode.length ? "mode" : "scale") : id, f[0]));
+            else if (id === "notes") parts.push("notes à jouer (" + n + ")");
+            else parts.push(n + " " + diceMany(cfg, id));
         });
-        return parts.length ? parts.join(" · ") : "aucun dé";
+        return parts.length ? parts.join(" · ") : "rien à tirer";
     }
     // Ancien réglage { families, include, exclude, roots, … } (une seule gamme tirée) → nouveaux dés. La difficulté disparaît.
     function diceFromLegacy(r) {
         var rand = normalizeScaleRand(r, true), keys = scaleRandKeys(rand);
-        var catScale = diceCatalog("scale"), catMode = diceCatalog("mode"), modeFam = {};
+        var catScale = DICE_CATALOG.scale, catMode = DICE_CATALOG.mode, modeFam = {};
         ["modes", "melodique", "harmonique"].forEach(function (id) { SCALE_RAND_FAMILIES.filter(function (f) { return f[0] === id; })[0][2].forEach(function (k) { modeFam[k] = true; }); });
         var scale = [], mode = [], notes = [];
         function add(arr, v) { if (arr.indexOf(v) === -1) arr.push(v); }
@@ -14060,15 +14060,14 @@
             scale: scale.length ? scale : undefined, mode: mode.length ? mode : undefined, notes: notes.length ? notes : undefined });
     }
     function diceNewMem() { return { history: [], recent: {} }; }
+    // Un tirage d'avant la v308 pouvait avoir une gamme ET un mode : on garde le mode (c'est à lui que s'appliquaient les notes à jouer).
+    function diceFixPick(h) { if (h && h.scale !== undefined && h.mode !== undefined) delete h.scale; return h; }
     function diceMemOk(m) {
         m = m && typeof m === "object" ? m : {};
         var out = diceNewMem();
-        if (Array.isArray(m.history)) out.history = m.history.filter(function (h) { return h && typeof h === "object" && Object.keys(h).some(function (k) { return !!diceDie(k); }); }).slice(0, 20);
-        if (m.viewDie === "scale" || m.viewDie === "mode") out.viewDie = m.viewDie; // le dé qu'on affiche sur le manche quand le tirage a une gamme ET un mode
+        if (Array.isArray(m.history)) out.history = m.history.filter(function (h) { return h && typeof h === "object" && ["key", "scale", "mode", "notes"].some(function (k) { return h[k] !== undefined; }); }).slice(0, 20).map(diceFixPick);
         return out;
     }
-    // Un tirage : { key: 0-11, scale: clé, mode: clé, notes: id } (seulement les dés actifs). Chaque dé évite ses dernières faces ;
-    // un dé actif sans face coché bloque le tirage (le réglage est à corriger, on ne tire pas en silence sans lui).
     // Tirage « truqué » pour apprendre : au lieu d'un hasard pur (qui ramène vite la même tonique), chaque dé tire SANS REMISE dans un sac mélangé : toutes ses faces
     // passent (les 12 tonalités, les deux gammes…) avant qu'une face revienne, et la première du sac suivant évite les dernières sorties (4 pour la tonalité, 3 pour
     // les autres dés). Le sac et les dernières faces sont retenus sur l'appareil, par dé et par jeu de faces : le tour continue d'une séance à l'autre, d'un exercice à l'autre.
@@ -14099,63 +14098,63 @@
         delete store[sig]; store[sig] = st; // le plus récemment utilisé en dernier (ménage du plus ancien)
         return f;
     }
-    function diceDraw(cfg, mem) {
+    // ---- « Garder » (v308), pour les deux dés ----
+    // pick.keep = dés dont on garde le résultat : le tirage suivant ne relance que les autres (et ne prend rien dans le sac pour ceux-là). La liste suit le dernier
+    // tirage. Seul un dé à plusieurs choix peut être gardé, et il en reste toujours au moins un à relancer : garder le dernier libère le plus ancien.
+    function diceFreeIds(ids, facesOf) { return ids.filter(function (id) { return facesOf(id).length > 1; }); }
+    function diceKeptIds(prev, free, valueOf, facesOf) {
+        var k = prev && Array.isArray(prev.keep) ? prev.keep.filter(function (id) { return free.indexOf(id) !== -1 && facesOf(id).indexOf(valueOf(prev, id)) !== -1; }) : [];
+        while (k.length && k.length >= free.length) k.shift();
+        return k;
+    }
+    function diceToggleKeep(pick, id, free) {
+        var k = (pick.keep || []).filter(function (x) { return x !== id; });
+        if (!(pick.keep || []).some(function (x) { return x === id; })) { k.push(id); while (k.length >= free.length) k.shift(); }
+        if (k.length) pick.keep = k; else delete pick.keep;
+    }
+    function diceMoveKeep(prev, pick, kept) { if (prev) delete prev.keep; if (kept.length) pick.keep = kept; }
+    // ---- le tour en cours (v308) : ce qui n'est pas encore sorti ----
+    function diceLeft(sig, faces) { var st = diceBagStore()[sig]; return st && Array.isArray(st.bag) ? faces.filter(function (f) { return st.bag.indexOf(f) !== -1; }) : faces.slice(); }
+
+    function diceValue(pick, id) { return id === "color" ? (pick.scale !== undefined ? pick.scale : pick.mode) : pick[id]; }
+    // Les notes à jouer qui ont un sens avec la gamme tirée : ni la gamme elle-même (« Pentatonique mineure · Pentatonique mineure »), ni un accord qu'elle n'a pas.
+    function diceNotesFit(face, key) {
+        var def = scaleDefByKey(key);
+        if (!def || face === "scale") return true;
+        if (face === "triad" || face === "tetrad") return !!chordOfScale(def, face === "triad" ? 3 : 4);
+        return (face === "penta" ? pentaOf(def) : bluesOf(def)).semis.join() !== def.semis.join();
+    }
+    // Un tirage : { key: 0-11, scale OU mode: clé, notes: id, keep } (seulement les dés allumés). Un dé allumé sans choix coché bloque le tirage : on ne tire pas
+    // en silence sans lui. `prev` : le tirage affiché, dont on reprend ce qui est gardé.
+    function diceDraw(cfg, mem, prev) {
         mem = mem || diceNewMem();
         if (!mem.history) mem.history = [];
-        var ids = diceActiveIds(cfg);
+        var ids = diceActiveIds(cfg), facesOf = function (id) { return diceFaces(cfg, id); };
         if (!ids.length || diceEmptyDice(cfg).length) return null;
-        var store = diceBagStore(), pick = {};
+        var kept = diceKeptIds(prev, diceFreeIds(ids, facesOf), diceValue, facesOf), store = diceBagStore(), pick = {};
         ids.forEach(function (id) {
-            var faces = diceFaces(cfg, id);
-            // « Majeur · Ionien » dirait deux fois la même chose : on prend alors la face suivante du sac
-            pick[id] = diceTake(store, id + ":" + faces.join(","), faces, id === "key" ? 4 : 3, id === "mode" && pick.scale !== undefined ? function (f) { return f !== pick.scale; } : null);
+            var faces = facesOf(id), f = kept.indexOf(id) !== -1 ? diceValue(prev, id) : diceTake(store, id + ":" + faces.join(","), faces, id === "key" ? 4 : 3, id === "notes" && diceValue(pick, "color") !== undefined ? function (x) { return diceNotesFit(x, diceValue(pick, "color")); } : null);
+            pick[id !== "color" ? id : cfg.mode.indexOf(f) !== -1 ? "mode" : "scale"] = f;
         });
+        diceMoveKeep(prev, pick, kept);
         diceBagSave(store);
         mem.history.unshift(pick);
         if (mem.history.length > 20) mem.history.length = 20;
         return pick;
     }
-    // Lignes d'un tirage, dans l'ordre des dés : { die, name, label, view: { key, root } | null, notes }. Gamme et mode se voient sur le manche
+    // Lignes d'un tirage, dans l'ordre des dés : { id, die, name, label, view: { key, root } | null, notes }. La gamme (ou le mode) se voit sur le manche
     // (dans la tonalité tirée, sinon en C).
     function dicePickLines(pick) {
         var out = [];
         if (!pick) return out;
-        var root = typeof pick.key === "number" ? pick.key : null;
-        var dupMode = pick.mode !== undefined && pick.mode !== null && pick.mode === pick.scale; // Ionien = Majeur, Éolien = Mineur naturel : une seule fois
-        var defs = {}, sp = {}, tonics = [];
-        ["scale", "mode"].forEach(function (id) {
-            var k = pick[id];
-            if (k === undefined || k === null || (id === "mode" && dupMode)) return;
-            var d0 = scaleDefByKey(k);
-            if (!d0) return;
-            defs[id] = d0;
-            if (root !== null) { sp[id] = spellBest(root, d0); if (tonics.indexOf(sp[id].root) === -1) tonics.push(sp[id].root); }
-        });
-        var perLine = tonics.length > 1; // gamme et mode ne s'écrivent pas depuis la même tonique (rare) : chacun annonce la sienne
-        var target = defs.mode ? "mode" : defs.scale ? "scale" : null; // le dé « Exercice » s'applique au mode s'il y en a un, sinon à la gamme
-        DICE_DICE.forEach(function (d) {
-            var f = pick[d.id];
-            if (f === undefined || f === null) return;
-            if (d.id === "mode" && dupMode) return;
-            var line = { die: d.id, name: d.name, label: diceFaceLabel(d.id, f), view: null, notes: "" };
-            if (d.id === "key") {
-                if (root !== null && tonics.length === 1) line.label = noteDisplay(tonics[0]); // la tonique écrite comme la gamme l'exige (E♭, pas D♯)
-            } else if (d.id === "scale" || d.id === "mode") {
-                if (defs[d.id]) {
-                    line.view = { key: f, root: root === null ? 0 : root };
-                    if (perLine) line.label = noteDisplay(sp[d.id].root) + " " + line.label;
-                    if (root !== null) line.notes = sp[d.id].notes.map(noteDisplay).join(" ");
-                }
-            } else if (d.id === "notes") {
-                var ex = diceExerciseLine(f, target ? defs[target] : null, target && root !== null ? sp[target] : null);
-                line.label = ex.label; line.notes = ex.notes;
-                if (defs.scale && defs.mode && ex.notes) line.on = "sur le mode";
-            }
-            out.push(line);
-        });
+        var root = typeof pick.key === "number" ? pick.key : null, die = pick.scale !== undefined ? "scale" : "mode", k = diceValue(pick, "color");
+        var def = k !== undefined && k !== null ? scaleDefByKey(k) : null, sp = def && root !== null ? spellBest(root, def) : null;
+        if (root !== null) out.push({ id: "key", die: "key", name: "Tonalité", label: sp ? noteDisplay(sp.root) : diceFaceLabel("key", root), view: null, notes: "" }); // la tonique écrite comme la gamme l'exige (E♭, pas D♯)
+        if (def) out.push({ id: "color", die: die, name: die === "mode" ? "Mode" : "Gamme", label: diceFaceLabel(die, k), view: { key: k, root: root === null ? 0 : root }, notes: sp ? sp.notes.map(noteDisplay).join(" ") : "" });
+        if (pick.notes !== undefined && pick.notes !== null) { var ex = diceExerciseLine(pick.notes, def, sp); out.push({ id: "notes", die: "notes", name: "Notes à jouer", label: ex.label, view: null, notes: ex.notes }); }
         return out;
     }
-    // Ce que demande le dé « Exercice » une fois la gamme (ou le mode) tiré(e) : { label, notes }. Gamme complète = toutes ses notes ;
+    // Ce que demande le dé « Notes à jouer » une fois la gamme (ou le mode) tiré(e) : { label, notes }. Gamme complète = toutes ses notes ;
     // Triade / Tétrade = l'accord bâti sur la tonique avec les degrés de la gamme (Ré dorien → Dm7 : D F A C) ; Pentatonique / Blues = ceux de sa tierce.
     // Sans gamme ni mode tiré, ou sans tonalité, le dé garde son seul intitulé (« Tétrade (4 notes) »).
     function diceExerciseLine(face, def, sp) {
@@ -14177,16 +14176,16 @@
         return { label: d2.label, notes: joined(spelled(d2)) };
     }
     function dicePickText(pick) { return dicePickLines(pick).map(function (l) { return l.label; }).join(" · "); }
-    // Lignes qu'on peut voir sur le manche (gamme, mode). Si le tirage en a deux, « prefer » (le dé que l'utilisateur affiche d'habitude : mem.viewDie) l'emporte.
-    function diceViewLines(pick) { return dicePickLines(pick).filter(function (x) { return !!x.view; }); }
-    function dicePickView(pick, prefer) { var ls = diceViewLines(pick); var l = ls.filter(function (x) { return x.die === prefer; })[0] || ls[0]; return l ? l.view : null; }
-    // Gamme ET mode tirés : on demande lequel afficher (petit menu sous le bouton) ; un seul, on l'affiche tout de suite. onChoose(ligne).
-    function diceChooseView(pick, anchor, onChoose) {
-        var ls = diceViewLines(pick);
-        if (!ls.length) return;
-        if (ls.length === 1) { onChoose(ls[0]); return; }
-        var r = anchor.getBoundingClientRect();
-        openLinksQuickMenu(r.left, r.bottom + 4, ls.map(function (l) { return { label: l.name + " · " + l.label, open: function () { onChoose(l); } }; }));
+    // La gamme (ou le mode) du tirage, à montrer sur le manche : { key, root } ou null.
+    function dicePickView(pick) { var l = dicePickLines(pick).filter(function (x) { return !!x.view; })[0]; return l ? l.view : null; }
+    // Un tirage en ligne (fiche, session, outil Gammes) : « E♭ · Dorien », avec un cadenas devant ce qui est gardé. `lines` : dicePickLines ou harmPickLines.
+    function dicePaintLine(box, lines, pick) {
+        box.textContent = "";
+        lines.forEach(function (l, i) {
+            if (i) box.appendChild(document.createTextNode(" · "));
+            if (pick && pick.keep && pick.keep.indexOf(l.id) !== -1) { var s = document.createElement("span"); s.className = "dice-lock"; s.title = l.name + " : gardé d'un tirage à l'autre"; s.innerHTML = DICE_LOCK_SVG; box.appendChild(s); }
+            box.appendChild(document.createTextNode(l.label));
+        });
     }
 
     // ---- préréglages : rangés dans des onglets (state.settings.dicePresets = { tabs: [{ id, name }], list: [{ id, name, tab, cfg }] }) ----
@@ -14226,7 +14225,8 @@
         return holder.cfg;
     }
     // Le préréglage identique à ce réglage, s'il y en a un (le réglage de départ est « Gammes de base » : l'annoncer « non enregistré » n'aidait pas).
-    function diceSamePreset(cfg) { var sig = function (c) { return JSON.stringify([c.on, c.key, c.on.scale && c.scale.slice().sort(), c.on.mode && c.mode.slice().sort(), c.on.notes && c.notes.slice().sort()]); }, k = sig(cfg); return dicePresetsStore().list.filter(function (p) { return sig(diceCfgOfPreset(p)) === k; })[0] || null; }
+    function diceSig(c) { return JSON.stringify(["key", "color", "notes"].map(function (id) { return diceIsOn(c, id) ? diceFaces(c, id).slice().sort() : null; })); }
+    function diceSamePreset(cfg) { var k = diceSig(cfg); return dicePresetsStore().list.filter(function (p) { return diceSig(diceCfgOfPreset(p)) === k; })[0] || null; }
     function diceCfgOfPreset(p) { return diceCheckedCfg(p); }
     // Dé d'un exercice (ex.dice) ou d'un ancien pas de session (step.dice) : { cfg, name, presetId }. Avec presetId, il SUIT le préréglage
     // (modifier le préréglage le modifie) ; modifié depuis l'exercice, il s'en détache (copie propre « … (modifié) »). L'ancien { rand } est converti.
@@ -14295,479 +14295,433 @@
         return p ? diceLinkTo(p) : { cfg: cloneJson(t.cfg) };
     }
 
-    // ---------- fenêtre du dé ----------
-    // Fenêtre flottante (déplaçable, redimensionnable) à trois vues : « Tirage » (le préréglage, le résultat, l'historique), « Réglages »
-    // (ce qu'on tire au sort et les faces de chaque dé) et « Préréglages » (onglets à soi + onglet « Exercices »). Le bouton « Tirer au sort »
-    // reste en bas, quelle que soit la vue. Deux usages :
+    // ---------- les deux fenêtres de dé (gammes, harmonie) : mêmes morceaux ----------
+    // Deux onglets depuis la v308 : « Tirage » (ce qui est sorti, ce qu'on garde, ce qui reste du tour) et « Choix » (les préréglages, puis un onglet par dé avec ses
+    // choix juste dessous). « Tirer au sort » reste en bas. Avant : « Tirage / Réglages / Préréglages », et chaque liste de choix dans une fenêtre de plus.
+    var DICE_LOCK_ATTR = 'class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    var DICE_LOCK_SVG = '<svg ' + DICE_LOCK_ATTR + '><rect x="5" y="11" width="14" height="9.5" rx="2" fill="currentColor"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>';
+    var DICE_UNLOCK_SVG = '<svg ' + DICE_LOCK_ATTR + '><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/></svg>';
+    function diceEl(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function diceBtn(cls, text, title, fn) { var b = diceEl("button", cls, text); b.type = "button"; if (title) b.title = title; if (fn) b.addEventListener("click", fn); return b; }
+    function diceSecHead(title, into, cls) {
+        var s = diceEl("section", "dice-sec" + (cls ? " " + cls : "")), h = diceEl("div", "dice-sec-head");
+        h.appendChild(diceEl("div", "dice-sec-title", title)); s.appendChild(h); into.appendChild(s);
+        return { box: s, head: h };
+    }
+    // Cadre : en-tête, onglets, corps qui défile, pied. o = { title, icon, goIcon, close }. Rend { views, body, go, showView(v), block(texte) }.
+    function diceFrame(panel, o) {
+        var f = { views: { draw: diceEl("div", "dice-view dice-view-draw"), set: diceEl("div", "dice-view dice-view-set") } }, btns = {};
+        var head = diceEl("div", "dice-head"), tt = diceEl("div", "backups-title dice-title");
+        if (o.icon) tt.innerHTML = o.icon;
+        tt.appendChild(document.createTextNode((o.icon ? " " : "") + o.title)); head.appendChild(tt);
+        var x = diceBtn("btn-ghost dice-close", "✕", "Fermer", o.close); x.setAttribute("aria-label", "Fermer"); head.appendChild(x);
+        panel.appendChild(head);
+        var bar = diceEl("div", "dice-views"); bar.setAttribute("role", "tablist");
+        tabsInOrder("dice-views", [["draw", "Tirage"], ["set", "Choix"]], function (v) { return v[0]; }).forEach(function (v) {
+            var b = diceBtn("dice-view-btn", v[1], null, function () { f.showView(v[0]); });
+            b.setAttribute("role", "tab"); b.dataset.view = v[0]; b.dataset.reorderId = v[0]; btns[v[0]] = b; bar.appendChild(b);
+        });
+        tabsSortable(bar, "dice-views", ".dice-view-btn");
+        panel.appendChild(bar);
+        f.body = diceEl("div", "dice-body"); f.body.appendChild(f.views.draw); f.body.appendChild(f.views.set); panel.appendChild(f.body);
+        var foot = diceEl("div", "dice-foot"), msg = diceEl("div", "dice-msg"); msg.hidden = true;
+        f.go = diceBtn("btn-accent dice-go", null, null); f.go.innerHTML = o.goIcon; f.go.appendChild(document.createTextNode(" Tirer au sort"));
+        foot.appendChild(f.go); foot.appendChild(msg); panel.appendChild(foot);
+        f.showView = function (v) {
+            Object.keys(f.views).forEach(function (k) { f.views[k].hidden = k !== v; btns[k].classList.toggle("dice-view-on", k === v); btns[k].setAttribute("aria-selected", k === v ? "true" : "false"); });
+            f.body.scrollTop = 0;
+            var row = f.views[v].querySelector(".dp-list"); if (row) diceChipShow(row, true);
+        };
+        f.block = function (text) { msg.textContent = text || ""; msg.hidden = !text; f.go.disabled = !!text; }; // ce qui empêche de tirer ; rien d'autre sous le bouton
+        return f;
+    }
+    // Les préréglages tiennent sur une ligne au téléphone (elle défile de côté, voir .dp-list) : le préréglage actif reste visible.
+    // whole : le montrer en entier (en ouvrant « Choix ») ; sinon la ligne ne bouge que s'il est tout à fait hors de vue.
+    function diceChipShow(row, whole) {
+        var on = row.querySelector(".dp-chip-on"); if (!on || row.scrollWidth <= row.clientWidth) return;
+        var a = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+        if (whole ? b.left < a.left || b.right > a.right : b.right <= a.left || b.left >= a.right) row.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
+    }
+    // En haut du Tirage : le nom des choix en cours et ce qu'ils contiennent ; toucher la ligne ouvre « Choix ». Rend peindre(nom, résumé).
+    function diceWhatLine(into, onOpen) {
+        var b = diceBtn("dice-what", null, "Changer ce que le dé peut tirer", onOpen), t = diceEl("span", "dice-what-txt"), n = diceEl("strong", "dice-what-name"), s = diceEl("span", "dice-what-sub");
+        t.appendChild(n); t.appendChild(s); b.appendChild(t);
+        var p = diceEl("span", "dice-what-ico"); harmSetIcon(p, "pencil", "Changer les choix"); b.appendChild(p);
+        into.appendChild(b);
+        return function (name, sub) { n.textContent = name; s.textContent = sub === name ? "" : sub; };
+    }
+    // Pas encore de tirage : ce que le dé va choisir. Rend peindre(liste de textes).
+    function diceEmptyBox(into) {
+        var e = diceEl("div", "dice-empty"), ul = diceEl("ul", "dice-empty-list");
+        e.appendChild(diceEl("div", "dice-empty-title", "Pas encore de tirage")); e.appendChild(diceEl("div", "dice-empty-text", "Le dé va choisir pour toi :")); e.appendChild(ul); into.appendChild(e);
+        return { box: e, paint: function (list) { ul.innerHTML = ""; list.forEach(function (t) { ul.appendChild(diceEl("li", null, t)); }); } };
+    }
+    // Le tirage, une ligne par dé : son nom, le résultat, et « Garder » (tirer de nouveau ne relance alors que les autres).
+    function diceCards(box, lines, pick, free, onKeep) {
+        var had = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+        box.innerHTML = "";
+        lines.forEach(function (l) {
+            var c = diceEl("div", "dice-card dice-card-" + l.die), t = diceEl("div", "dice-card-txt");
+            c.dataset.die = l.die;
+            c.appendChild(diceEl("span", "dice-card-name", l.name));
+            t.appendChild(diceEl("span", "dice-card-val", l.label));
+            if (l.notes) t.appendChild(diceEl("span", "dice-card-notes", l.notes));
+            c.appendChild(t);
+            if (free.length > 1 && free.indexOf(l.id) !== -1) {
+                var on = !!pick.keep && pick.keep.indexOf(l.id) !== -1;
+                var b = diceBtn("btn-ghost dice-keep" + (on ? " on" : ""), null, on ? "Gardé : le prochain tirage ne le change pas. Toucher pour le relancer aussi." : "Garder ce résultat : « Tirer au sort » ne relance que le reste", function () { diceToggleKeep(pick, l.id, free); onKeep(); });
+                b.innerHTML = (on ? DICE_LOCK_SVG : DICE_UNLOCK_SVG) + "<span>Garder</span>";
+                b.setAttribute("aria-pressed", on ? "true" : "false"); b.setAttribute("aria-label", "Garder " + l.label); b.dataset.k = "keep-" + l.id;
+                c.classList.toggle("dice-card-kept", on); c.appendChild(b);
+            }
+            box.appendChild(c);
+        });
+        if (had) { var again = box.querySelector('[data-k="' + had + '"]'); if (again) again.focus({ preventScroll: true }); }
+    }
+    // Où en est le tour : tous les choix sortent avant qu'un revienne. parts = [{ id, many, faces, sig }] (dés à plusieurs choix) ; now : tonalité affichée.
+    function diceTourName(pc) { return noteDisplay(spellBest(pc, scaleDefByKey("major")).root); }
+    function dicePaintTour(box, parts, now) {
+        box.innerHTML = ""; box.hidden = !parts.length;
+        var rest = [];
+        parts.forEach(function (p) {
+            var left = diceLeft(p.sig, p.faces), n = left.length, m = p.faces.length;
+            if (p.id !== "key") { rest.push(p.many.charAt(0).toUpperCase() + p.many.slice(1) + " : " + (n ? "encore " + n + " sur " + m : "tour terminé")); return; }
+            box.appendChild(diceEl("div", "dice-tour-txt", !n ? "Les " + m + " tonalités sont passées : le tour recommence" : n === m ? m + " tonalités à faire" : "Encore " + n + " tonalité" + (n > 1 ? "s" : "") + " avant de recommencer"));
+            var row = diceEl("div", "dice-tour-row"); row.setAttribute("role", "img");
+            row.setAttribute("aria-label", "Pas encore sorties : " + (left.map(diceTourName).join(", ") || "aucune"));
+            p.faces.forEach(function (pc) { row.appendChild(diceEl("span", pc === now ? "dice-tour-now" : left.indexOf(pc) === -1 ? "dice-tour-ok" : "", diceTourName(pc))); });
+            box.appendChild(row);
+        });
+        if (rest.length) box.appendChild(diceEl("div", "dice-tour-more", rest.join(" · ")));
+    }
+    function diceHistBox(box, items, textOf, onPick, onClear) {
+        box.innerHTML = ""; box.hidden = !items.length;
+        if (!items.length) return;
+        var h = diceEl("div", "dice-sec-head"), list = diceEl("div", "dice-hist-list");
+        h.appendChild(diceEl("div", "dice-sec-title", "Derniers tirages")); h.appendChild(diceBtn("dice-links-solo", "Effacer", null, onClear)); box.appendChild(h);
+        items.forEach(function (it) { var b = diceBtn("dice-hist-item", null, "Reprendre ce tirage", function () { onPick(it); }); b.appendChild(diceEl("span", "dice-hist-name", textOf(it))); list.appendChild(b); });
+        box.appendChild(list);
+    }
+    // Reprendre un tirage de l'historique : il repasse en tête (c'est lui qu'on retrouve en rouvrant la fenêtre).
+    function diceHistFront(mem, pick) { mem.history = [pick].concat(mem.history.filter(function (h) { return h !== pick; })); }
+    function diceCopyText(t) {
+        if (!t) return;
+        try { navigator.clipboard.writeText(t).then(function () { showToast("Résumé copié : " + t, 2500); }, function () { showToast(t, 4000); }); } catch (e) { showToast(t, 4000); }
+    }
+
+    // ---- « Choix » : un onglet par dé ----
+    // defs = [{ id, name, count(cfg), bad(cfg), label, isOn(cfg), toggle(on), off, build(pane, cfg) }] ; sans `toggle`, ce n'est pas un dé (aide affichée).
+    // ui = { par } : onglet montré, retenu le temps de la visite. Rend peindre().
+    function diceParTabs(into, ui, defs, cfgNow, body) {
+        var bar = diceEl("div", "dice-par"), pane = diceEl("div", "dice-par-pane");
+        bar.setAttribute("role", "tablist"); bar.setAttribute("aria-label", "Ce que le dé tire"); pane.setAttribute("role", "tabpanel");
+        into.appendChild(bar); into.appendChild(pane);
+        function cur() { return defs.filter(function (d) { return d.id === ui.par; })[0] || defs[0]; }
+        function go(id, focus) { ui.par = id; paint(); if (focus) { var b = bar.querySelector('[data-k="par-' + id + '"]'); if (b) b.focus({ preventScroll: true }); } }
+        bar.addEventListener("keydown", function (e) {
+            var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            if (!d) return;
+            e.preventDefault(); go(defs[(defs.indexOf(cur()) + d + defs.length) % defs.length].id, true);
+        });
+        function paint() {
+            var c = cfgNow(), d0 = cur(), top = body.scrollTop, a = document.activeElement, k = a && into.contains(a) ? a.dataset.k : null;
+            bar.innerHTML = ""; pane.innerHTML = "";
+            defs.forEach(function (d) {
+                var on = d === d0, off = !!d.toggle && !d.isOn(c), b = diceBtn("dice-par-btn" + (on ? " on" : "") + (off ? " off" : "") + (!off && d.bad && d.bad(c) ? " bad" : ""), null, null, function () { go(d.id); });
+                b.setAttribute("role", "tab"); b.setAttribute("aria-selected", on ? "true" : "false"); b.dataset.k = "par-" + d.id; if (!on) b.tabIndex = -1;
+                b.appendChild(diceEl("span", "dice-par-name", d.name)); b.appendChild(diceEl("span", "dice-par-count", off ? "non tiré" : d.count(c)));
+                bar.appendChild(b);
+            });
+            if (d0.toggle) pane.appendChild(diceSwitch(d0.label, d0.isOn(c), d0.toggle));
+            if (d0.toggle && !d0.isOn(c)) pane.appendChild(diceEl("div", "dice-hint", d0.off)); else d0.build(pane, c);
+            body.scrollTop = top;
+            if (k) { var f = into.querySelector('[data-k="' + k + '"]'); if (f) f.focus({ preventScroll: true }); }
+        }
+        return paint;
+    }
+    function diceSwitch(label, on, fn) {
+        var b = diceBtn("dice-switch" + (on ? " on" : ""), null, null, function () { fn(!on); });
+        b.setAttribute("role", "switch"); b.setAttribute("aria-checked", on ? "true" : "false"); b.dataset.k = "switch";
+        b.appendChild(diceEl("span", "dice-switch-lab", label)); b.appendChild(diceEl("span", "dice-switch-rail"));
+        return b;
+    }
+    // Une case : o = { k, sub, title, cls, radio }
+    function diceOpt(label, on, fn, o) {
+        o = o || {};
+        var b = diceBtn("dice-opt" + (on ? " dice-opt-on" : "") + (o.radio ? " dice-opt-radio" : "") + (o.cls ? " " + o.cls : ""), null, o.title || null, fn), t = diceEl("span", "dice-opt-txt"), n = diceEl("span", "dice-name");
+        b.appendChild(diceEl("span", "dice-box", o.radio ? "" : "✓"));
+        if (o.cls === "dice-key" && label.indexOf("/") !== -1) { n.classList.add("dice-key-two"); label.split("/").forEach(function (x) { n.appendChild(diceEl("span", null, x)); }); } // touche noire : « C♯ » au-dessus de « D♭ »
+        else n.textContent = label;
+        t.appendChild(n); if (o.sub) t.appendChild(diceEl("span", "harm-opt-sub", o.sub));
+        b.appendChild(t); b.setAttribute("aria-pressed", on ? "true" : "false"); if (o.k) b.dataset.k = o.k;
+        return b;
+    }
+    // Un groupe de choix qui s'ouvre et se ferme : la case coche ou décoche tout le groupe, le nombre se lit sans l'ouvrir. ui.open[id] retient l'état.
+    function diceGroup(into, ui, id, title, keys, isOn, setAll, build, closed) {
+        var n = keys.filter(isOn).length, all = n === keys.length, box = diceEl("div", "dice-group-box"), head = diceEl("div", "dice-group-head");
+        if (ui.open[id] === undefined) ui.open[id] = !closed && n > 0 && n < 14; // fermé d'office : rien de coché, ou une longue liste
+        var open = ui.open[id];
+        var cb = diceBtn("dice-group-cb" + (all ? " all" : n ? " some" : ""), null, all ? "Tout décocher : " + title : "Tout cocher : " + title, function () { setAll(!all); });
+        cb.appendChild(diceEl("span", "dice-box", all ? "✓" : "–")); cb.setAttribute("role", "checkbox"); cb.setAttribute("aria-checked", all ? "true" : n ? "mixed" : "false"); cb.setAttribute("aria-label", title + " : tout cocher"); cb.dataset.k = "all-" + id;
+        var t = diceBtn("dice-group-name", null, null, null); t.dataset.k = "grp-" + id; t.setAttribute("aria-expanded", open ? "true" : "false");
+        t.appendChild(diceEl("span", "dice-group-title", title)); t.appendChild(diceEl("span", "dice-group-n", n + " sur " + keys.length)); t.appendChild(diceEl("span", "dice-group-arrow", open ? "▾" : "▸"));
+        head.appendChild(cb); head.appendChild(t); box.appendChild(head); into.appendChild(box);
+        var grid = diceEl("div", "dice-grid"); grid.hidden = !open; box.appendChild(grid);
+        t.addEventListener("click", function () { ui.open[id] = !ui.open[id]; grid.hidden = !ui.open[id]; t.setAttribute("aria-expanded", ui.open[id] ? "true" : "false"); t.lastChild.textContent = ui.open[id] ? "▾" : "▸"; });
+        keys.forEach(function (k) { grid.appendChild(build(k)); });
+    }
+    // Les douze tonalités, disposées comme sur un clavier. set(tableau de 12 booléens)
+    function diceKeyPad(into, key, set) {
+        var h = diceEl("div", "dice-links");
+        [["Toutes", function () { return true; }], ["Naturelles", function (pc) { return SCALE_RAND_NATURALS.indexOf(pc) !== -1; }], ["Aucune", function () { return false; }]].forEach(function (d) {
+            var b = diceBtn(null, d[0], null, function () { set(key.map(function (_, pc) { return d[1](pc); })); }); b.dataset.k = "keys-" + d[0]; h.appendChild(b);
+        });
+        into.appendChild(h);
+        var kb = diceEl("div", "dice-keys");
+        [[2, 1, 1], [4, 1, 3], [8, 1, 6], [10, 1, 8], [12, 1, 10], [1, 2, 0], [3, 2, 2], [5, 2, 4], [7, 2, 5], [9, 2, 7], [11, 2, 9], [13, 2, 11]].forEach(function (p) {
+            var pc = p[2], b = diceOpt(diceKeyName(pc), key[pc], function () { var n = key.slice(); n[pc] = !n[pc]; set(n); }, { cls: "dice-key", k: "key-" + pc });
+            b.style.gridColumn = p[0] + " / span 2"; b.style.gridRow = String(p[1]); kb.appendChild(b);
+        });
+        into.appendChild(kb);
+    }
+    // Échap ferme la fenêtre du dé, et elle seule. Rend la fonction qui retire l'écouteur.
+    function diceEscape(close, extra) {
+        function onKey(e) { if (e.key === "Escape" && !dlgIsOpen() && !document.querySelector(".ctx-menu, .harm-pop" + (extra || ""))) { e.stopImmediatePropagation(); close(); } }
+        window.addEventListener("keydown", onKey, true);
+        return function () { window.removeEventListener("keydown", onKey, true); };
+    }
+
+    // ---------- fenêtre du dé de gammes ----------
+    // Deux usages :
     //   ctx.kind "tool"   : l'outil Gammes — ctx.tool = { dice: { cfg, presetId, dirty, src } } (préférences de l'appareil) ;
     //   ctx.kind "holder" : le dé d'un exercice (ou d'un ancien pas de session) — ctx.get() / ctx.set(holder), ctx.ex (l'exercice, s'il y en a un).
-    // Communs : title, persist() après chaque changement, mem ({ history, recent }), onPick(pick), current(), onView(view), onRemove + removeLabel, onClose.
+    // Communs : title, view (« draw » ou « set »), persist() après chaque changement, mem ({ history }), onPick(pick), current(), onView(view), shown(), onRemove + removeLabel, onClose.
     var diceWin = null;
-    var diceUi = { tab: null, more: {} }; // onglet de préréglages affiché, groupes « Plus de… » ouverts (retenus le temps de la visite)
+    var diceUi = { par: "key", open: {} }; // onglet de « Choix » montré, groupes ouverts (retenus le temps de la visite)
     function closeDiceWindow() { if (diceWin) { var c = diceWin.close; diceWin = null; c(); } }
     function openDiceWindow(ctx) {
         closeDiceWindow();
-        var win = {}, mem = ctx.mem || diceNewMem(), lastPick = ctx.current ? ctx.current() : null;
-        var isTool = ctx.kind === "tool", view = ctx.view || "draw", paintShown = null;
-        function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-        function btn(cls, text, title, fn) { var b = el("button", cls, text); b.type = "button"; if (title) b.title = title; if (fn) b.addEventListener("click", fn); return b; }
+        var win = {}, mem = ctx.mem || diceNewMem(), lastPick = ctx.current ? ctx.current() : null, isTool = ctx.kind === "tool", paintShown = null;
         function store() { return dicePresetsStore(); }
         function holder() { return ctx.get(); }
         function cfg() { return isTool ? ctx.tool.dice.cfg : diceHolderCfg(holder()); }
         function exTitle() { return ctx.ex ? ctx.ex.title : "cet exercice"; }
+        function facesOf(id) { return diceFaces(cfg(), id); }
+        function freeIds() { return diceFreeIds(diceActiveIds(cfg()), facesOf); }
+        // Le préréglage chargé (outil) ou suivi (exercice) ; pour l'outil, à défaut, celui qui a exactement les mêmes choix.
+        function curPreset() { if (!isTool) return diceHolderPreset(holder()); var t = ctx.tool.dice; return dicePresetById(t.presetId) || (t.src ? null : diceSamePreset(t.cfg)); }
+        function isDirty() { return isTool && !!ctx.tool.dice.presetId && ctx.tool.dice.dirty; }
+        function curName() {
+            var p = curPreset();
+            if (p) return p.name + (isDirty() ? " (modifié)" : "");
+            return isTool ? (ctx.tool.dice.src ? "Comme " + ctx.tool.dice.src : "Mes choix") : holder().name || "Choix de cet exercice";
+        }
         win.close = openModal("dice-panel", function (panel, close) {
             var painters = [];
             function repaint() { painters.forEach(function (fn) { fn(); }); }
-            // Toute modification passe par ici : pour un exercice lié à un préréglage, elle le détache d'abord (le préréglage, lui, ne bouge pas).
+            // Toute modification passe par ici : pour un exercice qui suit un préréglage, elle le détache d'abord (le préréglage, lui, ne bouge pas).
             function edit(fn) {
-                if (isTool) { fn(ctx.tool.dice.cfg); if (ctx.tool.dice.presetId) ctx.tool.dice.dirty = true; }
+                if (isTool) {
+                    // choix de départ, identiques à un préréglage sans l'avoir chargé : on part de lui (« modifié », « Revenir »)
+                    if (!ctx.tool.dice.presetId && !ctx.tool.dice.src) { var same = diceSamePreset(ctx.tool.dice.cfg); if (same) ctx.tool.dice.presetId = same.id; }
+                    fn(ctx.tool.dice.cfg); diceTidy(ctx.tool.dice.cfg); var tp = dicePresetById(ctx.tool.dice.presetId); ctx.tool.dice.dirty = !!tp && diceSig(diceCfgOfPreset(tp)) !== diceSig(ctx.tool.dice.cfg); ctx.tool.dice.src = ""; } // recocher ce qu'on avait décoché : ce n'est plus « modifié »
                 else {
                     var h = holder(), p = diceHolderPreset(h);
-                    if (diceHolderDetach(h)) showToast("Réglage propre à « " + exTitle() + " » : le préréglage « " + p.name + " » n'est pas modifié.", 5000);
-                    fn(diceHolderCfg(h));
+                    if (diceHolderDetach(h)) showToast("« " + exTitle() + " » a maintenant ses propres choix : le préréglage « " + p.name + " » ne change pas.", 5000);
+                    fn(diceHolderCfg(h)); diceTidy(diceHolderCfg(h));
                 }
                 ctx.persist();
                 repaint();
             }
+            var f = diceFrame(panel, { title: ctx.title, goIcon: SCALES_DICE_SVG, close: close });
 
-            // -- en-tête et vues
-            var head = el("div", "dice-head");
-            head.appendChild(el("div", "backups-title dice-title", ctx.title));
-            var closeBtn = btn("btn-ghost dice-close", "✕", "Fermer", close); closeBtn.setAttribute("aria-label", "Fermer");
-            head.appendChild(closeBtn);
-            panel.appendChild(head);
-            var viewsBar = el("div", "dice-views"); viewsBar.setAttribute("role", "tablist");
-            var viewBtns = {};
-            tabsInOrder("dice-views", [["draw", "Tirage"], ["set", "Réglages"], ["pres", "Préréglages"]], function (v) { return v[0]; }).forEach(function (v) {
-                var b = btn("dice-view-btn", v[1], null, function () { showView(v[0]); });
-                b.setAttribute("role", "tab"); b.dataset.view = v[0]; b.dataset.reorderId = v[0];
-                viewBtns[v[0]] = b; viewsBar.appendChild(b);
-            });
-            tabsSortable(viewsBar, "dice-views", ".dice-view-btn");
-            panel.appendChild(viewsBar);
-            var body = el("div", "dice-body"); panel.appendChild(body);
-            var views = { draw: el("div", "dice-view dice-view-draw"), set: el("div", "dice-view dice-view-set"), pres: el("div", "dice-view dice-view-pres") };
-            Object.keys(views).forEach(function (k) { body.appendChild(views[k]); });
-            // -- pied : « Tirer au sort » toujours à portée du pouce, avec le nombre de tirages possibles
-            var foot = el("div", "dice-foot");
-            var go = btn("btn-accent dice-go", null, null); go.innerHTML = SCALES_DICE_SVG; go.appendChild(document.createTextNode(" Tirer au sort"));
-            var count = el("div", "dice-count");
-            var footSum = el("div", "dice-foot-sum");
-            foot.appendChild(go); foot.appendChild(count); foot.appendChild(footSum);
-            panel.appendChild(foot);
-            function showView(v) {
-                view = v;
-                Object.keys(views).forEach(function (k) {
-                    views[k].hidden = k !== v;
-                    viewBtns[k].classList.toggle("dice-view-on", k === v);
-                    viewBtns[k].setAttribute("aria-selected", k === v ? "true" : "false");
-                });
-                footSum.hidden = v === "draw" || !dicePickText(lastPick);
-                body.scrollTop = 0;
-            }
-            function section(title, into, cls) {
-                var s = el("section", "dice-sec" + (cls ? " " + cls : "")), h = el("div", "dice-sec-head");
-                h.appendChild(el("div", "dice-sec-title", title));
-                s.appendChild(h); into.appendChild(s);
-                return { box: s, head: h };
-            }
-            function links(headEl, defs) {
-                var lk = el("span", "dice-links");
-                defs.forEach(function (d) { lk.appendChild(btn(null, d[0], null, d[1])); });
-                headEl.appendChild(lk);
-                return lk;
-            }
-
-            // ============ vue « Tirage » ============
-            // le réglage en cours (préréglage chargé ou réglage propre) et un crayon vers « Réglages » — comme le dé d'harmonie
-            var presRow = el("div", "dice-preset-row dice-setting-line");
-            presRow.appendChild(el("span", "dice-preset-label", "Réglage"));
-            var presSel = el("select", "dice-preset-sel"); presSel.setAttribute("aria-label", "Préréglage");
-            var presBadge = el("span", "dp-badge", "modifié");
-            var presEdit = btn("dice-links-solo dice-setting-edit", "", "Modifier les réglages du dé", function () { showView("set"); }); harmSetIcon(presEdit, "pencil", "Modifier");
-            presRow.appendChild(presSel); presRow.appendChild(presBadge); presRow.appendChild(presEdit);
-            views.draw.appendChild(presRow);
-            presSel.addEventListener("change", function () { var p = dicePresetById(presSel.value); if (p) applyPreset(p); else paintSelect(); }); // charger ne tire pas
-            function paintSelect() {
-                presSel.innerHTML = "";
-                var s = store(), cur = isTool ? ctx.tool.dice : holder();
-                var curP = isTool ? (cur.presetId ? dicePresetById(cur.presetId) : null) : diceHolderPreset(cur);
-                var dirty = !!(isTool && curP && cur.dirty);
-                if (!curP && isTool && !cur.src) curP = diceSamePreset(cfg());
-                if (!curP) {
-                    var o0 = el("option", null, isTool ? (cur.src ? cur.src + " (non enregistré)" : "Réglage non enregistré") : (cur.name ? cur.name + " (propre à l'exercice)" : "Réglage propre à l'exercice"));
-                    o0.value = ""; presSel.appendChild(o0);
-                }
-                s.tabs.forEach(function (t) {
-                    var items = s.list.filter(function (p) { return p.tab === t.id; });
-                    if (!items.length) return;
-                    var parent = presSel;
-                    if (s.tabs.length > 1) { parent = el("optgroup"); parent.label = t.name; presSel.appendChild(parent); }
-                    items.forEach(function (p) { var o = el("option", null, p.name + (dirty && p.id === curP.id ? " (modifié)" : "")); o.value = p.id; parent.appendChild(o); });
-                });
-                presSel.value = curP ? curP.id : "";
-                presBadge.hidden = !dirty;
-            }
-            painters.push(paintSelect);
-            // pas encore de tirage : ce que le dé va choisir
-            var emptyBox = el("div", "dice-empty");
-            emptyBox.appendChild(el("div", "dice-empty-title", "Pas encore de tirage"));
-            emptyBox.appendChild(el("div", "dice-empty-text", "Touche « Tirer au sort » : le dé choisit pour toi"));
-            var emptyList = el("ul", "dice-empty-list"); emptyBox.appendChild(emptyList);
-            if (ctx.onView) emptyBox.appendChild(el("div", "dice-empty-text", isTool && !isMobilePanelLayout() ? "Le résultat s'affiche aussitôt sur le manche." : "Ensuite, « Voir sur le manche » affiche la gamme ou le mode tiré dans l'outil Gammes."));
-            views.draw.appendChild(emptyBox);
-            painters.push(function () {
-                var what = { key: "une tonalité", scale: "une gamme", mode: "un mode", notes: "les notes à jouer (gamme complète, pentatonique, arpège…)" };
-                emptyList.innerHTML = "";
-                diceActiveIds(cfg()).forEach(function (id) { emptyList.appendChild(el("li", null, what[id] || diceDie(id).name)); });
-                if (!emptyList.children.length) emptyList.appendChild(el("li", null, "rien pour l'instant : allume au moins un dé dans « Réglages »"));
-            });
-            // résultat : le résumé en grand, une carte par dé (avec les notes), « Voir sur le manche »
-            var resBox = el("div", "dice-res");
-            var resHead = el("div", "dice-sec-head"); resHead.appendChild(el("div", "dice-sec-title", "Ton tirage"));
-            var copyBtn = btn("btn-ghost dice-mini", "", "Copier le résumé du tirage"); harmSetIcon(copyBtn, "copy", "Copier"); resHead.appendChild(copyBtn);
-            var sumBig = el("div", "dice-sum dice-sum-big");
-            var viewBtn = ctx.onView ? btn("dice-open-btn dice-view", "Voir sur le manche", "Afficher la gamme (ou le mode) tirée dans l'outil Gammes") : null;
-            var shownDie = null, shownPick = null; // carte affichée sur le manche (hors outil Gammes, qui dit lui-même ce qu'il montre : ctx.shown)
-            var cards = el("div", "dice-cards");
-            resBox.appendChild(resHead); resBox.appendChild(sumBig); resBox.appendChild(cards); if (viewBtn) resBox.appendChild(viewBtn);
-            views.draw.appendChild(resBox);
-            var hist = el("section", "dice-sec dice-hist"); views.draw.appendChild(hist);
-            // Marque la carte dont la gamme (ou le mode) est affichée sur le manche.
-            function markShown() {
-                var vl = diceViewLines(lastPick), cur = null;
-                if (!lastPick) return;
-                if (ctx.shown) {
-                    var sw = ctx.shown();
-                    var hit = sw ? vl.filter(function (l) { return l.view.key === sw.key && l.view.root === sw.root; }) : [];
-                    var hl = hit.filter(function (l) { return l.die === mem.viewDie; })[0] || hit[0];
-                    cur = hl ? hl.die : null;
-                } else if (shownPick === lastPick) cur = shownDie;
-                Array.prototype.forEach.call(cards.children, function (c) {
-                    var on = !!cur && c.dataset.die === cur;
-                    c.classList.toggle("dice-card-shown", on);
-                    if (c.tagName === "BUTTON") c.setAttribute("aria-pressed", on ? "true" : "false");
-                });
-                // outil Gammes sur ordinateur : la gamme tirée est déjà sur le manche, le bouton ne ferait rien ; il revient si l'on a changé de gamme à la main (au téléphone, il referme la fenêtre qui cache le manche)
-                if (viewBtn) viewBtn.hidden = isTool && !isMobilePanelLayout() && vl.length === 1 && cur === vl[0].die;
-            }
-            // Affiche cette ligne (gamme ou mode) sur le manche et retient le choix ; sur téléphone la fenêtre couvre l'outil : on la referme.
-            function showLine(l) {
-                if (!ctx.onView || !l || !l.view) return;
-                mem.viewDie = l.die; shownDie = l.die; shownPick = lastPick;
-                ctx.onView(l.view);
-                ctx.persist();
-                markShown();
+            // ============ « Tirage » ============
+            var paintWhat = diceWhatLine(f.views.draw, function () { f.showView("set"); });
+            painters.push(function () { paintWhat(curName(), diceSummary(cfg())); });
+            var empty = diceEmptyBox(f.views.draw);
+            painters.push(function () { empty.paint(diceActiveIds(cfg()).map(function (id) { return diceDie(id).one; })); });
+            var resBox = diceEl("div", "dice-res"), resHead = diceEl("div", "dice-res-head"), sumBig = diceEl("div", "dice-sum dice-sum-big"), cards = diceEl("div", "dice-cards");
+            var copyBtn = diceBtn("btn-ghost dice-mini", "", "Copier le résumé du tirage", function () { diceCopyText(dicePickText(lastPick)); }); harmSetIcon(copyBtn, "copy", "Copier");
+            resHead.appendChild(sumBig); resHead.appendChild(copyBtn); resBox.appendChild(resHead); resBox.appendChild(cards);
+            // « Voir sur le manche » : seulement s'il a un effet. Dans l'outil Gammes sur ordinateur, le tirage y est déjà ; le bouton revient si l'on a changé de gamme
+            // à la main. Au téléphone, il referme la fenêtre, qui cache le manche.
+            var viewBtn = ctx.onView ? diceBtn("dice-open-btn dice-view-neck", "Voir sur le manche", "Montrer la gamme (ou le mode) tirée dans l'outil Gammes", function () {
+                var v = dicePickView(lastPick);
+                if (!v) return;
+                ctx.onView(v); ctx.persist(); paintView();
                 if (isMobilePanelLayout()) close();
+            }) : null;
+            if (viewBtn) resBox.appendChild(viewBtn);
+            f.views.draw.appendChild(resBox);
+            var tour = diceEl("div", "dice-tour"), hist = diceEl("section", "dice-sec dice-hist"); f.views.draw.appendChild(tour); f.views.draw.appendChild(hist);
+            function paintView() {
+                if (!viewBtn) return;
+                var v = dicePickView(lastPick), sw = ctx.shown ? ctx.shown() : null;
+                viewBtn.hidden = !v || (isTool && !isMobilePanelLayout() && !!sw && sw.key === v.key && sw.root === v.root);
             }
-            function showResult() {
-                cards.innerHTML = "";
-                var lines = dicePickLines(lastPick);
-                emptyBox.hidden = lines.length > 0; resBox.hidden = !lines.length;
-                if (!lines.length) { sumBig.textContent = ""; footSum.hidden = true; return; }
-                sumBig.textContent = dicePickText(lastPick);
-                lines.forEach(function (l) {
-                    var c = el(l.view && ctx.onView ? "button" : "div", "dice-card dice-card-" + l.die);
-                    c.dataset.die = l.die;
-                    if (l.view && ctx.onView) { c.type = "button"; c.title = "Voir « " + l.label + " » sur le manche"; c.addEventListener("click", function () { showLine(l); }); }
-                    c.appendChild(el("span", "dice-card-name", l.name));
-                    c.appendChild(el("span", "dice-card-val", l.label));
-                    if (l.notes) c.appendChild(el("span", "dice-card-notes", (l.on ? l.on + " : " : "") + l.notes));
-                    cards.appendChild(c);
-                });
-                markShown();
-                if (viewBtn) {
-                    var vn = diceViewLines(lastPick).length;
-                    viewBtn.disabled = !vn;
-                    viewBtn.textContent = vn > 1 ? "Voir sur le manche ▾" : "Voir sur le manche";
-                    viewBtn.title = !vn ? "Rien à afficher : ce tirage n'a ni gamme ni mode" : vn > 1 ? "Choisir la gamme ou le mode à afficher dans l'outil Gammes (ou toucher directement une carte)" : "Afficher la gamme (ou le mode) tirée dans l'outil Gammes";
-                }
-                footSum.textContent = "Dernier tirage : " + dicePickText(lastPick);
-                footSum.hidden = view === "draw";
+            function paintResult() {
+                var lines = dicePickLines(lastPick), kept = lastPick ? diceKeptIds(lastPick, freeIds(), diceValue, facesOf) : [];
+                if (lastPick && (lastPick.keep || []).length !== kept.length) { if (kept.length) lastPick.keep = kept; else delete lastPick.keep; } // un choix décoché ne peut plus être gardé
+                empty.box.hidden = lines.length > 0; resBox.hidden = !lines.length;
+                sumBig.textContent = dicePickText(lastPick); sumBig.classList.toggle("dice-sum-long", lines.length > 2); // trois résultats : deux lignes réservées, rien ne bouge d'un tirage à l'autre
+                diceCards(cards, lines, lastPick || {}, freeIds().filter(function (id) { return facesOf(id).indexOf(diceValue(lastPick || {}, id)) !== -1; }), function () { ctx.persist(); if (ctx.onKeep) ctx.onKeep(lastPick); paintResult(); });
+                paintView();
             }
-            copyBtn.addEventListener("click", function () {
-                var t = dicePickText(lastPick);
-                if (!t) return;
-                function done() { showToast("Résumé copié : " + t, 2500); }
-                try { navigator.clipboard.writeText(t).then(done, function () { showToast(t, 4000); }); } catch (e) { showToast(t, 4000); }
-            });
-            if (viewBtn) viewBtn.addEventListener("click", function () { diceChooseView(lastPick, viewBtn, showLine); });
-            function renderHist() {
-                var items = mem.history.filter(function (h) { return h !== lastPick; }).slice(0, 12);
-                hist.innerHTML = ""; hist.hidden = !items.length;
-                if (!items.length) return;
-                var h = el("div", "dice-sec-head"); h.appendChild(el("div", "dice-sec-title", "Derniers tirages"));
-                var clr = btn("dice-links-solo", "Effacer", null, function () { mem.history = lastPick ? [lastPick] : []; ctx.persist(); renderHist(); });
-                h.appendChild(clr); hist.appendChild(h);
-                var list = el("div", "dice-hist-list");
-                items.forEach(function (h2) {
-                    var b = btn("dice-hist-item", null, "Reprendre ce tirage");
-                    b.appendChild(el("span", "dice-hist-name", dicePickText(h2)));
-                    b.addEventListener("click", function () { lastPick = h2; if (ctx.onPick) ctx.onPick(h2); showResult(); renderHist(); });
-                    list.appendChild(b);
-                });
-                hist.appendChild(list);
+            function paintTour() {
+                dicePaintTour(tour, freeIds().map(function (id) { var fc = facesOf(id); return { id: id, many: diceMany(cfg(), id), faces: fc, sig: id + ":" + fc.join(",") }; }), lastPick ? lastPick.key : null);
             }
+            function paintHist() {
+                diceHistBox(hist, mem.history.filter(function (h) { return h !== lastPick; }).slice(0, 12), dicePickText,
+                    function (h) { lastPick = h; diceHistFront(mem, h); if (ctx.onPick) ctx.onPick(h); ctx.persist(); paintResult(); paintTour(); paintHist(); },
+                    function () { mem.history = lastPick ? [lastPick] : []; ctx.persist(); paintHist(); });
+            }
+            painters.push(paintResult, paintTour);
             painters.push(function () {
-                var c = cfg(), empty = diceEmptyDice(c), n = diceCombos(c), ids = diceActiveIds(c);
-                if (!ids.length) count.textContent = "Aucun dé allumé : coche au moins une case dans « Réglages ».";
-                else if (empty.length) count.textContent = "Le dé « " + empty.map(function (id) { return diceDie(id).name; }).join(" », « ") + " » n'a aucun choix coché (voir « Réglages »).";
-                else count.textContent = "Tire : " + ids.map(function (id) { return diceDie(id).name.toLowerCase(); }).join(", ") + " · " + n.toLocaleString("fr-FR") + " tirage" + (n > 1 ? "s" : "") + " possible" + (n > 1 ? "s" : "");
-                count.classList.toggle("dice-count-bad", !ids.length || empty.length > 0);
-                go.disabled = !ids.length || empty.length > 0;
+                var ids = diceActiveIds(cfg()), none = diceEmptyDice(cfg());
+                f.block(!ids.length ? "Rien à tirer : allume au moins un dé dans « Choix »." : none.length ? "« " + none.map(function (id) { return diceDie(id).name; }).join(" », « ") + " » : coche au moins un choix." : "");
             });
-            go.addEventListener("click", function () {
-                var pick = diceDraw(cfg(), mem);
+            f.go.addEventListener("click", function () {
+                if (lastPick && mem.history.indexOf(lastPick) === -1) mem.history.unshift(lastPick); // tirage retrouvé après un rechargement
+                var pick = diceDraw(cfg(), mem, lastPick);
                 if (!pick) { repaint(); return; }
                 lastPick = pick;
                 if (ctx.onPick) ctx.onPick(pick);
                 ctx.persist();
-                showResult(); renderHist();
-                showView("draw"); // tiré depuis « Réglages » ou « Préréglages » : on revient voir le résultat (comme le dé d'harmonie)
+                paintResult(); paintTour(); paintHist();
+                f.showView("draw"); // tiré depuis « Choix » : on revient voir le résultat
             });
 
-            // ============ vue « Réglages » : le réglage en cours, puis une ligne par dé qui ouvre un popover (comme le dé d'harmonie) ============
-            var curLine = el("div", "dp-current"); views.set.appendChild(curLine);
-            views.set.appendChild(el("div", "dice-hint", "Touche une ligne pour régler ce que le dé peut tirer."));
-            var setList = el("div", "dice-rubs"); views.set.appendChild(setList);
-            function refreshPop() { if (harmPopOpen && harmPopOpen.owner === win) harmPopOpen.render(); }
-            function setRow(name, build, summary, visible) {
-                var b = btn("dice-rub", null, null), val = el("span", "dice-rub-val");
-                b.appendChild(el("span", "dice-rub-name", name)); b.appendChild(val);
-                b.addEventListener("click", function () {
-                    b.classList.add("dice-rub-open");
-                    openHarmPop(b, { title: name, owner: win, build: build, onClose: function () { b.classList.remove("dice-rub-open"); } });
-                });
-                setList.appendChild(b);
-                painters.push(function () { var c = cfg(); b.hidden = visible ? !visible(c) : false; val.textContent = summary(c); });
-            }
-            function opt(label, isOn, flip, extraClass) {
-                var b = btn("dice-opt" + (extraClass ? " " + extraClass : ""), null, null);
-                b.appendChild(el("span", "dice-box", "✓"));
-                var nm = el("span", "dice-name");
-                if (extraClass === "dice-key" && label.indexOf("/") !== -1) { // touche noire : « C♯ » au-dessus de « D♭ », sans retour à la ligne au milieu d'un nom
-                    nm.classList.add("dice-key-two");
-                    label.split("/").forEach(function (t) { nm.appendChild(el("span", null, t)); });
-                } else nm.textContent = label;
-                b.appendChild(nm);
-                var on = isOn();
-                b.classList.toggle("dice-opt-on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
-                b.addEventListener("click", function () { edit(flip); });
-                return b;
-            }
-            function toggleIn(arr, k) { var i = arr.indexOf(k); if (i === -1) arr.push(k); else arr.splice(i, 1); }
-            // faces d'un dé : touches de tonalité, liste des gammes / modes (rares derrière « Plus de… »), exercices
-            function faceSection(id, into) {
-                var c = cfg(), d = diceDie(id), s = el("section", "dice-sec dice-face-sec dice-face-" + id), h = el("div", "dice-sec-head");
-                var n = diceFaces(c, id).length;
-                h.appendChild(el("div", "dice-sec-title", n + " cochée" + (n > 1 ? "s" : "")));
-                s.appendChild(h);
-                if (id === "key") {
-                    links(h, [["Toutes", function () { edit(function (cc) { cc.key = cc.key.map(function () { return true; }); }); }],
-                        ["Naturelles", function () { edit(function (cc) { cc.key = cc.key.map(function (_, pc) { return SCALE_RAND_NATURALS.indexOf(pc) !== -1; }); }); }],
-                        ["Aucune", function () { edit(function (cc) { cc.key = cc.key.map(function () { return false; }); }); }]]);
-                    var kb = el("div", "dice-keys");
-                    function rootKey(col, row, pc) {
-                        var o = opt(diceKeyName(pc), function () { return c.key[pc]; }, function (cc) { cc.key[pc] = !cc.key[pc]; }, "dice-key");
-                        o.style.gridColumn = col + " / span 2"; o.style.gridRow = String(row + 1);
-                        kb.appendChild(o);
-                    }
-                    [[2, 0, 1], [4, 0, 3], [8, 0, 6], [10, 0, 8], [12, 0, 10]].forEach(function (k) { rootKey(k[0], k[1], k[2]); });
-                    [[1, 0], [3, 2], [5, 4], [7, 5], [9, 7], [11, 9], [13, 11]].forEach(function (k) { rootKey(k[0], 1, k[1]); });
-                    s.appendChild(kb);
-                } else if (id === "notes") {
-                    links(h, [["Toutes", function () { edit(function (cc) { cc.notes = diceCatalog("notes"); }); }], ["Aucune", function () { edit(function (cc) { cc.notes = []; }); }]]);
-                    var g0 = el("div", "dice-grid");
-                    DICE_NOTES.forEach(function (nt) { g0.appendChild(opt(nt[1] + " · " + nt[2], function () { return c.notes.indexOf(nt[0]) !== -1; }, function (cc) { toggleIn(cc.notes, nt[0]); })); });
-                    s.appendChild(g0);
-                    s.appendChild(el("div", "dice-hint", "Le dé s'applique à la gamme ou au mode tiré (au mode s'il y en a un) : triade et tétrade bâties sur sa tonique, pentatonique et blues de sa tierce."));
-                } else {
-                    var showMore = !!diceUi.more[id];
-                    function visibleKeys() { var out = []; d.groups.forEach(function (g) { if (!g.more || showMore) g.keys.forEach(function (k) { if (scaleDefByKey(k) && out.indexOf(k) === -1) out.push(k); }); }); return out; }
-                    links(h, [["Tout", function () { edit(function (cc) { visibleKeys().forEach(function (k) { if (cc[id].indexOf(k) === -1) cc[id].push(k); }); }); }], ["Aucun", function () { edit(function (cc) { cc[id] = []; }); }]]);
-                    d.groups.forEach(function (g) {
-                        if (g.more && !showMore) return;
-                        if (d.groups.length > 1) s.appendChild(el("div", "dice-group", g.title));
-                        var grid = el("div", "dice-grid");
-                        g.keys.forEach(function (k) {
-                            if (!scaleDefByKey(k)) return;
-                            grid.appendChild(opt(diceFaceLabel(id, k), function () { return c[id].indexOf(k) !== -1; }, function (cc) { toggleIn(cc[id], k); }));
-                        });
-                        s.appendChild(grid);
-                    });
-                    var hiddenOn = 0;
-                    d.groups.forEach(function (g) { if (g.more) g.keys.forEach(function (k) { if (c[id].indexOf(k) !== -1) hiddenOn++; }); });
-                    s.appendChild(btn("dice-more" + (showMore ? " dice-more-open" : ""), (showMore ? "▾ " : "▸ ") + d.moreLabel + (!showMore && hiddenOn ? " (" + hiddenOn + " cochée" + (hiddenOn > 1 ? "s" : "") + ")" : ""), null,
-                        function () { diceUi.more[id] = !diceUi.more[id]; refreshPop(); }));
-                }
-                into.appendChild(s);
-            }
-            function countLabel(n, word) { return n + " " + word + (n > 1 ? "s" : ""); }
-            setRow("Ce qu'on tire au sort", function (body) {
-                var tiles = el("div", "dice-tiles"), c = cfg(); body.appendChild(tiles);
-                DICE_DICE.forEach(function (d) {
-                    var on = !!c.on[d.id], n = diceFaces(c, d.id).length;
-                    var t = btn("dice-tile dice-tile-" + d.id + (on ? " dice-tile-on" : "") + (on && !n ? " dice-tile-bad" : ""), null,
-                        (on ? "Dé tiré au sort — cliquer pour ne plus le tirer" : "Cliquer pour tirer aussi ce dé") + " (" + n + " choix)",
-                        function () { edit(function (cc) { cc.on[d.id] = !cc.on[d.id]; }); });
-                    t.setAttribute("aria-pressed", on ? "true" : "false");
-                    t.appendChild(el("span", "dice-box", "✓"));
-                    var tx = el("span", "dice-tile-txt");
-                    tx.appendChild(el("span", "dice-tile-name", d.name)); tx.appendChild(el("span", "dice-tile-count", n + " choix"));
-                    t.appendChild(tx);
-                    tiles.appendChild(t);
-                });
-            }, function (c) { var n = diceActiveIds(c).map(function (id) { return diceDie(id).name; }); return n.length ? n.join(", ") : "Aucun dé"; });
-            setRow("Tonalités possibles", function (body) { faceSection("key", body); }, function (c) { return diceFaces(c, "key").length + " sur 12"; }, function (c) { return c.on.key; });
-            setRow("Gammes possibles", function (body) { faceSection("scale", body); }, function (c) { return countLabel(diceFaces(c, "scale").length, "gamme"); }, function (c) { return c.on.scale; });
-            setRow("Modes possibles", function (body) { faceSection("mode", body); }, function (c) { return countLabel(diceFaces(c, "mode").length, "mode"); }, function (c) { return c.on.mode; });
-            setRow("Notes à jouer possibles", function (body) { faceSection("notes", body); }, function (c) { return diceFaces(c, "notes").length + " choix"; }, function (c) { return c.on.notes; });
-            painters.push(refreshPop);
-            // retirer le dé (exercice)
-            if (ctx.onRemove) {
-                var rm = btn("dice-remove", ctx.removeLabel || "Retirer le dé", null, function () { ctx.onRemove(); close(); });
-                views.set.appendChild(rm);
-            }
-
-            // ============ vue « Préréglages » ============
-            var presHint = el("div", "dp-hint", "Cliquer sur un préréglage le charge (sans tirer). Clic droit ou appui long : renommer, déplacer, affecter à des exercices…");
-            views.pres.appendChild(presHint);
-            var tabsBar = el("div", "dp-tabs"); views.pres.appendChild(tabsBar);
-            var listBox = el("div", "dp-list"); views.pres.appendChild(listBox);
-            function curTab() { var t = diceUi.tab, s = store(); if (t === "__ex__" || s.tabs.some(function (x) { return x.id === t; })) return t; return s.tabs[0].id; }
-            function userTab() { var t = curTab(); return t === "__ex__" ? store().tabs[0].id : t; }
+            // ============ « Choix » ============
+            // -- les préréglages, puis ce qu'il y a à en dire (modifié, propre à l'exercice…)
+            var sec = diceSecHead("Préréglages", f.views.set, "dice-pres");
+            var moreBtn = diceBtn("btn-ghost dice-mini dice-pres-more", null, "Enregistrer, affecter, renommer, supprimer…", function () { var r = moreBtn.getBoundingClientRect(); openLinksQuickMenu(r.right - 260, r.bottom + 4, presActions()); });
+            moreBtn.innerHTML = METRO_MORE_ICON_SVG; moreBtn.setAttribute("aria-label", "Actions sur les préréglages"); sec.head.appendChild(moreBtn);
+            var listBox = diceEl("div", "dp-list"), stateBox = diceEl("div", "dp-state"); sec.box.appendChild(listBox); sec.box.appendChild(stateBox);
+            function multi() { return store().tabs.length > 1; }
+            function userTab() { var p = curPreset(); return p ? p.tab : store().tabs[0].id; } // un nouveau préréglage va dans le groupe de celui dont il part
             function tabName(id) { var t = store().tabs.filter(function (x) { return x.id === id; })[0]; return t ? t.name : ""; }
+            function inTab(id) { return multi() ? " (groupe « " + tabName(id) + " »)" : ""; }
             function usersText(p) { var n = diceUsersOf(p.id).length; return n ? " — suivi par " + n + " exercice" + (n > 1 ? "s" : "") : ""; }
-            function renderCurrent() {
-                curLine.innerHTML = "";
-                var lab = el("span", "dp-current-label");
-                if (isTool) {
-                    var t = ctx.tool.dice, p = t.presetId ? dicePresetById(t.presetId) : null;
-                    if (t.presetId && !p) { t.presetId = null; t.dirty = false; }
-                    if (!p && !t.src) p = diceSamePreset(t.cfg);
-                    if (p) { lab.appendChild(document.createTextNode("Réglage : ")); lab.appendChild(el("strong", null, "« " + p.name + " »")); if (t.dirty) lab.appendChild(el("span", "dp-badge", "modifié")); }
-                    else lab.appendChild(document.createTextNode(t.src ? "Réglage : " + t.src + " (non enregistré)" : "Réglage non enregistré"));
-                    curLine.appendChild(lab);
-                    var acts = el("span", "dp-current-acts");
-                    if (p && t.dirty) acts.appendChild(btn("btn-ghost dice-mini dp-save", "Enregistrer", "Remplacer le préréglage « " + p.name + " » par le réglage actuel" + usersText(p), saveOverwrite));
-                    acts.appendChild(btn("btn-ghost dice-mini dp-save-as", "Enregistrer sous…", "Enregistrer le réglage actuel comme nouveau préréglage", saveAs));
-                    acts.appendChild(btn("btn-ghost dice-mini dp-assign", "Affecter à des exercices…", "Donner ce réglage au dé de plusieurs exercices d'un coup", function () { assignToExercises(p && !t.dirty ? p : null); }));
-                    curLine.appendChild(acts);
-                } else {
-                    var h = holder(), hp = diceHolderPreset(h);
-                    if (hp) { lab.appendChild(document.createTextNode("Préréglage ")); lab.appendChild(el("strong", null, "« " + hp.name + " »")); lab.title = "Modifier les dés ici crée un réglage propre à l'exercice : le préréglage ne change pas."; }
-                    else { lab.appendChild(document.createTextNode("Réglage propre à l'exercice" + (h.name ? " : " : ""))); if (h.name) lab.appendChild(el("strong", null, "« " + h.name + " »")); }
-                    curLine.appendChild(lab);
-                    var acts2 = el("span", "dp-current-acts");
-                    if (!hp) acts2.appendChild(btn("btn-ghost dice-mini dp-rename-own", "Renommer…", "Nommer le réglage de cet exercice", function () { renameHolder(h, exTitle()); }));
-                    if (!hp) acts2.appendChild(btn("btn-ghost dice-mini dp-to-presets", "Ajouter aux préréglages…", "Garder ce réglage parmi les préréglages (onglet « " + tabName(userTab()) + " »)", function () { holderToPresets(h, ctx.ex, function () { ctx.persist(); }); }));
-                    acts2.appendChild(btn("btn-ghost dice-mini dp-assign", "Copier vers d'autres exercices…", "Donner ce réglage au dé d'autres exercices", function () { assignToExercises(hp || null); }));
-                    curLine.appendChild(acts2);
-                }
-            }
-            function renderTabs() {
-                tabsBar.innerHTML = "";
-                var s = store(), cur = curTab();
-                s.tabs.forEach(function (t) {
-                    var b = btn("dp-tab dp-tab-user" + (t.id === cur ? " dp-tab-on" : ""), t.name, "Onglet « " + t.name + " » — clic droit (ou appui long) : renommer, supprimer ; glisser pour le déplacer");
-                    b.dataset.reorderId = t.id; b.setAttribute("data-drop-dice-tab", t.id);
-                    b.addEventListener("click", function () { if (suppressNextClick) { suppressNextClick = false; return; } diceUi.tab = t.id; renderPresets(); });
-                    bindContextGesture(b, function (x, y) { openLinksQuickMenu(x, y, [
-                        { label: "Renommer l'onglet…", open: function () { renameTab(t); } },
-                        { label: "Supprimer l'onglet…", open: function () { deleteTab(t); } }]); }, { selfButton: true });
-                    tabsBar.appendChild(b);
-                });
-                var exN = diceExerciseHolders().length;
-                var exTab = btn("dp-tab dp-tab-ex" + (cur === "__ex__" ? " dp-tab-on" : ""), "Exercices" + (exN ? " (" + exN + ")" : ""), "Les réglages définis dans chaque exercice");
-                exTab.addEventListener("click", function () { diceUi.tab = "__ex__"; renderPresets(); });
-                tabsBar.appendChild(exTab);
-                tabsBar.appendChild(btn("dp-tab dp-tab-add", "＋", "Nouvel onglet", newTab));
-            }
-            function presetMenu(p, x, y) {
-                var items = [];
-                items.push({ label: isTool ? "Charger ce préréglage" : "Appliquer à « " + exTitle() + " »", open: function () { applyPreset(p); } });
-                items.push({ label: "Affecter à des exercices…", open: function () { assignToExercises(p); } });
-                items.push({ label: "Renommer…", open: function () { renamePreset(p); } });
-                items.push({ label: "Dupliquer", open: function () { duplicatePreset(p); } });
+            function presetMenu(p) {
+                var items = [{ label: isTool ? "Charger" : "Appliquer à « " + exTitle() + " »", open: function () { applyPreset(p); } },
+                    { label: "Affecter à des exercices…", open: function () { assignToExercises(p); } },
+                    { label: "Renommer…", open: function () { renamePreset(p); } },
+                    { label: "Dupliquer", open: function () { duplicatePreset(p); } }];
                 store().tabs.forEach(function (t) { if (t.id !== p.tab) items.push({ label: "Déplacer vers « " + t.name + " »", open: function () { movePreset(p, t.id); } }); });
-                items.push({ label: "✕ Supprimer…", open: function () { deletePreset(p); } });
-                openLinksQuickMenu(x, y, items);
+                items.push({ label: "Supprimer…", danger: true, open: function () { deletePreset(p); } });
+                return items;
             }
-            function renderList() {
+            function presActions() {
+                var p = curPreset(), items = [];
+                if (isTool) items.push({ label: "Enregistrer comme nouveau préréglage…", open: saveAs });
+                else if (!p) items.push({ label: "Enregistrer comme préréglage…", open: function () { holderToPresets(holder(), ctx.ex, ctx.persist); } }, { label: "Nommer ces choix…", open: function () { renameHolder(holder(), exTitle()); } });
+                items.push({ label: isTool ? "Affecter ces choix à des exercices…" : "Copier vers d'autres exercices…", open: function () { assignToExercises(p && !isDirty() ? p : null); } });
+                if (p) items.push({ label: "Renommer « " + p.name + " »…", open: function () { renamePreset(p); } }, { label: "Dupliquer « " + p.name + " »", open: function () { duplicatePreset(p); } });
+                items.push({ label: "Nouveau groupe de préréglages…", open: newTab });
+                if (p) items.push({ label: "Supprimer « " + p.name + " »…", danger: true, open: function () { deletePreset(p); } });
+                return items;
+            }
+            function paintPresets() {
+                var s = store(), act = curPreset(), x = listBox.scrollLeft;
                 listBox.innerHTML = "";
-                var tab = curTab();
-                listBox.classList.toggle("dp-list-ex", tab === "__ex__");
-                presHint.hidden = tab === "__ex__";
-                if (tab === "__ex__") { renderExerciseList(); return; }
-                var s = store(), items = s.list.filter(function (p) { return p.tab === tab; });
-                var activeId = isTool ? ctx.tool.dice.presetId : holder().presetId;
-                items.forEach(function (p) {
-                    var b = btn("dp-chip" + (p.id === activeId ? " dp-chip-on" : ""), p.name, diceSummary(diceCfgOfPreset(p)) + usersText(p) + " — clic droit (ou appui long) : renommer, déplacer, affecter, supprimer…");
-                    b.appendChild(el("span", "dp-chip-sub", diceSummary(diceCfgOfPreset(p)) + usersText(p)));
-                    b.dataset.reorderId = p.id;
-                    b.addEventListener("click", function () { if (suppressNextClick) { suppressNextClick = false; return; } applyPreset(p); });
-                    bindContextGesture(b, function (x, y) { presetMenu(p, x, y); }, { selfButton: true });
-                    listBox.appendChild(b);
+                s.tabs.forEach(function (t) {
+                    var items = s.list.filter(function (p) { return p.tab === t.id; });
+                    if (multi()) {
+                        var g = diceBtn("dp-group", t.name, "Groupe « " + t.name + " » : renommer, supprimer", function () { var r = g.getBoundingClientRect(); openLinksQuickMenu(r.left, r.bottom + 4, tabMenu(t)); });
+                        g.setAttribute("data-drop-dice-tab", t.id); listBox.appendChild(g);
+                    }
+                    items.forEach(function (p) {
+                        var b = diceBtn("dp-chip" + (p === act ? " dp-chip-on" : ""), p.name, diceSummary(diceCfgOfPreset(p)) + usersText(p) + " — clic droit ou appui long : renommer, affecter, supprimer…");
+                        b.dataset.reorderId = p.id; b.setAttribute("aria-pressed", p === act ? "true" : "false");
+                        b.addEventListener("click", function () { if (suppressNextClick) { suppressNextClick = false; return; } applyPreset(p); });
+                        bindContextGesture(b, function (x, y) { openLinksQuickMenu(x, y, presetMenu(p)); }, { selfButton: true });
+                        listBox.appendChild(b);
+                    });
+                    if (!items.length) listBox.appendChild(diceEl("div", "dp-empty", "Aucun préréglage ici."));
                 });
-                if (!items.length) listBox.appendChild(el("div", "dp-empty", "Aucun préréglage dans cet onglet : « Enregistrer sous… » (vue « Réglages ») y range le réglage actuel" + (isTool ? "." : ", et « Ajouter aux préréglages… » celui d'un exercice.")));
+                listBox.scrollLeft = x; diceChipShow(listBox);
+                stateBox.innerHTML = "";
+                function say(text, acts) { stateBox.appendChild(diceEl("span", "dp-state-txt", text)); acts.forEach(function (a) { stateBox.appendChild(diceBtn("btn-ghost dice-mini", a[0], a[1], a[2])); }); }
+                if (isDirty() && act) say("« " + act.name + " », modifié", [["Enregistrer", "Remplacer le préréglage par ces choix" + usersText(act), saveOverwrite], ["Revenir", "Oublier ces changements : revenir au préréglage tel qu'il était", function () { applyPreset(act); }]]);
+                else if (!act && isTool) say(ctx.tool.dice.src ? "Repris de " + ctx.tool.dice.src : "Choix pas encore enregistrés", [["Enregistrer…", "Garder ces choix comme préréglage", saveAs]]);
+                else if (!act) say(holder().name ? "« " + holder().name + " », propre à cet exercice" : "Choix propres à cet exercice", [["Enregistrer…", "Garder ces choix comme préréglage", function () { holderToPresets(holder(), ctx.ex, ctx.persist); }]]);
+                else say((isTool ? "" : "L'exercice suit ce préréglage : ") + diceSummary(cfg()), []); // toujours une ligne : au premier changement, rien ne se décale sous le doigt
             }
-            function renderExerciseList() {
-                var rows = diceExerciseHolders(), multi = state.instruments.length > 1;
-                if (!rows.length) { listBox.appendChild(el("div", "dp-empty", "Aucun exercice n'a encore de dé : coche « Dé » dans la fiche d'un exercice, ou affecte-lui un préréglage (clic droit sur un préréglage).")); return; }
+            painters.push(paintPresets);
+            // -- un onglet par dé
+            function toggleIn(arr, k, on) { var i = arr.indexOf(k); if (on && i === -1) arr.push(k); if (!on && i !== -1) arr.splice(i, 1); }
+            function colorOn(c, k) { return c.scale.indexOf(k) !== -1 || c.mode.indexOf(k) !== -1; }
+            function colorSet(c, g, k, on) { if (on === colorOn(c, k)) return; if (!on) { toggleIn(c.scale, k, false); toggleIn(c.mode, k, false); } else toggleIn(g.mode ? c.mode : c.scale, k, true); }
+            var par = diceSecHead("Ce que le dé tire", f.views.set, "dice-pars");
+            painters.push(diceParTabs(par.box, diceUi, [
+                { id: "key", name: "Tonalité", label: "Tirer une tonalité", off: diceDie("key").off, count: function (c) { return diceFaces(c, "key").length + " sur 12"; }, bad: function (c) { return !diceFaces(c, "key").length; },
+                    isOn: function (c) { return c.on.key; }, toggle: function (on) { edit(function (c) { c.on.key = on; if (on && !diceFaces(c, "key").length) c.key = c.key.map(function () { return true; }); }); },
+                    build: function (pane, c) { diceKeyPad(pane, c.key, function (k) { edit(function (cc) { cc.key = k; }); }); } },
+                { id: "color", name: "Gamme ou mode", label: "Tirer une gamme ou un mode", off: diceDie("color").off, count: function (c) { return diceFaces(c, "color").length + " choix"; }, bad: function (c) { return !diceFaces(c, "color").length; },
+                    isOn: function (c) { return diceIsOn(c, "color"); },
+                    toggle: function (on) { edit(function (c) { c.on.scale = c.on.mode = on; if (on && !c.scale.length && !c.mode.length) c.scale = diceDefaultFaces("scale"); }); },
+                    build: function (pane, c) {
+                        DICE_COLOR_GROUPS.forEach(function (g) {
+                            var keys = g.keys.filter(function (k) { return !!scaleDefByKey(k); });
+                            diceGroup(pane, diceUi, "c-" + g.id, g.title, keys, function (k) { return colorOn(c, k); }, function (on) { edit(function (cc) { keys.forEach(function (k) { colorSet(cc, g, k, on); }); }); }, function (k) {
+                                return diceOpt(DICE_BOTH_LABELS[k] || scaleDefByKey(k).label, colorOn(c, k), function () { edit(function (cc) { colorSet(cc, g, k, !colorOn(cc, k)); }); }, { k: "c-" + k });
+                            });
+                        });
+                    } },
+                { id: "notes", name: "Notes à jouer", label: "Tirer les notes à jouer", off: diceDie("notes").off, count: function (c) { return c.notes.length + " choix"; }, bad: function (c) { return !c.notes.length; },
+                    isOn: function (c) { return c.on.notes; }, toggle: function (on) { edit(function (c) { c.on.notes = on; if (on && !c.notes.length) c.notes = diceDefaultFaces("notes"); }); },
+                    build: function (pane, c) {
+                        var g = diceEl("div", "dice-grid");
+                        DICE_NOTES.forEach(function (nt) { g.appendChild(diceOpt(nt[1], c.notes.indexOf(nt[0]) !== -1, function () { edit(function (cc) { toggleIn(cc.notes, nt[0], cc.notes.indexOf(nt[0]) === -1); }); }, { k: "n-" + nt[0], sub: nt[2] })); });
+                        pane.appendChild(g);
+                    } }
+            ], cfg, f.body));
+            // -- les exercices qui ont un dé (repliés), et retirer celui-ci
+            var exBox = diceEl("div", "dp-ex"); f.views.set.appendChild(exBox);
+            function paintExercises() {
+                var rows = diceExerciseHolders().filter(function (r) { return isTool || !ctx.ex || r.ex.id !== ctx.ex.id; }), many = state.instruments.length > 1;
+                exBox.innerHTML = ""; exBox.hidden = !rows.length;
+                if (!rows.length) return;
+                var t = diceBtn("dice-group-name dp-ex-toggle", null, null, function () { diceUi.open.ex = !diceUi.open.ex; paintExercises(); });
+                t.setAttribute("aria-expanded", diceUi.open.ex ? "true" : "false");
+                t.appendChild(diceEl("span", "dice-group-title", isTool ? "Exercices qui ont un dé" : "Reprendre les choix d'un autre exercice")); t.appendChild(diceEl("span", "dice-group-n", String(rows.length))); t.appendChild(diceEl("span", "dice-group-arrow", diceUi.open.ex ? "▾" : "▸"));
+                exBox.appendChild(t);
+                if (!diceUi.open.ex) return;
                 rows.forEach(function (r) {
-                    var h = r.ex.dice, p = diceHolderPreset(h), self = !isTool && ctx.ex && ctx.ex.id === r.ex.id;
-                    var row = el("div", "dp-ex-row" + (self ? " dp-ex-self" : ""));
-                    var info = el("div", "dp-ex-info");
-                    info.appendChild(el("span", "dp-ex-title", r.ex.title + (self ? " (cet exercice)" : "")));
-                    info.appendChild(el("span", "dp-ex-path", (multi ? r.inst.name + " › " : "") + r.pathNames.join(" › ")));
-                    info.appendChild(el("span", "dp-ex-set", p ? "Préréglage « " + p.name + " »" : (h.name ? "« " + h.name + " »" : "Réglage propre") + " · " + diceSummary(diceHolderCfg(h))));
+                    var h = r.ex.dice, p = diceHolderPreset(h), row = diceEl("div", "dp-ex-row"), info = diceEl("div", "dp-ex-info");
+                    info.appendChild(diceEl("span", "dp-ex-title", r.ex.title));
+                    info.appendChild(diceEl("span", "dp-ex-path", (many ? r.inst.name + " › " : "") + r.pathNames.join(" › ")));
+                    info.appendChild(diceEl("span", "dp-ex-set", p ? "Préréglage « " + p.name + " »" : (h.name ? "« " + h.name + " » · " : "") + diceSummary(diceHolderCfg(h))));
                     row.appendChild(info);
-                    var acts = el("div", "dp-ex-acts");
-                    if (!self) acts.appendChild(btn("btn-ghost dice-mini dp-ex-use", isTool ? "Charger" : "Reprendre", isTool ? "Charger ce réglage dans le dé" : "Donner ce réglage à « " + exTitle() + " »", function () { useExerciseSetting(r); }));
-                    if (!p) acts.appendChild(btn("btn-ghost dice-mini dp-ex-add", "＋ Préréglage", "Ajouter ce réglage aux préréglages (onglet « " + tabName(userTab()) + " »)", function () { holderToPresets(h, r.ex); }));
-                    row.appendChild(acts);
+                    row.appendChild(diceBtn("btn-ghost dice-mini dp-ex-use", "Reprendre", isTool ? "Charger ces choix dans le dé" : "Donner ces choix à « " + exTitle() + " »", function () { useExerciseSetting(r); }));
                     bindContextGesture(row, function (x, y) {
-                        var items = [];
-                        if (!self) items.push({ label: isTool ? "Charger ce réglage" : "Donner ce réglage à « " + exTitle() + " »", open: function () { useExerciseSetting(r); } });
-                        if (!p) items.push({ label: "Ajouter aux préréglages…", open: function () { holderToPresets(h, r.ex); } });
-                        if (!p) items.push({ label: "Renommer le réglage…", open: function () { renameHolder(h, r.ex.title, r.ex); } });
-                        items.push({ label: "Ouvrir l'exercice", open: function () { revealExercise(r.ex.id); } });
-                        items.push({ label: "✕ Retirer le dé de l'exercice", open: function () { removeExerciseDice(r.ex); } });
+                        var items = [{ label: "Reprendre ces choix", open: function () { useExerciseSetting(r); } }, { label: "Ouvrir l'exercice", open: function () { revealExercise(r.ex.id); } }];
+                        if (!p) items.push({ label: "Enregistrer comme préréglage…", open: function () { holderToPresets(h, r.ex); } }, { label: "Nommer ces choix…", open: function () { renameHolder(h, r.ex.title, r.ex); } });
+                        items.push({ label: "Retirer le dé de l'exercice", danger: true, open: function () { removeExerciseDice(r.ex); } });
                         openLinksQuickMenu(x, y, items);
                     });
-                    listBox.appendChild(row);
+                    exBox.appendChild(row);
                 });
             }
-            function renderPresets() { renderCurrent(); renderTabs(); renderList(); }
-            painters.push(renderPresets);
-            // glisser : réordonner les onglets ; réordonner les préréglages ou les déposer sur un autre onglet
-            setupDragReorder(tabsBar, ".dp-tab-user", function () { return store().tabs; }, "x", { mouseOnly: true, dragFromButton: ".dp-tab-user",
-                onReorder: function (order) {
-                    var s = store(), byId = {};
-                    s.tabs.forEach(function (t) { byId[t.id] = t; });
-                    var sorted = order.map(function (id) { return byId[id]; }).filter(Boolean);
-                    s.tabs.forEach(function (t) { if (sorted.indexOf(t) === -1) sorted.push(t); });
-                    s.tabs = sorted; save(); renderPresets();
-                } });
+            painters.push(paintExercises);
+            if (ctx.onRemove) f.views.set.appendChild(diceBtn("dice-remove", ctx.removeLabel || "Retirer le dé", null, function () { ctx.onRemove(); close(); }));
+            // glisser (souris) : réordonner les préréglages d'un groupe, ou les déposer sur le nom d'un autre groupe
             setupDragReorder(listBox, ".dp-chip", function () { return store().list; }, "xy", { mouseOnly: true, dragFromButton: ".dp-chip", dropAttr: "data-drop-dice-tab",
-                onDropOnTarget: function (elx, tabId) { var p = dicePresetById(elx.dataset.reorderId); if (p) movePreset(p, tabId); else renderPresets(); },
+                onDropOnTarget: function (elx, tabId) { var p = dicePresetById(elx.dataset.reorderId); if (p) movePreset(p, tabId); else paintPresets(); },
                 onReorder: function (order) {
-                    var s = store(), tab = curTab(), slots = [], items = [];
-                    s.list.forEach(function (p, i) { if (p.tab === tab) { slots.push(i); items.push(p); } });
-                    var byId = {}; items.forEach(function (p) { byId[p.id] = p; });
-                    var sorted = order.map(function (id) { return byId[id]; }).filter(Boolean);
-                    items.forEach(function (p) { if (sorted.indexOf(p) === -1) sorted.push(p); });
-                    slots.forEach(function (pos, k) { s.list[pos] = sorted[k]; });
-                    save(); renderPresets();
+                    var s = store(), rank = {};
+                    order.forEach(function (id, i) { rank[id] = i; });
+                    s.tabs.forEach(function (t) { // chaque groupe garde ses préréglages : seul l'ordre à l'intérieur change
+                        var slots = []; s.list.forEach(function (p, i) { if (p.tab === t.id) slots.push(i); });
+                        var sorted = slots.map(function (i) { return s.list[i]; }).sort(function (a, b) { return (rank[a.id] === undefined ? 1e6 : rank[a.id]) - (rank[b.id] === undefined ? 1e6 : rank[b.id]); });
+                        slots.forEach(function (pos, k) { s.list[pos] = sorted[k]; });
+                    });
+                    save(); paintPresets();
                 } });
 
-            // -- actions sur les préréglages
+            // -- actions
             function applyPreset(p) { // charger un préréglage ne tire rien
-                if (isTool) {
-                    ctx.tool.dice = { cfg: cloneJson(diceCfgOfPreset(p)), presetId: p.id, dirty: false, src: "" };
-                    ctx.persist(); repaint();
-                    return;
-                }
+                if (isTool) { ctx.tool.dice = { cfg: cloneJson(diceCfgOfPreset(p)), presetId: p.id, dirty: false, src: "" }; ctx.persist(); repaint(); return; }
                 var h = holder(), old = cloneJson(h);
                 if (h.presetId === p.id) return;
                 ctx.set(diceLinkTo(p)); ctx.persist(); repaint();
@@ -14779,50 +14733,42 @@
                 p.cfg = cloneJson(t.cfg); t.dirty = false;
                 var n = diceUsersOf(p.id).length;
                 save(); ctx.persist(); repaint();
-                showToast("Préréglage « " + p.name + " » enregistré" + (n ? " — les " + n + " exercice" + (n > 1 ? "s" : "") + " qui le suivent sont à jour." : "."), 5000);
+                showToast("Préréglage « " + p.name + " » enregistré" + (n ? " : " + (n > 1 ? "les " + n + " exercices qui le suivent sont à jour." : "l'exercice qui le suit est à jour.") : "."), 5000);
             }
             function saveAs() {
-                var t = ctx.tool.dice, p = t.presetId ? dicePresetById(t.presetId) : null;
-                dlgPrompt({ title: "Enregistrer le préréglage", message: "Rangé dans l'onglet « " + tabName(userTab()) + " ».", value: diceUniqueName(p ? p.name : "Mon préréglage"), placeholder: "Nom du préréglage", confirmLabel: "Enregistrer" }, function (name) {
-                    var np = { id: uid(), name: name.trim().slice(0, 60), tab: userTab(), cfg: cloneJson(t.cfg) };
+                var t = ctx.tool.dice, p = curPreset(), tabId = userTab();
+                dlgPrompt({ title: "Enregistrer le préréglage", value: diceUniqueName(p ? p.name : "Mon préréglage"), placeholder: "Nom du préréglage", confirmLabel: "Enregistrer" }, function (name) {
+                    var np = { id: uid(), name: name.trim().slice(0, 60), tab: tabId, cfg: cloneJson(t.cfg) };
                     store().list.push(np);
                     ctx.tool.dice = { cfg: cloneJson(np.cfg), presetId: np.id, dirty: false, src: "" };
-                    diceUi.tab = np.tab;
                     save(); ctx.persist(); repaint();
-                    showToast("Préréglage « " + np.name + " » enregistré dans « " + tabName(np.tab) + " ».", 4000);
+                    showToast("Préréglage « " + np.name + " » enregistré" + inTab(np.tab) + ".", 4000);
                 });
             }
-            // Donne un réglage au dé de plusieurs exercices choisis : lié au préréglage `p` s'il est donné, sinon une copie du réglage actuel.
+            // Donne des choix au dé de plusieurs exercices : liés au préréglage `p` s'il est donné, sinon une copie des choix actuels.
             function copyOfCurrent() {
-                if (isTool) {
-                    var tp = ctx.tool.dice.presetId ? dicePresetById(ctx.tool.dice.presetId) : null, o = { cfg: cloneJson(ctx.tool.dice.cfg) };
-                    if (tp) o.name = tp.name + " (modifié)";
-                    return o;
-                }
-                return cloneJson(holder());
+                if (!isTool) return cloneJson(holder());
+                var o = { cfg: cloneJson(ctx.tool.dice.cfg) }, p = curPreset();
+                if (p) o.name = p.name + " (modifié)";
+                return o;
             }
             function assignToExercises(p) {
-                var tp = isTool && ctx.tool.dice.presetId ? dicePresetById(ctx.tool.dice.presetId) : null;
-                var label = p ? p.name : (isTool ? (tp ? tp.name + " (modifié)" : "le réglage actuel") : diceHolderLabel(holder()));
+                var label = p ? p.name : curPreset() || !isTool ? curName() : "ces choix";
                 openExercisePickerModal("Affecter « " + label + " » à…", { floating: true, exclude: ctx.ex ? [ctx.ex.id] : [],
                     multi: { label: function (n) { return n ? "Affecter à " + n + " exercice" + (n > 1 ? "s" : "") : "Choisis des exercices"; } } }, function (list) {
                     diceAssignMany(list, function () { return p ? diceLinkTo(p) : copyOfCurrent(); }, label, repaint);
                 });
             }
-            function renamePreset(p) {
-                dlgPrompt({ title: "Renommer le préréglage", value: p.name, confirmLabel: "Renommer", mustChange: true }, function (name) { p.name = name.trim().slice(0, 60); save(); repaint(); });
-            }
+            function renamePreset(p) { dlgPrompt({ title: "Renommer le préréglage", value: p.name, confirmLabel: "Renommer", mustChange: true }, function (name) { p.name = name.trim().slice(0, 60); save(); repaint(); }); }
             function duplicatePreset(p) {
-                var s = store(), np = { id: uid(), name: diceUniqueName(p.name + " (copie)"), tab: p.tab, cfg: cloneJson(diceCfgOfPreset(p)) };
+                var np = { id: uid(), name: diceUniqueName(p.name + " (copie)"), tab: p.tab, cfg: cloneJson(diceCfgOfPreset(p)) }, s = store(); // le nom d'abord : store() renouvelle la liste
                 s.list.splice(s.list.indexOf(p) + 1, 0, np);
                 save(); repaint();
             }
             function movePreset(p, tabId) {
-                if (p.tab === tabId) { renderPresets(); return; }
+                if (p.tab === tabId) { paintPresets(); return; }
                 var s = store();
-                s.list.splice(s.list.indexOf(p), 1);
-                p.tab = tabId;
-                s.list.push(p);
+                s.list.splice(s.list.indexOf(p), 1); p.tab = tabId; s.list.push(p);
                 save(); repaint();
                 showToast("« " + p.name + " » rangé dans « " + tabName(tabId) + " ».", 3000);
             }
@@ -14830,65 +14776,57 @@
                 diceUsersOf(p.id).forEach(function (r) { r.ex.dice = { cfg: cloneJson(diceCfgOfPreset(p)), name: p.name }; touchExercise(r.ex); });
                 var s = store();
                 s.list.splice(s.list.indexOf(p), 1);
-                if (isTool && ctx.tool.dice.presetId === p.id) { ctx.tool.dice.presetId = null; ctx.tool.dice.dirty = false; ctx.tool.dice.src = "« " + p.name + " » (préréglage supprimé)"; ctx.persist(); }
+                if (isTool && ctx.tool.dice.presetId === p.id) { ctx.tool.dice.presetId = null; ctx.tool.dice.dirty = false; ctx.tool.dice.src = ""; ctx.persist(); }
             }
             function deletePreset(p) {
                 var n = diceUsersOf(p.id).length;
-                dlgConfirm({ title: "Supprimer « " + p.name + " » ?", message: n ? n + " exercice" + (n > 1 ? "s le suivent : ils gardent" : " le suit : il garde") + " ce réglage (comme réglage propre)." : "Aucun exercice ne le suit.", confirmLabel: "Supprimer", danger: true }, function () {
+                dlgConfirm({ title: "Supprimer « " + p.name + " » ?", message: n ? n + " exercice" + (n > 1 ? "s le suivent : ils gardent" : " le suit : il garde") + " ces choix." : "Aucun exercice ne le suit.", confirmLabel: "Supprimer", danger: true }, function () {
                     dropPreset(p); save(); repaint();
                     toastUndo("Préréglage « " + p.name + " » supprimé");
                 });
             }
-            function newTab() {
-                dlgPrompt({ title: "Nouvel onglet", placeholder: "ex. Modes, Arpèges, Routine…", confirmLabel: "Créer" }, function (name) {
-                    var t = { id: uid(), name: name.trim().slice(0, 40) };
-                    store().tabs.push(t); diceUi.tab = t.id; save(); repaint();
-                });
-            }
-            function renameTab(t) {
-                dlgPrompt({ title: "Renommer l'onglet", value: t.name, confirmLabel: "Renommer", mustChange: true }, function (name) { t.name = name.trim().slice(0, 40); save(); repaint(); });
-            }
+            function tabMenu(t) { return [{ label: "Renommer le groupe…", open: function () { renameTab(t); } }, { label: "Supprimer le groupe…", danger: true, open: function () { deleteTab(t); } }]; }
+            function newTab() { dlgPrompt({ title: "Nouveau groupe de préréglages", placeholder: "ex. Modes, Arpèges, Routine…", confirmLabel: "Créer" }, function (name) { store().tabs.push({ id: uid(), name: name.trim().slice(0, 40) }); save(); repaint(); }); }
+            function renameTab(t) { dlgPrompt({ title: "Renommer le groupe", value: t.name, confirmLabel: "Renommer", mustChange: true }, function (name) { t.name = name.trim().slice(0, 40); save(); repaint(); }); }
             function deleteTab(t) {
-                var s = store(), others = s.tabs.filter(function (x) { return x.id !== t.id; }), inTab = s.list.filter(function (p) { return p.tab === t.id; });
-                if (!others.length) { showToast("Il faut garder au moins un onglet : renomme-le plutôt.", 4000); return; }
+                var s = store(), others = s.tabs.filter(function (x) { return x.id !== t.id; }), items = s.list.filter(function (p) { return p.tab === t.id; });
+                if (!others.length) return;
                 function drop(moveTo) {
-                    inTab.forEach(function (p) { if (moveTo) p.tab = moveTo; else dropPreset(p); });
+                    items.forEach(function (p) { if (moveTo) p.tab = moveTo; else dropPreset(p); });
                     s.tabs.splice(s.tabs.indexOf(t), 1);
-                    if (diceUi.tab === t.id) diceUi.tab = moveTo || others[0].id;
                     save(); repaint();
-                    toastUndo("Onglet « " + t.name + " » supprimé");
+                    toastUndo("Groupe « " + t.name + " » supprimé");
                 }
-                if (!inTab.length) { drop(null); return; }
-                dlgChoice({ title: "Supprimer l'onglet « " + t.name + " » ?", message: "Il contient " + inTab.length + " préréglage" + (inTab.length > 1 ? "s" : "") + ".",
+                if (!items.length) { drop(null); return; }
+                dlgChoice({ title: "Supprimer le groupe « " + t.name + " » ?", message: "Il contient " + items.length + " préréglage" + (items.length > 1 ? "s" : "") + ".",
                     buttons: [{ label: "Tout supprimer", kind: "danger", left: true, onClick: function () { drop(null); } },
                         { label: "Garder les préréglages (vers « " + others[0].name + " »)", kind: "primary", onClick: function () { drop(others[0].id); } }] });
             }
-            // -- réglages définis dans les exercices
             function useExerciseSetting(r) {
                 var h = r.ex.dice, p = diceHolderPreset(h);
                 if (isTool) {
-                    ctx.tool.dice = p ? { cfg: cloneJson(diceCfgOfPreset(p)), presetId: p.id, dirty: false, src: "" } : { cfg: cloneJson(diceHolderCfg(h)), presetId: null, dirty: false, src: "celui de « " + r.ex.title + " »" };
+                    ctx.tool.dice = p ? { cfg: cloneJson(diceCfgOfPreset(p)), presetId: p.id, dirty: false, src: "" } : { cfg: cloneJson(diceHolderCfg(h)), presetId: null, dirty: false, src: "« " + r.ex.title + " »" };
                     ctx.persist(); repaint();
                     return;
                 }
                 var old = cloneJson(holder());
                 ctx.set(p ? diceLinkTo(p) : { cfg: cloneJson(diceHolderCfg(h)), name: h.name || ("Comme « " + r.ex.title + " »") });
                 ctx.persist(); repaint();
-                showToast("« " + exTitle() + " » reprend le réglage de « " + r.ex.title + " ».", 6000, { label: "Annuler", run: function () { ctx.set(old); ctx.persist(); repaint(); } });
+                showToast("« " + exTitle() + " » reprend les choix de « " + r.ex.title + " ».", 6000, { label: "Annuler", run: function () { ctx.set(old); ctx.persist(); repaint(); } });
             }
             function holderToPresets(h, ex, after) {
                 var tabId = userTab();
-                dlgPrompt({ title: "Ajouter aux préréglages", message: "Rangé dans l'onglet « " + tabName(tabId) + " »" + (ex ? ", et « " + ex.title + " » le suivra." : "."), value: diceUniqueName(h.name || (ex ? ex.title : "Mon préréglage")), placeholder: "Nom du préréglage", confirmLabel: "Ajouter" }, function (name) {
+                dlgPrompt({ title: "Enregistrer le préréglage", message: ex ? "« " + ex.title + " » le suivra." : "", value: diceUniqueName(h.name || (ex ? ex.title : "Mon préréglage")), placeholder: "Nom du préréglage", confirmLabel: "Enregistrer" }, function (name) {
                     var np = { id: uid(), name: name.trim().slice(0, 60), tab: tabId, cfg: cloneJson(diceHolderCfg(h)) };
                     store().list.push(np);
                     h.presetId = np.id; h.name = np.name; h.cfg = cloneJson(np.cfg);
                     if (ex) touchExercise(ex);
-                    save(); if (after) after(np); repaint();
-                    showToast("« " + np.name + " » ajouté aux préréglages (onglet « " + tabName(tabId) + " »).", 4500);
+                    save(); if (after) after(); repaint();
+                    showToast("Préréglage « " + np.name + " » enregistré" + inTab(tabId) + ".", 4500);
                 });
             }
             function renameHolder(h, exName, ex) {
-                dlgPrompt({ title: "Nommer le réglage de « " + exName + " »", value: h.name || "", placeholder: "ex. Tétrades lentes", confirmLabel: "Renommer" }, function (name) {
+                dlgPrompt({ title: "Nommer les choix de « " + exName + " »", value: h.name || "", placeholder: "ex. Tétrades lentes", confirmLabel: "Renommer" }, function (name) {
                     h.name = name.trim().slice(0, 60);
                     if (ex) touchExercise(ex); else ctx.persist();
                     save(); repaint();
@@ -14896,23 +14834,20 @@
             }
             function removeExerciseDice(ex) {
                 var old = cloneJson(ex.dice);
-                delete ex.dice; touchExercise(ex); save();
-                if (!isTool && ctx.ex && ctx.ex.id === ex.id) { close(); if (ctx.onRemove) ctx.onRemove(true); }
-                else repaint();
+                delete ex.dice; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); save(); repaint();
                 showToast("Dé retiré de « " + ex.title + " ».", 6000, { label: "Annuler", run: function () { ex.dice = old; touchExercise(ex); save(); } });
             }
 
-            // Échap ferme la fenêtre du dé (et elle seule : l'outil dessous reste ouvert).
-            function onKey(e) { if (e.key === "Escape" && !dlgIsOpen() && !document.querySelector(".ctx-menu, .harm-pop") && !document.querySelector(".exercise-picker-panel")) { e.stopImmediatePropagation(); close(); } }
-            window.addEventListener("keydown", onKey, true);
-            paintShown = markShown;
-            repaint(); showResult(); renderHist(); showView(view);
-            return function () { window.removeEventListener("keydown", onKey, true); if (harmPopOpen && harmPopOpen.owner === win) closeHarmPop(); if (diceWin === win) diceWin = null; if (ctx.onClose) ctx.onClose(); };
+            var unKey = diceEscape(close, ", .exercise-picker-panel");
+            paintShown = paintView;
+            repaint(); paintHist(); f.showView(ctx.view || "draw");
+            return function () { unKey(); if (diceWin === win) diceWin = null; if (ctx.onClose) ctx.onClose(); };
         }, { floating: true });
         win.refreshShown = function () { if (paintShown) paintShown(); };
         diceWin = win;
         return win;
     }
+
     var SCALES_DICE_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.1" fill="currentColor"/></svg>';
 
     function openScalesPanel() {
@@ -14995,7 +14930,7 @@
             // Mode hasard : le dé ouvre sa fenêtre (dés, préréglages, tirage). Le dernier tirage est mémorisé (prefs.diceMem.history) :
             // le dé reste « allumé » tant que la gamme affichée est celle de ce tirage.
             function lastDraw() { return prefs.diceMem.history[0] || null; }
-            function drawnNow() { var v = dicePickView(lastDraw(), prefs.diceMem.viewDie); return !!v && v.key === prefs.type && v.root === prefs.root; }
+            function drawnNow() { var v = dicePickView(lastDraw()); return !!v && v.key === prefs.type && v.root === prefs.root; }
             function showView(v) {
                 if (!v) return;
                 prefs.root = v.root; prefs.type = v.key;
@@ -15003,7 +14938,7 @@
                 update();
             }
             function applyRandomPick(pick) {
-                var v = dicePickView(pick, prefs.diceMem.viewDie);
+                var v = dicePickView(pick);
                 if (v) showView(v);
                 else { if (typeof pick.key === "number") prefs.root = pick.key; update(); }
             }
@@ -15011,7 +14946,7 @@
             function toggleDiceWindow() {
                 if (diceWin && diceWin.owner === prefs) { closeDiceWindow(); return; }
                 var w = openDiceWindow({ kind: "tool", title: "Dé de gammes", tool: prefs, mem: prefs.diceMem, persist: function () { saveScalesPrefs(prefs); }, onPick: applyRandomPick,
-                    current: lastDraw, onView: showView, shown: function () { return { key: prefs.type, root: prefs.root }; } });
+                    current: lastDraw, onView: showView, onKeep: update, shown: function () { return { key: prefs.type, root: prefs.root }; } });
                 w.owner = prefs;
             }
             var diceBtn = chip(controls, "", "Dé de gammes : tirer au sort une tonalité et une gamme (réglages et tirage)", toggleDiceWindow);
@@ -15124,12 +15059,13 @@
                 if (drawnNow()) { // re-tirage en un clic, avec les mêmes dés ; le tirage complet (tous les dés) est rappelé à côté
                     var drawTxt = document.createElement("span");
                     drawTxt.className = "scales-draw-text";
-                    drawTxt.textContent = "Tirage : " + dicePickText(lastDraw());
+                    drawTxt.textContent = "Tirage : ";
+                    var drawVal = document.createElement("span"); dicePaintLine(drawVal, dicePickLines(lastDraw()), lastDraw()); drawTxt.appendChild(drawVal);
                     summary.appendChild(drawTxt);
                     var again = document.createElement("button");
-                    again.type = "button"; again.className = "scales-rand-again"; again.title = "Nouveau tirage (mêmes dés)"; again.setAttribute("aria-label", "Nouveau tirage");
+                    again.type = "button"; again.className = "scales-rand-again"; again.title = "Nouveau tirage (mêmes choix ; ce qui est gardé ne change pas)"; again.setAttribute("aria-label", "Nouveau tirage");
                     again.innerHTML = SCALES_DICE_SVG;
-                    again.addEventListener("click", function () { var pick = diceDraw(prefs.dice.cfg, prefs.diceMem); if (pick) { applyRandomPick(pick); saveScalesPrefs(prefs); } else showToast("Le dé n'a rien à tirer : ouvre sa fenêtre pour régler les dés.", 4000); });
+                    again.addEventListener("click", function () { var pick = diceDraw(prefs.dice.cfg, prefs.diceMem, lastDraw()); if (pick) { applyRandomPick(pick); saveScalesPrefs(prefs); } else showToast("Le dé n'a rien à tirer : ouvre sa fenêtre pour régler les dés.", 4000); });
                     summary.appendChild(again);
                 }
 
@@ -15699,8 +15635,14 @@
     // ---------- dé d'harmonie ----------
     // cfg = { v: 1, level: 1-4 | null (personnalisé), inst: famille des consignes, on: { key, prog, chord, cons }, key: [12 booléens], prog: [ids],
     //         chord: ["triad" | "tetrad" | "ext"], cons: [ids], aid: "full" | "targets" | "hidden" | "none" }
-    var HARM_DICE = [{ id: "key", name: "Tonalité" }, { id: "prog", name: "Progression" }, { id: "chord", name: "Accords" }, { id: "cons", name: "Consigne" }];
-    var HARM_CHORD_FACES = [["triad", "Triades"], ["tetrad", "Tétrades"], ["ext", "Extensions"]];
+    var HARM_DICE = [
+        { id: "key", name: "Tonalité", one: "une tonalité", many: "tonalités", off: "Le dé ne tire pas la tonalité : à toi de la choisir." },
+        { id: "prog", name: "Progression", one: "une progression d'accords", many: "progressions", off: "Le dé ne tire pas de progression : tu gardes celle de l'outil Harmonie." },
+        { id: "chord", name: "Accords", one: "un type d'accords", many: "types d'accords", off: "Le dé ne tire pas le type d'accords : tu gardes celui de l'outil Harmonie." },
+        { id: "cons", name: "Consigne", one: "une consigne à jouer", many: "consignes", off: "Le dé ne tire pas de consigne." }
+    ];
+    function harmDie(id) { return HARM_DICE.filter(function (d) { return d.id === id; })[0]; }
+    var HARM_CHORD_FACES = [["triad", "Triades", "3 notes"], ["tetrad", "Tétrades", "4 notes"], ["ext", "Extensions", "9e, 11e, 13e"]];
     var HARM_LEVEL_DESC = { 1: "triades, majeur, diagramme complet", 2: "tétrades, majeur et mineur naturel, notes-cibles", 3: "mineurs harmonique et mélodique, diagramme masqué", 4: "modes, extensions, harmonie avancée, sans aide" };
     var HARM_LEVEL_AID = { 1: "full", 2: "targets", 3: "hidden", 4: "none" };
     // Préréglages intégrés (au-delà des quatre niveaux) : « Gamme harmonisée » = une tonalité à la fois, les grilles qui parcourent la gamme degré par degré,
@@ -15734,6 +15676,7 @@
         return { v: 1, level: [1, 2, 3, 4].indexOf(c.level) !== -1 ? c.level : null, preset: typeof c.preset === "string" && HARM_BUILTIN_PRESETS[c.preset] ? c.preset : null, inst: ["bass", "guitar", "piano"].indexOf(c.inst) !== -1 ? c.inst : (fam || "bass"),
             on: { key: on.key !== false, prog: on.prog !== false, chord: on.chord !== false, cons: on.cons !== false },
             key: Array.isArray(c.key) && c.key.length === 12 ? c.key.map(function (x) { return x !== false; }) : [true, true, true, true, true, true, true, true, true, true, true, true],
+            from: typeof c.from === "string" ? c.from : null, // d'où l'on est parti : « level:2 », « builtin:scale », « mine:id » (v308) ; `level` et `preset` seulement tant qu'on n'y a rien changé
             prog: (Array.isArray(c.prog) ? c.prog : []).filter(function (id, i, a) { return ids.indexOf(id) !== -1 && a.indexOf(id) === i; }),
             chord: (Array.isArray(c.chord) ? c.chord : []).filter(function (k, i, a) { return ["triad", "tetrad", "ext"].indexOf(k) !== -1 && a.indexOf(k) === i; }),
             cons: (Array.isArray(c.cons) ? c.cons : []).filter(function (id, i, a) { return !!harmConsById(id) && a.indexOf(id) === i; }),
@@ -15750,30 +15693,28 @@
         var fit = faces.filter(function (pid) { return cfg.cons.some(function (c) { return harmConsFits(harmConsById(c), pid); }); });
         return fit.length ? fit : faces;
     }
-    // Nombre de tirages différents : une consigne sans rapport avec une grille n'est jamais tirée avec elle, ces couples ne comptent pas.
-    function harmCombos(cfg) {
-        var ids = harmActiveIds(cfg), n = ids.length ? 1 : 0, both = cfg.on.prog && cfg.on.cons;
-        ids.forEach(function (id) { if (!both || (id !== "prog" && id !== "cons")) n *= harmFaces(cfg, id).length; });
-        if (both) n *= harmDrawFaces(cfg, "prog").reduce(function (sum, pid) { return sum + (cfg.cons.filter(function (c) { return harmConsFits(harmConsById(c), pid); }).length || cfg.cons.length); }, 0);
-        return n;
-    }
     function harmActiveIds(cfg) { return HARM_DICE.filter(function (d) { return cfg.on[d.id]; }).map(function (d) { return d.id; }); }
     function harmEmptyDice(cfg) { return harmActiveIds(cfg).filter(function (id) { return !harmFaces(cfg, id).length; }); }
     function harmNewMem() { return { history: [], recent: {} }; }
     // Tirage : { key, prog, chord, cons, aid } (seulement les dés allumés ; aid suit le réglage). Chaque dé évite ses dernières faces.
-    function harmDraw(cfg, mem) {
+    // `prev` : le tirage affiché, dont on reprend ce qui est gardé (« Garder », v308).
+    function harmDraw(cfg, mem, prev) {
         mem = mem || harmNewMem();
         if (!mem.recent) mem.recent = {};
         if (!mem.history) mem.history = [];
         var ids = harmActiveIds(cfg);
         if (!ids.length || harmEmptyDice(cfg).length) return null;
-        var pick = { aid: cfg.aid }, store = diceBagStore();
+        var facesOf = function (id) { return harmDrawFaces(cfg, id); }, valueOf = function (p, id) { return p[id]; };
+        var pick = { aid: cfg.aid }, store = diceBagStore(), kept = diceKeptIds(prev, diceFreeIds(ids, facesOf), valueOf, facesOf);
         ids.forEach(function (id) {
-            var faces = harmDrawFaces(cfg, id);
+            var faces = facesOf(id);
+            if (kept.indexOf(id) !== -1) { pick[id] = prev[id]; return; }
             // Sans remise, comme le dé de gammes (diceTake). Une consigne propre aux gammes harmonisées ne sort qu'avec une grille qui parcourt les degrés :
             // les consignes partagent UN sac, celle qui ne convient pas à la grille tirée attend la suivante (avant la v307, deux sacs : des consignes revenaient aussitôt).
-            pick[id] = diceTake(store, "h:" + id + ":" + faces.join(","), faces, id === "key" ? 4 : 3, id === "cons" && pick.prog ? function (f) { return harmConsFits(harmConsById(f), pick.prog); } : null);
+            pick[id] = diceTake(store, "h:" + id + ":" + faces.join(","), faces, id === "key" ? 4 : 3, id === "cons" && pick.prog ? function (f) { return harmConsFits(harmConsById(f), pick.prog); }
+                : id === "prog" && kept.indexOf("cons") !== -1 ? function (f) { return harmConsFits(harmConsById(prev.cons), f); } : null); // consigne gardée : une grille où elle a un sens
         });
+        diceMoveKeep(prev, pick, kept);
         diceBagSave(store);
         mem.history.unshift(pick);
         if (mem.history.length > 20) mem.history.length = 20;
@@ -15787,26 +15728,46 @@
         HARM_DICE.forEach(function (d) {
             var f = pick[d.id];
             if (f === undefined || f === null) return;
-            var line = { die: d.id, name: d.name, label: "", sub: "" };
+            var line = { id: d.id, die: d.id, name: d.name, label: "", notes: "" };
             if (d.id === "key") {
                 var def = prog ? scaleDefByKey(prog.scale) : scaleDefByKey("major");
                 line.label = noteDisplay(spellBest(f, def).root) + (prog && prog.scale !== "major" ? " " + def.label.toLowerCase() : prog ? " majeur" : "");
             } else if (d.id === "prog") {
                 line.label = prog ? prog.name : "Progression supprimée";
-                if (prog) line.sub = prog.chords.map(harmChordToken).join(" – ");
-                if (line.sub && line.sub.replace(/[\s–-]+/g, "-") === line.label.replace(/[\s–-]+/g, "-")) line.sub = ""; // « I - IV - V - I » : une fois suffit
+                if (prog) line.notes = prog.chords.map(harmChordToken).join(" – ");
+                if (line.notes && line.notes.replace(/[\s–-]+/g, "-") === line.label.replace(/[\s–-]+/g, "-")) line.notes = ""; // « I - IV - V - I » : une fois suffit
             } else if (d.id === "chord") line.label = harmChordFaceLabel(f);
-            else if (d.id === "cons") { var c = harmConsById(f); line.label = c ? c.name : "?"; line.sub = c ? c.text : ""; }
+            else if (d.id === "cons") { var c = harmConsById(f); line.label = c ? c.name : "?"; line.notes = c ? c.text : ""; }
             out.push(line);
         });
         return out;
     }
     function harmPickText(pick) { return harmPickLines(pick).map(function (l) { return l.label; }).join(" · "); }
-    function harmCfgLabel(cfg) {
-        if (cfg.preset && HARM_BUILTIN_PRESETS[cfg.preset]) return HARM_BUILTIN_PRESETS[cfg.preset].name;
-        if (cfg.level) return "Niveau " + cfg.level + " · " + HARM_LEVELS[cfg.level - 1].name;
-        return "Personnalisé · " + cfg.prog.length + " progression" + (cfg.prog.length > 1 ? "s" : "");
+    // Point de départ des choix : un niveau, « Gamme harmonisée » ou un préréglage à soi ; « modifié » si l'on y a changé quelque chose.
+    function harmFrom(c) { return c.level ? "level:" + c.level : c.preset ? "builtin:" + c.preset : harmFromName(c.from) ? c.from : null; }
+    function harmFromName(from) {
+        var v = String(from || ""), id = v.slice(v.indexOf(":") + 1);
+        if (v.indexOf("level:") === 0) { var lv = HARM_LEVELS[+id - 1]; return lv ? "Niveau " + lv.n + " · " + lv.name : ""; }
+        if (v.indexOf("builtin:") === 0) return HARM_BUILTIN_PRESETS[id] ? HARM_BUILTIN_PRESETS[id].name : "";
+        var p = v.indexOf("mine:") === 0 ? harmPresets().filter(function (x) { return x.id === id; })[0] : null;
+        return p ? p.name || "Mon préréglage" : "";
     }
+    function harmBare(c) { var o = cloneJson(harmNormCfg(c, c.inst)); delete o.from; return o; } // ce qu'on enregistre dans un préréglage
+    function harmSig(c) { return JSON.stringify([c.inst, c.on, c.key, c.prog.slice().sort(), c.chord.slice().sort(), c.cons.slice().sort(), c.aid]); }
+    function harmDirty(c) {
+        if (c.level || c.preset) return false;
+        var from = harmFrom(c), id = from && from.indexOf("mine:") === 0 ? from.slice(5) : null;
+        return !id || harmSig(harmNormCfg(harmPresets().filter(function (x) { return x.id === id; })[0].cfg, c.inst)) !== harmSig(c);
+    }
+    function harmCfgLabel(cfg) { var from = harmFrom(cfg); return from ? harmFromName(from) + (harmDirty(cfg) ? " (modifié)" : "") : "Mes choix"; }
+    function harmSummary(cfg) {
+        return harmActiveIds(cfg).map(function (id) {
+            var f = harmFaces(cfg, id), n = f.length;
+            return n !== 1 ? n + " " + harmDie(id).many : id === "key" ? diceKeyName(f[0]) : id === "chord" ? harmChordFaceLabel(f[0]).toLowerCase() : id === "prog" ? (harmProgById(f[0]) || {}).name || "1 progression" : harmConsById(f[0]).name;
+        }).join(" · ") || "rien à tirer";
+    }
+    var HARM_AID_SHORT = { full: "complète", targets: "cibles", hidden: "masquée", none: "aucune" };
+    function harmAidLabel(id) { var a = HARM_AIDS.filter(function (x) { return x[0] === id; })[0]; return a ? a[1].charAt(0).toLowerCase() + a[1].slice(1) : ""; }
     // Préréglages d'harmonie (state.settings.harmPresets = [{ id, name, cfg }]) : les 4 niveaux sont toujours là en plus.
     function harmPresets() { var s = state.settings; if (!Array.isArray(s.harmPresets)) s.harmPresets = []; return s.harmPresets; }
 
@@ -16545,295 +16506,176 @@
         }, { headerClose: true, fluid: true });
     }
 
-    // ---------- fenêtre du dé d'harmonie (Tirage · Réglages · Préréglages) ----------
-    // ctx = { title, get() → cfg, set(cfg), mem, fam, persist(), onPick(pick), current(), onOpen(pick), onRemove?, removeLabel? }
-    var harmDiceWin = null;
+    // ---------- fenêtre du dé d'harmonie (« Tirage » · « Choix », mêmes morceaux que le dé de gammes) ----------
+    // ctx = { title, get() → cfg, set(cfg), view, mem, fam, persist(), onPick(pick), onKeep(pick), current(), onOpen(pick), onRemove?, removeLabel? }
+    var harmDiceWin = null, harmDiceUi = { par: "key", open: {} };
     function closeHarmDiceWindow() { if (harmDiceWin) { var c = harmDiceWin.close; harmDiceWin = null; c(); } }
     function openHarmDiceWindow(ctx) {
         closeHarmDiceWindow();
-        var win = {}, mem = ctx.mem || harmNewMem(), lastPick = ctx.current ? ctx.current() : null, view = "draw";
-        function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-        function btn(cls, text, title, fn) { var b = el("button", cls, text); b.type = "button"; if (title) b.title = title; if (fn) b.addEventListener("click", fn); return b; }
+        var win = {}, mem = ctx.mem || harmNewMem(), lastPick = ctx.current ? ctx.current() : null;
         function cfg() { var c = ctx.get(); if (!c) { c = harmLevelCfg(1, ctx.fam || "bass"); ctx.set(c); } return c; }
+        function facesOf(id) { return harmDrawFaces(cfg(), id); }
+        function freeIds() { return diceFreeIds(harmActiveIds(cfg()), facesOf); }
         win.close = openModal("dice-panel harm-dice-panel", function (panel, close) {
             var painters = [];
             function repaint() { painters.forEach(function (fn) { fn(); }); }
-            // toute retouche à la main rend le réglage « personnalisé » (il n'est plus exactement un niveau)
-            function edit(fn, keepLevel) { var c = cfg(); fn(c); if (!keepLevel) { c.level = null; c.preset = null; } ctx.set(harmNormCfg(c, ctx.fam)); ctx.persist(); repaint(); }
-            var head = el("div", "dice-head");
-            var tt = el("div", "backups-title dice-title"); tt.innerHTML = HARM_DICE_SVG; tt.appendChild(document.createTextNode(" " + ctx.title)); head.appendChild(tt);
-            var closeBtn = btn("btn-ghost dice-close", "✕", "Fermer", close); closeBtn.setAttribute("aria-label", "Fermer"); head.appendChild(closeBtn);
-            panel.appendChild(head);
-            var viewsBar = el("div", "dice-views"); viewsBar.setAttribute("role", "tablist");
-            var viewBtns = {};
-            tabsInOrder("dice-views", [["draw", "Tirage"], ["set", "Réglages"], ["pres", "Préréglages"]], function (v) { return v[0]; }).forEach(function (v) {
-                var b = btn("dice-view-btn", v[1], null, function () { showView(v[0]); });
-                b.setAttribute("role", "tab"); b.dataset.view = v[0]; b.dataset.reorderId = v[0]; viewBtns[v[0]] = b; viewsBar.appendChild(b);
-            });
-            tabsSortable(viewsBar, "dice-views", ".dice-view-btn");
-            panel.appendChild(viewsBar);
-            var body = el("div", "dice-body"); panel.appendChild(body);
-            var views = { draw: el("div", "dice-view"), set: el("div", "dice-view"), pres: el("div", "dice-view") };
-            Object.keys(views).forEach(function (k) { body.appendChild(views[k]); });
-            var foot = el("div", "dice-foot");
-            var go = btn("btn-accent dice-go", null, null); go.innerHTML = HARM_DICE_SVG; go.appendChild(document.createTextNode(" Tirer au sort"));
-            var count = el("div", "dice-count"), footSum = el("div", "dice-foot-sum");
-            foot.appendChild(go); foot.appendChild(count); foot.appendChild(footSum); panel.appendChild(foot);
-            function showView(v) {
-                view = v;
-                Object.keys(views).forEach(function (k) { views[k].hidden = k !== v; viewBtns[k].classList.toggle("dice-view-on", k === v); viewBtns[k].setAttribute("aria-selected", k === v ? "true" : "false"); });
-                footSum.hidden = v === "draw" || !lastPick; footSum.textContent = lastPick ? "Dernier tirage : " + harmPickText(lastPick) : "";
-                body.scrollTop = 0;
+            // Retoucher les progressions, les accords, les consignes ou l'aide : ce n'est plus exactement le niveau (ou le préréglage) de départ, mais on retient d'où
+            // l'on part (`from`) pour pouvoir y revenir. Les tonalités et l'instrument restent libres : ils ne changent pas le niveau.
+            function edit(fn, keep) {
+                var c = cfg(); c.from = harmFrom(c);
+                fn(c);
+                if (!keep) { c.level = null; c.preset = null; }
+                ctx.set(harmNormCfg(c, ctx.fam)); ctx.persist(); repaint();
             }
-            function section(title, into) { var s = el("section", "dice-sec"), h = el("div", "dice-sec-head"); h.appendChild(el("div", "dice-sec-title", title)); s.appendChild(h); into.appendChild(s); return { box: s, head: h }; }
-            function links(headEl, defs) { var lk = el("span", "dice-links"); defs.forEach(function (d) { lk.appendChild(btn(null, d[0], null, d[1])); }); headEl.appendChild(lk); }
-            function opt(label, isOn, flip, extra, sub) {
-                var b = btn("dice-opt" + (extra ? " " + extra : ""), null, null);
-                b.appendChild(el("span", "dice-box", "✓"));
-                var nm = el("span", "dice-name");
-                if (extra === "dice-key" && label.indexOf("/") !== -1) { nm.classList.add("dice-key-two"); label.split("/").forEach(function (t) { nm.appendChild(el("span", null, t)); }); }
-                else nm.textContent = label;
-                if (sub) { b.classList.add("harm-has-sub"); var tx = el("span", "harm-opt-txt"); tx.appendChild(nm); tx.appendChild(el("span", "harm-opt-sub", sub)); b.appendChild(tx); }
-                else b.appendChild(nm);
-                var on = isOn(); b.classList.toggle("dice-opt-on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
-                b.addEventListener("click", function () { edit(flip); });
-                return b;
-            }
-            function toggleIn(arr, k) { var i = arr.indexOf(k); if (i === -1) arr.push(k); else arr.splice(i, 1); }
+            function load(nc, from) { edit(function (c) { Object.keys(nc).forEach(function (k) { c[k] = nc[k]; }); c.from = from; if (from.indexOf("mine:") === 0) { c.level = null; c.preset = null; } }, true); }
+            var f = diceFrame(panel, { title: ctx.title, icon: HARM_DICE_SVG, goIcon: HARM_DICE_SVG, close: close });
 
-            // ===== Tirage =====
-            var levelLine = el("div", "dice-preset-row harm-level-line"); views.draw.appendChild(levelLine);
-            var levelTxt = el("span", "harm-level-txt"); levelLine.appendChild(levelTxt);
-            var lvEdit = btn("dice-links-solo harm-level-edit", "", "Modifier les réglages du dé", function () { showView("set"); }); harmSetIcon(lvEdit, "pencil", "Modifier"); levelLine.appendChild(lvEdit);
-            painters.push(function () { var c = cfg(); levelTxt.textContent = harmCfgLabel(c) + " · consignes pour " + ({ bass: "la basse", guitar: "la guitare", piano: "le piano" })[c.inst]; });
-            var emptyBox = el("div", "dice-empty");
-            emptyBox.appendChild(el("div", "dice-empty-title", "Pas encore de tirage"));
-            emptyBox.appendChild(el("div", "dice-empty-text", "Touche « Tirer au sort » : le dé choisit pour toi"));
-            var emptyList = el("ul", "dice-empty-list"); emptyBox.appendChild(emptyList);
-            emptyBox.appendChild(el("div", "dice-empty-text", "Ensuite, « Voir dans Harmonie » affiche la grille d'accords, le lecteur et la consigne à jouer."));
-            views.draw.appendChild(emptyBox);
-            painters.push(function () {
-                var what = { key: "une tonalité", prog: "une progression d'accords", chord: "un type d'accords (triades, tétrades…)", cons: "une consigne à jouer" };
-                emptyList.innerHTML = "";
-                harmActiveIds(cfg()).forEach(function (id) { emptyList.appendChild(el("li", null, what[id])); });
-                if (!emptyList.children.length) emptyList.appendChild(el("li", null, "rien pour l'instant : allume au moins un dé dans « Réglages »"));
-            });
-            var resBox = el("div", "dice-res"), resHead = el("div", "dice-sec-head"), cards = el("div", "dice-cards harm-cards");
-            var copyBtn = btn("btn-ghost dice-mini", "", "Copier le résumé du tirage"); harmSetIcon(copyBtn, "copy", "Copier");
-            var openBtn = btn("dice-open-btn harm-open", "Voir dans Harmonie", "Afficher la grille, la consigne et le lecteur dans l'outil Harmonie");
-            resHead.appendChild(el("div", "dice-sec-title", "Ton tirage")); resHead.appendChild(copyBtn);
-            resBox.appendChild(resHead); resBox.appendChild(cards); resBox.appendChild(openBtn); views.draw.appendChild(resBox);
-            var hist = el("section", "dice-sec dice-hist"); views.draw.appendChild(hist);
-            function showResult() {
-                cards.innerHTML = "";
-                var lines = harmPickLines(lastPick);
-                emptyBox.hidden = lines.length > 0; resBox.hidden = !lines.length;
-                if (!lines.length) return;
-                lines.forEach(function (l) {
-                    var c = el("div", "dice-card dice-card-" + l.die);
-                    c.appendChild(el("span", "dice-card-name", l.name)); c.appendChild(el("span", "dice-card-val", l.label));
-                    if (l.sub) c.appendChild(el("span", "dice-card-notes", l.sub));
-                    cards.appendChild(c);
-                });
-                var aid = HARM_AIDS.filter(function (a) { return a[0] === lastPick.aid; })[0];
-                if (aid) { var ca = el("div", "dice-card dice-card-aid"); ca.appendChild(el("span", "dice-card-name", "Aide")); ca.appendChild(el("span", "dice-card-val", aid[1])); cards.appendChild(ca); }
+            // ===== « Tirage » =====
+            var paintWhat = diceWhatLine(f.views.draw, function () { f.showView("set"); });
+            painters.push(function () { paintWhat(harmCfgLabel(cfg()), harmSummary(cfg())); });
+            var empty = diceEmptyBox(f.views.draw);
+            painters.push(function () { empty.paint(harmActiveIds(cfg()).map(function (id) { return harmDie(id).one; })); });
+            var resBox = diceEl("div", "dice-res harm-res"), cards = diceEl("div", "dice-cards harm-cards"), aidLine = diceEl("div", "dice-aid"), acts = diceEl("div", "dice-res-acts");
+            var openBtn = diceBtn("dice-open-btn harm-open", "Voir dans Harmonie", "Montrer la grille, la consigne et le lecteur dans l'outil Harmonie", function () { if (lastPick && ctx.onOpen) { var pk = lastPick; close(); ctx.onOpen(pk); } });
+            var copyBtn = diceBtn("btn-ghost dice-mini", "", "Copier le résumé du tirage", function () { diceCopyText(harmPickText(lastPick)); }); harmSetIcon(copyBtn, "copy", "Copier");
+            acts.appendChild(openBtn); acts.appendChild(copyBtn);
+            resBox.appendChild(cards); resBox.appendChild(aidLine); resBox.appendChild(acts); f.views.draw.appendChild(resBox);
+            var tour = diceEl("div", "dice-tour"), hist = diceEl("section", "dice-sec dice-hist"); f.views.draw.appendChild(tour); f.views.draw.appendChild(hist);
+            function valueOf(p, id) { return p[id]; }
+            function paintResult() {
+                var lines = harmPickLines(lastPick), kept = lastPick ? diceKeptIds(lastPick, freeIds(), valueOf, facesOf) : [];
+                if (lastPick && (lastPick.keep || []).length !== kept.length) { if (kept.length) lastPick.keep = kept; else delete lastPick.keep; }
+                empty.box.hidden = lines.length > 0; resBox.hidden = !lines.length;
+                diceCards(cards, lines, lastPick || {}, freeIds().filter(function (id) { return facesOf(id).indexOf((lastPick || {})[id]) !== -1; }), function () { ctx.persist(); if (ctx.onKeep) ctx.onKeep(lastPick); paintResult(); });
+                var aid = lastPick ? harmAidLabel(lastPick.aid) : ""; aidLine.textContent = aid ? "Aide : " + aid : ""; aidLine.hidden = !aid;
             }
-            copyBtn.addEventListener("click", function () { var t = harmPickText(lastPick); if (!t) return; try { navigator.clipboard.writeText(t).then(function () { showToast("Résumé copié : " + t, 2500); }, function () { showToast(t, 4000); }); } catch (e) { showToast(t, 4000); } });
-            openBtn.addEventListener("click", function () { if (lastPick && ctx.onOpen) { var pk = lastPick; close(); ctx.onOpen(pk); } });
-            function renderHist() {
-                var items = mem.history.filter(function (h) { return h !== lastPick; }).slice(0, 10);
-                hist.innerHTML = ""; hist.hidden = !items.length;
-                if (!items.length) return;
-                var h = el("div", "dice-sec-head"); h.appendChild(el("div", "dice-sec-title", "Derniers tirages"));
-                h.appendChild(btn("dice-links-solo", "Effacer", null, function () { mem.history = lastPick ? [lastPick] : []; ctx.persist(); renderHist(); }));
-                hist.appendChild(h);
-                var list = el("div", "dice-hist-list");
-                items.forEach(function (h2) {
-                    var b = btn("dice-hist-item", null, "Reprendre ce tirage");
-                    b.appendChild(el("span", "dice-hist-name", harmPickText(h2)));
-                    b.addEventListener("click", function () { lastPick = h2; if (ctx.onPick) ctx.onPick(h2); showResult(); renderHist(); });
-                    list.appendChild(b);
-                });
-                hist.appendChild(list);
+            function paintTour() {
+                dicePaintTour(tour, freeIds().map(function (id) { var fc = facesOf(id); return { id: id, many: harmDie(id).many, faces: fc, sig: "h:" + id + ":" + fc.join(",") }; }), lastPick ? lastPick.key : null);
             }
+            function paintHist() {
+                diceHistBox(hist, mem.history.filter(function (h) { return h !== lastPick; }).slice(0, 10), harmPickText,
+                    function (h) { lastPick = h; diceHistFront(mem, h); if (ctx.onPick) ctx.onPick(h); ctx.persist(); paintResult(); paintTour(); paintHist(); },
+                    function () { mem.history = lastPick ? [lastPick] : []; ctx.persist(); paintHist(); });
+            }
+            painters.push(paintResult, paintTour);
             painters.push(function () {
-                var c = cfg(), empty = harmEmptyDice(c), ids = harmActiveIds(c), n = harmCombos(c);
-                if (!ids.length) count.textContent = "Aucun dé allumé : coche au moins une case dans « Réglages ».";
-                else if (empty.length) count.textContent = "Le dé « " + empty.map(function (id) { return HARM_DICE.filter(function (d) { return d.id === id; })[0].name; }).join(" », « ") + " » n'a aucun choix coché (voir « Réglages »).";
-                else count.textContent = "Tire : " + ids.map(function (id) { return HARM_DICE.filter(function (d) { return d.id === id; })[0].name.toLowerCase(); }).join(", ") + " · " + n.toLocaleString("fr-FR") + " tirage" + (n > 1 ? "s" : "") + " possible" + (n > 1 ? "s" : "");
-                count.classList.toggle("dice-count-bad", !ids.length || empty.length > 0);
-                go.disabled = !ids.length || empty.length > 0;
+                var ids = harmActiveIds(cfg()), none = harmEmptyDice(cfg());
+                f.block(!ids.length ? "Rien à tirer : allume au moins un dé dans « Choix »." : none.length ? "« " + none.map(function (id) { return harmDie(id).name; }).join(" », « ") + " » : coche au moins un choix." : "");
             });
-            go.addEventListener("click", function () {
-                var pick = harmDraw(cfg(), mem);
-                if (!pick) return;
+            f.go.addEventListener("click", function () {
+                if (lastPick && mem.history.indexOf(lastPick) === -1) mem.history.unshift(lastPick);
+                var pick = harmDraw(cfg(), mem, lastPick);
+                if (!pick) { repaint(); return; }
                 lastPick = pick; ctx.persist();
                 if (ctx.onPick) ctx.onPick(pick);
-                showResult(); renderHist(); showView("draw");
+                paintResult(); paintTour(); paintHist(); f.showView("draw");
             });
 
-            // ===== Réglages : une ligne par rubrique, qui ouvre un popover =====
-            views.set.appendChild(el("div", "dice-hint", "Touche une ligne pour régler ce que le dé peut tirer."));
-            // deux niveaux : l'essentiel (niveau ou préréglage, instrument, tonalités), puis « Personnaliser » replié (le reste des faces)
-            var setList = el("div", "dice-rubs"); views.set.appendChild(setList);
-            var CUSTOM_KEY = "trainhub.harmDiceCustom.v1", customOpen = false;
-            try { customOpen = localStorage.getItem(CUSTOM_KEY) === "1"; } catch (e) {}
-            var customBtn = btn("dice-custom-toggle", null, null, function () { customOpen = !customOpen; try { localStorage.setItem(CUSTOM_KEY, customOpen ? "1" : "0"); } catch (e) {} paintCustom(); });
-            var customList = el("div", "dice-rubs dice-rubs-custom");
-            views.set.appendChild(customBtn); views.set.appendChild(customList);
-            function paintCustom() {
-                var c = cfg();
-                customBtn.innerHTML = "";
-                customBtn.appendChild(el("span", "dice-custom-arrow", customOpen ? "▾" : "▸"));
-                var tx = el("span", "dice-custom-txt"); tx.appendChild(el("span", "dice-custom-name", "Personnaliser"));
-                tx.appendChild(el("span", "dice-custom-sub", "dés tirés, progressions, accords, consignes, aide" + (!c.level && !c.preset ? " · réglage personnalisé" : ""))); customBtn.appendChild(tx);
-                customBtn.setAttribute("aria-expanded", customOpen ? "true" : "false");
-                customList.hidden = !customOpen;
+            // ===== « Choix » =====
+            // -- un point de départ : les quatre niveaux, « Gamme harmonisée », les miens
+            var sec = diceSecHead("Niveaux et préréglages", f.views.set, "dice-pres");
+            var moreBtn = diceBtn("btn-ghost dice-mini dice-pres-more", null, "Enregistrer, renommer, supprimer…", function () { var r = moreBtn.getBoundingClientRect(); openLinksQuickMenu(r.right - 260, r.bottom + 4, presActions()); });
+            moreBtn.innerHTML = METRO_MORE_ICON_SVG; moreBtn.setAttribute("aria-label", "Actions sur les préréglages"); sec.head.appendChild(moreBtn);
+            var listBox = diceEl("div", "dp-list"), stateBox = diceEl("div", "dp-state"); sec.box.appendChild(listBox); sec.box.appendChild(stateBox);
+            function mineOf(c) { var id = harmFrom(c); return id && id.indexOf("mine:") === 0 ? harmPresets().filter(function (p) { return "mine:" + p.id === id; })[0] || null : null; }
+            function saveMine() {
+                dlgPrompt({ title: "Enregistrer le préréglage", value: "", placeholder: "ex. Walking niveau 2", confirmLabel: "Enregistrer" }, function (name) {
+                    name = (name || "").trim().slice(0, 60); if (!name) return;
+                    var np = { id: uid(), name: name, cfg: harmBare(cfg()) };
+                    harmPresets().push(np); load({}, "mine:" + np.id); saveSoon(); repaint();
+                });
             }
-            painters.push(paintCustom);
-            function setRow(name, build, summary, visible, list) {
-                var b = btn("dice-rub", null, null), val = el("span", "dice-rub-val");
-                b.appendChild(el("span", "dice-rub-name", name)); b.appendChild(val);
-                b.addEventListener("click", function () {
-                    b.classList.add("dice-rub-open");
-                    openHarmPop(b, { title: name, owner: win, build: build, onClose: function () { b.classList.remove("dice-rub-open"); } });
-                });
-                (list || setList).appendChild(b);
-                painters.push(function () { var c = cfg(); b.hidden = visible ? !visible(c) : false; val.textContent = summary(c); });
+            function renameMine(p) { dlgPrompt({ title: "Renommer le préréglage", value: p.name, confirmLabel: "Renommer" }, function (n) { n = (n || "").trim().slice(0, 60); if (n) { p.name = n; saveSoon(); repaint(); } }); }
+            function updateMine(p) { p.cfg = harmBare(cfg()); load({}, "mine:" + p.id); saveSoon(); repaint(); showToast("Préréglage « " + p.name + " » enregistré.", 3000); }
+            function deleteMine(p) {
+                var list = harmPresets(), i = list.indexOf(p); if (i === -1) return;
+                list.splice(i, 1); saveSoon(); repaint();
+                showToast("Préréglage « " + p.name + " » supprimé.", 6000, { label: "Annuler", run: function () { harmPresets().splice(i, 0, p); saveSoon(); repaint(); } });
             }
-            function radio(body, label, sub, isOn, pick, extra) {
-                var b = btn("harm-radio" + (extra ? " " + extra : "") + (isOn ? " harm-radio-on" : ""), null, null, function () { pick(); closeHarmPop(); });
-                b.setAttribute("aria-pressed", isOn ? "true" : "false");
-                b.appendChild(el("span", "harm-radio-dot"));
-                var t = el("span", "harm-radio-txt"); t.appendChild(el("span", "harm-radio-name", label)); if (sub) t.appendChild(el("span", "harm-opt-sub", sub));
-                b.appendChild(t); body.appendChild(b);
+            function mineMenu(p) { return [{ label: "Charger", open: function () { loadMine(p); } }, { label: "Remplacer par les choix actuels", open: function () { updateMine(p); } }, { label: "Renommer…", open: function () { renameMine(p); } }, { label: "Supprimer", danger: true, open: function () { deleteMine(p); } }]; }
+            function loadMine(p) { load(harmNormCfg(p.cfg, cfg().inst), "mine:" + p.id); }
+            function presActions() {
+                var p = mineOf(cfg()), items = [{ label: "Enregistrer comme préréglage…", open: saveMine }];
+                if (p) items.push({ label: "Renommer « " + p.name + " »…", open: function () { renameMine(p); } }, { label: "Supprimer « " + p.name + " »", danger: true, open: function () { deleteMine(p); } });
+                return items;
             }
-            function linksRow(body, defs) { var h = el("div", "dice-sec-head"); links(h, defs); body.appendChild(h); }
-            function applyLevel(n) { edit(function (cc) { var nc = harmLevelCfg(n, cc.inst, cc.key); Object.keys(nc).forEach(function (k) { cc[k] = nc[k]; }); }, true); }
-            function applyBuiltin(id) { edit(function (cc) { var nc = harmBuiltinCfg(id, cc.inst, cc.key); Object.keys(nc).forEach(function (k) { cc[k] = nc[k]; }); }, true); }
-            setRow("Niveau ou préréglage", function (body) {
-                var c = cfg();
-                body.appendChild(el("div", "harm-pop-sec-title", "Niveaux"));
-                HARM_LEVELS.forEach(function (lv) { radio(body, "Niveau " + lv.n + " · " + lv.name, HARM_LEVEL_DESC[lv.n], c.level === lv.n, function () { applyLevel(lv.n); }, "harm-level-opt"); });
-                body.appendChild(el("div", "harm-pop-sec-title", "Prêts à l'emploi"));
-                Object.keys(HARM_BUILTIN_PRESETS).forEach(function (id) { var bp = HARM_BUILTIN_PRESETS[id]; radio(body, bp.name, bp.desc, c.preset === id, function () { applyBuiltin(id); }, "harm-builtin-opt"); });
-                body.appendChild(el("div", "dice-hint", c.level ? "Un niveau règle tout le dé (progressions, accords, consignes, aide) ; les tonalités restent libres. Retoucher une face le rend « personnalisé »." : (c.preset ? "Préréglage « " + harmCfgLabel(c) + " » : " : "Réglage personnalisé : ") + "choisir un niveau remet tout le dé à ce niveau."));
-            }, function (c) { return c.level ? "Niveau " + c.level + " · " + HARM_LEVELS[c.level - 1].name : c.preset ? harmCfgLabel(c) : "Personnalisé"; });
-            setRow("Consignes pour", function (body) {
-                var c = cfg();
-                [["bass", "Basse"], ["guitar", "Guitare"], ["piano", "Piano"]].forEach(function (f) {
-                    radio(body, f[1], null, c.inst === f[0], function () {
-                        edit(function (cc) {
-                            cc.inst = f[0];
-                            cc.cons = cc.level ? harmConsFor(f[0], cc.level).map(function (x) { return x.id; }) : cc.cons.filter(function (id) { return harmConsById(id).inst.indexOf(f[0]) !== -1; });
-                        });
-                    });
-                });
-            }, function (c) { return ({ bass: "Basse", guitar: "Guitare", piano: "Piano" })[c.inst]; });
-            setRow("Ce qu'on tire au sort", function (body) {
-                var g = el("div", "dice-grid"); body.appendChild(g);
-                HARM_DICE.forEach(function (d) { g.appendChild(opt(d.name, function () { return cfg().on[d.id]; }, function (cc) { cc.on[d.id] = !cc.on[d.id]; })); });
-            }, function (c) { var n = harmActiveIds(c).map(function (id) { return HARM_DICE.filter(function (d) { return d.id === id; })[0].name; }); return !n.length ? "Aucun dé" : n.length === HARM_DICE.length ? "Les " + n.length + " dés" : n.join(", "); }, null, customList);
-            setRow("Tonalités possibles", function (body) {
-                var c = cfg();
-                linksRow(body, [["Toutes", function () { edit(function (cc) { cc.key = cc.key.map(function () { return true; }); }); }],
-                    ["Naturelles", function () { edit(function (cc) { cc.key = cc.key.map(function (_, pc) { return SCALE_RAND_NATURALS.indexOf(pc) !== -1; }); }); }],
-                    ["Aucune", function () { edit(function (cc) { cc.key = cc.key.map(function () { return false; }); }); }]]);
-                var kb = el("div", "dice-keys");
-                function rootKey(col, row, pc) { var o = opt(diceKeyName(pc), function () { return c.key[pc]; }, function (cc) { cc.key[pc] = !cc.key[pc]; }, "dice-key"); o.style.gridColumn = col + " / span 2"; o.style.gridRow = String(row + 1); kb.appendChild(o); }
-                [[2, 0, 1], [4, 0, 3], [8, 0, 6], [10, 0, 8], [12, 0, 10]].forEach(function (k) { rootKey(k[0], k[1], k[2]); });
-                [[1, 0], [3, 2], [5, 4], [7, 5], [9, 7], [11, 9], [13, 11]].forEach(function (k) { rootKey(k[0], 1, k[1]); });
-                body.appendChild(kb);
-            }, function (c) { return harmFaces(c, "key").length + " sur 12"; }, function (c) { return c.on.key; });
-            setRow("Progressions possibles", function (body) {
-                var c = cfg();
-                linksRow(body, [["Toutes", function () { edit(function (cc) { cc.prog = harmAllProgIds(); }); }], ["Aucune", function () { edit(function (cc) { cc.prog = []; }); }]]);
-                HARM_LEVELS.forEach(function (lv) {
-                    var g = el("div", "dice-group harm-group-head", "Niveau " + lv.n + " · " + lv.name);
-                    var ids = HARM_LIBRARY.filter(function (p) { return p.level === lv.n; }).map(function (p) { return p.id; });
-                    g.appendChild(btn("dice-links-solo", "tout", "Cocher tout le niveau " + lv.n, function () { edit(function (cc) { ids.forEach(function (id) { if (cc.prog.indexOf(id) === -1) cc.prog.push(id); }); }); }));
-                    body.appendChild(g);
-                    var grid = el("div", "dice-grid harm-grid-1");
-                    HARM_LIBRARY.filter(function (p) { return p.level === lv.n; }).forEach(function (p) { grid.appendChild(opt(p.name, function () { return c.prog.indexOf(p.id) !== -1; }, function (cc) { toggleIn(cc.prog, p.id); }, null, p.style)); });
-                    body.appendChild(grid);
-                });
-                var mine = harmUserProgs();
-                body.appendChild(el("div", "dice-group", "Mes progressions"));
-                if (mine.length) { var gm = el("div", "dice-grid"); mine.forEach(function (p) { gm.appendChild(opt(p.name || "Sans nom", function () { return c.prog.indexOf(p.id) !== -1; }, function (cc) { toggleIn(cc.prog, p.id); })); }); body.appendChild(gm); }
-                else body.appendChild(el("div", "dice-hint", "Aucune pour l'instant : crée-les dans l'outil Harmonie, vue « Progressions »."));
-            }, function (c) { return c.prog.length + " progression" + (c.prog.length > 1 ? "s" : ""); }, function (c) { return c.on.prog; }, customList);
-            setRow("Accords possibles", function (body) {
-                var c = cfg(), g3 = el("div", "dice-grid");
-                HARM_CHORD_FACES.forEach(function (f) { g3.appendChild(opt(f[1], function () { return c.chord.indexOf(f[0]) !== -1; }, function (cc) { toggleIn(cc.chord, f[0]); })); });
-                body.appendChild(g3);
-            }, function (c) { return c.chord.length ? c.chord.map(harmChordFaceLabel).join(", ") : "Aucun"; }, function (c) { return c.on.chord; }, customList);
-            setRow("Consignes possibles", function (body) {
-                var c = cfg(), list = harmConsFor(c.inst, null);
-                linksRow(body, [["Toutes", function () { edit(function (cc) { cc.cons = harmConsFor(cc.inst, null).map(function (x) { return x.id; }); }); }], ["Aucune", function () { edit(function (cc) { cc.cons = []; }); }]]);
-                HARM_CONS_FAMILIES.forEach(function (fm) {
-                    var items = list.filter(function (x) { return x.fam === fm[0]; });
-                    if (!items.length) return;
-                    body.appendChild(el("div", "dice-group", fm[1]));
-                    var g4 = el("div", "dice-grid harm-grid-1");
-                    items.forEach(function (x) { var b = opt(x.name, function () { return c.cons.indexOf(x.id) !== -1; }, function (cc) { toggleIn(cc.cons, x.id); }, null, "dès le niveau " + x.min + (x.only ? " · avec les gammes harmonisées" : "")); b.title = x.text; g4.appendChild(b); });
-                    body.appendChild(g4);
-                });
-            }, function (c) { return c.cons.length + " consigne" + (c.cons.length > 1 ? "s" : ""); }, function (c) { return c.on.cons; }, customList);
-            setRow("Aide affichée", function (body) {
-                var c = cfg();
-                HARM_AIDS.forEach(function (a) { radio(body, a[1], null, c.aid === a[0], function () { edit(function (cc) { cc.aid = a[0]; }); }); });
-            }, function (c) { var a = HARM_AIDS.filter(function (x) { return x[0] === c.aid; })[0]; return a ? a[1] : ""; }, null, customList);
-            if (ctx.onRemove) views.set.appendChild(btn("dice-remove", ctx.removeLabel || "Retirer le dé", null, function () { close(); ctx.onRemove(); }));
-            painters.push(function () { if (harmPopOpen && harmPopOpen.owner === win) harmPopOpen.render(); });
-
-            // ===== Préréglages =====
-            var pres = el("div", "harm-pres"); views.pres.appendChild(pres);
+            function loadFrom(id) { // « level:2 », « builtin:scale », « mine:… »
+                var v = id.slice(id.indexOf(":") + 1), c = cfg();
+                if (id.indexOf("level:") === 0) load(harmLevelCfg(+v, c.inst, c.key), id);
+                else if (id.indexOf("builtin:") === 0) load(harmBuiltinCfg(v, c.inst, c.key), id);
+                else { var p = harmPresets().filter(function (x) { return x.id === v; })[0]; if (p) loadMine(p); }
+            }
             painters.push(function () {
-                pres.innerHTML = "";
-                var sB = section("Prêts à l'emploi", pres), gb = el("div", "dice-hist-list");
-                Object.keys(HARM_BUILTIN_PRESETS).forEach(function (id) {
-                    var bp = HARM_BUILTIN_PRESETS[id], b = btn("dice-hist-item harm-builtin-preset", null, "Charger « " + bp.name + " »");
-                    b.appendChild(el("span", "dice-hist-name", bp.name)); b.appendChild(el("span", "harm-opt-sub", bp.desc));
-                    b.addEventListener("click", function () { edit(function (cc) { var nc = harmBuiltinCfg(id, cc.inst, cc.key); Object.keys(nc).forEach(function (k) { cc[k] = nc[k]; }); }, true); showToast("« " + bp.name + " » chargé (pas de tirage automatique).", 2500); showView("draw"); });
-                    gb.appendChild(b);
-                });
-                sB.box.appendChild(gb);
-                var sL = section("Niveaux", pres), gl = el("div", "dice-hist-list");
-                HARM_LEVELS.forEach(function (lv) {
-                    var b = btn("dice-hist-item", null, "Charger le niveau " + lv.n);
-                    b.appendChild(el("span", "dice-hist-name", "Niveau " + lv.n + " · " + lv.name));
-                    b.appendChild(el("span", "harm-opt-sub", HARM_LEVEL_DESC[lv.n]));
-                    b.addEventListener("click", function () { edit(function (cc) { var nc = harmLevelCfg(lv.n, cc.inst, cc.key); Object.keys(nc).forEach(function (k) { cc[k] = nc[k]; }); }, true); showToast("Niveau " + lv.n + " chargé (pas de tirage automatique).", 2500); showView("draw"); });
-                    gl.appendChild(b);
-                });
-                sL.box.appendChild(gl);
-                var sM = section("Mes préréglages", pres);
-                links(sM.head, [["Enregistrer le réglage actuel…", function () {
-                    dlgPrompt({ title: "Nommer ce préréglage", value: "", placeholder: "ex. Walking niveau 2", confirmLabel: "Enregistrer" }, function (name) {
-                        name = (name || "").trim().slice(0, 60); if (!name) return;
-                        harmPresets().push({ id: uid(), name: name, cfg: JSON.parse(JSON.stringify(cfg())) }); saveSoon(); repaint();
-                    });
-                }]]);
-                var list = harmPresets();
-                if (!list.length) sM.box.appendChild(el("div", "dice-hint", "Aucun préréglage : règle le dé puis « Enregistrer le réglage actuel… »."));
-                list.forEach(function (pr, i) {
-                    var row = el("div", "harm-pres-row");
-                    var b = btn("dice-hist-item", null, "Charger « " + pr.name + " »", function () { edit(function (cc) { var nc = harmNormCfg(pr.cfg, cc.inst); Object.keys(nc).forEach(function (k) { cc[k] = nc[k]; }); }, true); showToast("« " + pr.name + " » chargé.", 2500); showView("draw"); });
-                    b.appendChild(el("span", "dice-hist-name", pr.name)); b.appendChild(el("span", "harm-opt-sub", harmCfgLabel(harmNormCfg(pr.cfg, ctx.fam))));
-                    row.appendChild(b);
-                    var rnB = btn("dice-links-solo", "", "Renommer ce préréglage", function () { dlgPrompt({ title: "Renommer", value: pr.name, confirmLabel: "Renommer" }, function (n2) { n2 = (n2 || "").trim().slice(0, 60); if (n2) { pr.name = n2; saveSoon(); repaint(); } }); });
-                    harmSetIcon(rnB, "pencil", "Renommer"); row.appendChild(rnB);
-                    var upB = btn("dice-links-solo", "", "Remplacer par le réglage actuel", function () { pr.cfg = JSON.parse(JSON.stringify(cfg())); saveSoon(); showToast("« " + pr.name + " » mis à jour.", 2500); repaint(); });
-                    harmSetIcon(upB, "save", "Mettre à jour"); row.appendChild(upB);
-                    var dlB = btn("dice-links-solo", "", "Supprimer ce préréglage", function () { list.splice(i, 1); saveSoon(); repaint(); showToast("Préréglage supprimé.", 5000, { label: "Annuler", run: function () { harmPresets().splice(i, 0, pr); saveSoon(); repaint(); } }); });
-                    harmSetIcon(dlB, "trash", "Supprimer"); row.appendChild(dlB);
-                    sM.box.appendChild(row);
-                });
+                var c = cfg(), from = harmFrom(c), dirty = harmDirty(c), x = listBox.scrollLeft;
+                listBox.innerHTML = "";
+                function chip(id, name, title, menu) {
+                    var on = from === id, b = diceBtn("dp-chip" + (on ? " dp-chip-on" : ""), name, title, function () { if (suppressNextClick) { suppressNextClick = false; return; } loadFrom(id); });
+                    b.setAttribute("aria-pressed", on ? "true" : "false"); if (menu) bindContextGesture(b, function (x, y) { openLinksQuickMenu(x, y, menu()); }, { selfButton: true });
+                    listBox.appendChild(b);
+                }
+                HARM_LEVELS.forEach(function (lv) { chip("level:" + lv.n, "Niveau " + lv.n + " · " + lv.name, HARM_LEVEL_DESC[lv.n]); });
+                Object.keys(HARM_BUILTIN_PRESETS).forEach(function (id) { chip("builtin:" + id, HARM_BUILTIN_PRESETS[id].name, HARM_BUILTIN_PRESETS[id].desc); });
+                harmPresets().forEach(function (p) { chip("mine:" + p.id, p.name, "Mon préréglage — clic droit ou appui long : renommer, remplacer, supprimer", function () { return mineMenu(p); }); });
+                listBox.scrollLeft = x; diceChipShow(listBox);
+                stateBox.innerHTML = "";
+                var mine = mineOf(c), txt = diceEl("span", "dp-state-txt"); stateBox.appendChild(txt);
+                if (from && !dirty) txt.textContent = c.level ? HARM_LEVEL_DESC[c.level] : c.preset ? HARM_BUILTIN_PRESETS[c.preset].desc : harmSummary(c);
+                else {
+                    txt.textContent = from ? "« " + harmFromName(from) + " », modifié" : "Choix pas encore enregistrés";
+                    stateBox.appendChild(diceBtn("btn-ghost dice-mini", mine ? "Enregistrer" : "Enregistrer…", mine ? "Remplacer le préréglage par ces choix" : "Garder ces choix comme préréglage", function () { if (mine) updateMine(mine); else saveMine(); }));
+                    if (from) stateBox.appendChild(diceBtn("btn-ghost dice-mini", "Revenir", "Oublier ces changements : revenir à « " + harmFromName(from) + " »", function () { loadFrom(from); }));
+                }
             });
-            function onKey(e) { if (e.key === "Escape" && !dlgIsOpen() && !document.querySelector(".ctx-menu, .harm-pop")) { e.stopImmediatePropagation(); close(); } }
-            window.addEventListener("keydown", onKey, true);
-            repaint(); showResult(); renderHist(); showView(view);
-            return function () { window.removeEventListener("keydown", onKey, true); if (harmPopOpen && harmPopOpen.owner === win) closeHarmPop(); if (harmDiceWin === win) harmDiceWin = null; };
+            // -- un onglet par dé, et l'aide montrée pendant qu'on joue
+            function toggleIn(arr, k, on) { var i = arr.indexOf(k); if (on && i === -1) arr.push(k); if (!on && i !== -1) arr.splice(i, 1); }
+            function group(pane, id, title, keys, field, build, closed) {
+                var c = cfg();
+                diceGroup(pane, harmDiceUi, id, title, keys, function (k) { return c[field].indexOf(k) !== -1; }, function (on) { edit(function (cc) { keys.forEach(function (k) { toggleIn(cc[field], k, on); }); }); }, build, closed);
+            }
+            function box(field, k, label, sub, title) { return diceOpt(label, cfg()[field].indexOf(k) !== -1, function () { edit(function (cc) { toggleIn(cc[field], k, cc[field].indexOf(k) === -1); }); }, { k: field + "-" + k, sub: sub, title: title }); }
+            function die(id, label, count, build, dflt) {
+                return { id: id, name: harmDie(id).name, label: label, off: harmDie(id).off, count: count, bad: function (c) { return !harmFaces(c, id).length; }, isOn: function (c) { return c.on[id]; },
+                    toggle: function (on) { edit(function (c) { c.on[id] = on; if (on && !harmFaces(c, id).length) c[id] = dflt(c); }); }, build: build };
+            }
+            var par = diceSecHead("Ce que le dé tire", f.views.set, "dice-pars");
+            painters.push(diceParTabs(par.box, harmDiceUi, [
+                die("key", "Tirer une tonalité", function (c) { return harmFaces(c, "key").length + " sur 12"; }, function (pane, c) { diceKeyPad(pane, c.key, function (k) { edit(function (cc) { cc.key = k; }, true); }); }, function (c) { return c.key.map(function () { return true; }); }),
+                die("prog", "Tirer une progression", function (c) { return c.prog.length + " choix"; }, function (pane) {
+                    HARM_LEVELS.forEach(function (lv) {
+                        var ps = HARM_LIBRARY.filter(function (p) { return p.level === lv.n; });
+                        group(pane, "p-" + lv.n, "Niveau " + lv.n + " · " + lv.name, ps.map(function (p) { return p.id; }), "prog", function (id) { var p = harmProgById(id); return box("prog", id, p.name, p.style); });
+                    });
+                    var mine = harmUserProgs();
+                    if (mine.length) group(pane, "p-mine", "Mes progressions", mine.map(function (p) { return p.id; }), "prog", function (id) { return box("prog", id, harmProgById(id).name || "Sans nom"); });
+                }, function () { return harmLevelCfg(1, "bass").prog; }),
+                die("chord", "Tirer le type d'accords", function (c) { return c.chord.length === 1 ? harmChordFaceLabel(c.chord[0]).toLowerCase() : c.chord.length + " choix"; }, function (pane) {
+                    var g = diceEl("div", "dice-grid"); HARM_CHORD_FACES.forEach(function (x) { g.appendChild(box("chord", x[0], x[1], x[2])); }); pane.appendChild(g);
+                }, function () { return ["triad"]; }),
+                die("cons", "Tirer une consigne de jeu", function (c) { return c.cons.length + " choix"; }, function (pane, c) {
+                    var seg = diceEl("div", "dice-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Consignes pour");
+                    [["bass", "Basse"], ["guitar", "Guitare"], ["piano", "Piano"]].forEach(function (x) {
+                        var b = diceBtn(c.inst === x[0] ? "on" : "", x[1], "Consignes pour cet instrument", function () {
+                            edit(function (cc) { cc.inst = x[0]; cc.cons = cc.level ? harmConsFor(x[0], cc.level).map(function (y) { return y.id; }) : cc.preset ? harmBuiltinCfg(cc.preset, x[0], cc.key).cons : cc.cons.filter(function (id) { return harmConsById(id).inst.indexOf(x[0]) !== -1; }); }, true);
+                        });
+                        b.setAttribute("aria-pressed", c.inst === x[0] ? "true" : "false"); b.dataset.k = "inst-" + x[0]; seg.appendChild(b);
+                    });
+                    pane.appendChild(seg);
+                    var list = harmConsFor(c.inst, null);
+                    HARM_CONS_FAMILIES.forEach(function (fm) {
+                        var items = list.filter(function (x) { return x.fam === fm[0]; });
+                        if (items.length) group(pane, "k-" + fm[0], fm[1], items.map(function (x) { return x.id; }), "cons", function (id) { var x = harmConsById(id); return box("cons", id, x.name, "dès le niveau " + x.min + (x.only ? " · avec les gammes harmonisées" : ""), x.text); }, true);
+                    });
+                }, function (c) { return harmConsFor(c.inst, 1).map(function (x) { return x.id; }); }),
+                { id: "aid", name: "Aide", count: function (c) { return HARM_AID_SHORT[c.aid]; }, build: function (pane, c) {
+                    pane.appendChild(diceEl("div", "dice-hint", "Ce que l'outil Harmonie montre pendant que tu joues le tirage :"));
+                    var g = diceEl("div", "dice-grid"); HARM_AIDS.forEach(function (a) { g.appendChild(diceOpt(a[1], c.aid === a[0], function () { edit(function (cc) { cc.aid = a[0]; }); }, { k: "aid-" + a[0], radio: true })); }); pane.appendChild(g);
+                } }
+            ], cfg, f.body));
+            if (ctx.onRemove) f.views.set.appendChild(diceBtn("dice-remove", ctx.removeLabel || "Retirer le dé", null, function () { close(); ctx.onRemove(); }));
+
+            var unKey = diceEscape(close);
+            repaint(); paintHist(); f.showView(ctx.view || "draw");
+            return function () { unKey(); if (harmDiceWin === win) harmDiceWin = null; };
         }, { floating: true });
         harmDiceWin = win;
         return win;
@@ -19406,10 +19248,9 @@
     var gsRunSession = null, gsRunStepIndex = 0;
     // Dé d'un pas de session : celui de l'exercice (ex.dice, voir diceHolderCfg), sinon l'ancien réglage propre au pas (step.dice). L'historique
     // et le tirage en cours restent en mémoire (ils n'ont pas à s'écrire dans la session à chaque tirage).
-    var gsDiceMem = {};     // id de pas -> { history, recent }
-    var gsDiceDrawn = {};   // id de pas -> tirage du guidage en cours
-    var gsHarmMem = {}, gsHarmDrawn = {}; // même chose pour le dé d'harmonie
-    function gsHarmMemFor(step) { return gsHarmMem[step.id] || (gsHarmMem[step.id] = harmNewMem()); }
+    // Depuis la v308, la session et la fiche partagent le tirage de l'exercice (exDiceDrawn, exHarmDrawn). Ces deux tables ne servent plus qu'aux anciens pas qui ont
+    // leur propre dé (step.dice) : id de pas -> tirage, id de pas -> { history }.
+    var gsDiceMem = {}, gsDiceDrawn = {};
     function gsDiceMemFor(step) { return gsDiceMem[step.id] || (gsDiceMem[step.id] = diceNewMem()); }
     function gsNewStep(ex, extra) {
         var st = { id: uid(), exerciseId: ex.id, minutes: gsDefaultMinutes(ex) };
@@ -19428,6 +19269,7 @@
     var exDrawnStore = (function () {
         var o = {}; try { o = JSON.parse(localStorage.getItem(EX_DRAWN_KEY)) || {}; } catch (e) {}
         function clean(m) { var out = {}; if (m && typeof m === "object") Object.keys(m).forEach(function (id) { if (m[id] && typeof m[id] === "object" && !Array.isArray(m[id])) out[id] = m[id]; }); return out; }
+        Object.keys(o.d || {}).forEach(function (id) { diceFixPick(o.d[id]); });
         return { d: clean(o.d), h: clean(o.h) };
     })();
     var exDiceDrawn = exDrawnStore.d; // id d'exercice -> dernier tirage
@@ -19443,11 +19285,12 @@
         o = o || {};
         var holderOf = o.step ? function () { return o.step.dice; } : function () { return ex.dice; };
         if (!holderOf()) return null;
-        var w = openDiceWindow({ kind: "holder", title: "Dé de gammes · " + (ex ? ex.title : "exercice"), ex: o.step ? null : ex,
+        var keepPick = o.onPick || function (pick) { exDrawnSet(exDiceDrawn, ex.id, pick); if (onChange) onChange(); };
+        var w = openDiceWindow({ kind: "holder", view: o.view, title: "Dé de gammes · " + (ex ? ex.title : "exercice"), ex: o.step ? null : ex,
             get: holderOf,
             set: function (h) { if (o.step) { if (h) o.step.dice = h; else delete o.step.dice; } else { if (h) ex.dice = h; else delete ex.dice; } },
             persist: function () { if (!o.step && ex) { touchExercise(ex); saveSoon(); } if (o.persist) o.persist(); if (onChange) onChange(); },
-            mem: o.mem || exDiceMemFor(ex), onPick: o.onPick || function (pick) { exDrawnSet(exDiceDrawn, ex.id, pick); if (onChange) onChange(); },
+            mem: o.mem || exDiceMemFor(ex), onPick: keepPick, onKeep: keepPick,
             current: o.current || function () { return exDiceDrawn[ex.id] || null; }, onView: showScaleInViewer,
             onRemove: function () {
                 if (o.step) delete o.step.dice; else { delete ex.dice; exDrawnSet(exDiceDrawn, ex.id, null); touchExercise(ex); saveSoon(); }
@@ -19464,11 +19307,12 @@
     function openExerciseHarmWindow(ex, onChange, o) {
         o = o || {};
         if (!ex || !ex.harm) return null;
-        return openHarmDiceWindow({ title: "Dé d'harmonie · " + ex.title, fam: harmFamilyNow(),
+        var keepPick = function (pick) { exDrawnSet(exHarmDrawn, ex.id, pick); if (onChange) onChange(); };
+        return openHarmDiceWindow({ title: "Dé d'harmonie · " + ex.title, fam: harmFamilyNow(), view: o.view,
             get: function () { return ex.harm.cfg; }, set: function (c) { ex.harm.cfg = c; },
             persist: function () { touchExercise(ex); saveSoon(); if (onChange) onChange(); },
-            mem: o.mem || exHarmMemFor(ex), onPick: o.onPick || function (pick) { exDrawnSet(exHarmDrawn, ex.id, pick); if (onChange) onChange(); },
-            current: o.current || function () { return exHarmDrawn[ex.id] || null; },
+            mem: exHarmMemFor(ex), onPick: keepPick, onKeep: keepPick,
+            current: function () { return exHarmDrawn[ex.id] || null; },
             onOpen: function (pick) { openHarmonyPanel({ pick: pick, title: ex.title }); },
             onRemove: function () { delete ex.harm; exDrawnSet(exHarmDrawn, ex.id, null); touchExercise(ex); saveSoon(); if (onChange) onChange(); }, removeLabel: "Retirer le dé de cet exercice" });
     }
@@ -19498,37 +19342,37 @@
                 lab.setAttribute("aria-label", lab.title);
                 sum.hidden = go.hidden = res.hidden = false;
                 ex.harm.cfg = harmNormCfg(ex.harm.cfg, harmFamilyNow());
-                sum.title = "Régler le dé d'harmonie de cet exercice (" + harmCfgLabel(ex.harm.cfg) + ")"; sum.setAttribute("aria-label", "Régler le dé d'harmonie");
+                sum.title = "Choisir ce que le dé tire (" + harmCfgLabel(ex.harm.cfg) + ")"; sum.setAttribute("aria-label", "Régler le dé d'harmonie");
                 var hp = exHarmDrawn[ex.id];
-                res.textContent = hp ? harmPickText(hp) : ""; res.title = hp ? "Voir dans l'outil Harmonie (grille, lecteur, diagramme)" : "";
+                dicePaintLine(res, harmPickLines(hp), hp); res.title = hp ? "Voir dans l'outil Harmonie (grille, lecteur, diagramme)" : "";
                 return;
             }
             var on = !!(ex.dice && typeof ex.dice === "object");
             lab.classList.toggle("dice-ex-on", on); lab.setAttribute("aria-pressed", on ? "true" : "false");
-            lab.title = on ? "Un dé tire au sort ce qu'il faut travailler (tonalité, gamme, mode, nombre de notes) : repris dans chaque session qui contient cet exercice — cliquer pour le retirer" : "Allumer un dé pour tirer au sort ce qu'il faut travailler (et régler les dés dès maintenant)";
+            lab.title = on ? "Un dé tire au sort ce qu'il faut travailler (tonalité, gamme ou mode, notes à jouer) : repris dans chaque session qui contient cet exercice — cliquer pour le retirer" : "Allumer un dé pour tirer au sort ce qu'il faut travailler (et régler les dés dès maintenant)";
             lab.setAttribute("aria-label", lab.title);
             sum.hidden = go.hidden = !on;
             res.hidden = !on;
             if (!on) return;
             var p = diceHolderPreset(ex.dice);
-            sum.title = "Régler le dé (" + (p ? "préréglage « " + p.name + " » : " : "") + diceSummary(diceHolderCfg(ex.dice)) + ")"; sum.setAttribute("aria-label", "Régler le dé de cet exercice");
+            sum.title = "Choisir ce que le dé tire (" + (p ? "préréglage « " + p.name + " » : " : "") + diceSummary(diceHolderCfg(ex.dice)) + ")"; sum.setAttribute("aria-label", "Régler le dé de cet exercice");
             var pick = exDiceDrawn[ex.id];
-            res.textContent = pick ? dicePickText(pick) : "";
-            res.title = pick && diceViewLines(pick).length ? (diceViewLines(pick).length > 1 ? "Voir sur le manche : la gamme ou le mode (au choix)" : "Voir sur le manche") : "";
+            dicePaintLine(res, dicePickLines(pick), pick);
+            res.title = dicePickView(pick) ? "Voir sur le manche" : "";
         }
         lab.addEventListener("click", function () {
             if (!ex.harm && !ex.dice) { // éteint : on l'allume, après avoir demandé lequel
-                dlgChoice({ title: "Quel dé pour « " + ex.title + " » ?", message: "Un exercice a l'un ou l'autre. Le dé de gammes tire une gamme ou un mode ; le dé d'harmonie tire une progression, une tonalité et une consigne de jeu.",
+                dlgChoice({ title: "Quel dé pour « " + ex.title + " » ?", message: "Un exercice a l'un ou l'autre. Le dé de gammes tire une tonalité et une gamme (ou un mode) ; le dé d'harmonie tire une progression, une tonalité et une consigne de jeu.",
                     buttons: [
-                        { label: "Dé de gammes", kind: "primary", onClick: function () { ex.dice = diceNewHolder(); touchExercise(ex); saveSoon(); paint(); openExerciseDiceWindow(ex, paint); } },
-                        { label: "Dé d'harmonie", kind: "primary", onClick: function () { ex.harm = { cfg: harmLevelCfg(1, harmFamilyNow()) }; touchExercise(ex); saveSoon(); paint(); openExerciseHarmWindow(ex, paint); } }] },
+                        { label: "Dé de gammes", kind: "primary", onClick: function () { ex.dice = diceNewHolder(); touchExercise(ex); saveSoon(); paint(); openExerciseDiceWindow(ex, paint, { view: "set" }); } },
+                        { label: "Dé d'harmonie", kind: "primary", onClick: function () { ex.harm = { cfg: harmLevelCfg(1, harmFamilyNow()) }; touchExercise(ex); saveSoon(); paint(); openExerciseHarmWindow(ex, paint, { view: "set" }); } }] },
                     function () { paint(); });
                 return;
             }
             // Allumé : un clic de travers retirait le dé et son réglage (v268 : on demande confirmation ; « Annuler » reste proposé ensuite).
             var isHarm = !!ex.harm;
             dlgConfirm({ title: isHarm ? "Retirer le dé d'harmonie ?" : "Retirer le dé de tirage au sort ?",
-                message: "« " + ex.title + " » — le dé et son réglage seront retirés de cet exercice (et de ses sessions).",
+                message: "« " + ex.title + " » — le dé et ses choix seront retirés de cet exercice (et de ses sessions).",
                 confirmLabel: "Retirer", danger: true }, function () {
                 if (isHarm) {
                     var oldH = ex.harm;
@@ -19547,21 +19391,22 @@
                 paint();
             });
         });
-        sum.addEventListener("click", function () { if (ex.harm) openExerciseHarmWindow(ex, paint); else openExerciseDiceWindow(ex, paint); });
+        sum.addEventListener("click", function () { if (ex.harm) openExerciseHarmWindow(ex, paint, { view: "set" }); else openExerciseDiceWindow(ex, paint, { view: "set" }); }); // l'engrenage ouvre directement « Choix »
         go.addEventListener("click", function () {
             if (ex.harm) {
-                var hp = harmDraw(ex.harm.cfg, exHarmMemFor(ex));
-                if (!hp) { showToast("Le dé d'harmonie n'a rien à tirer : ouvre son réglage.", 4500); return; }
+                var hp = harmDraw(ex.harm.cfg, exHarmMemFor(ex), exHarmDrawn[ex.id]);
+                if (!hp) { showToast("Le dé d'harmonie n'a rien à tirer : ouvre ses choix (engrenage).", 4500); return; }
                 exDrawnSet(exHarmDrawn, ex.id, hp); paint(); return;
             }
             if (!ex.dice) return;
-            var pick = diceDraw(diceHolderCfg(ex.dice), exDiceMemFor(ex));
-            if (!pick) { showToast("Le dé n'a rien à tirer : allume un dé et coche au moins un choix (bouton du réglage).", 4500); return; }
+            var pick = diceDraw(diceHolderCfg(ex.dice), exDiceMemFor(ex), exDiceDrawn[ex.id]);
+            if (!pick) { showToast("Le dé n'a rien à tirer : ouvre ses choix (engrenage).", 4500); return; }
             exDrawnSet(exDiceDrawn, ex.id, pick); paint();
         });
         res.addEventListener("click", function () {
             if (ex.harm) { if (exHarmDrawn[ex.id]) openHarmonyPanel({ pick: exHarmDrawn[ex.id], title: ex.title }); return; }
-            diceChooseView(exDiceDrawn[ex.id], res, function (l) { exDiceMemFor(ex).viewDie = l.die; showScaleInViewer(l.view); });
+            var v = dicePickView(exDiceDrawn[ex.id]);
+            if (v) showScaleInViewer(v);
         });
         paint();
         // Dé allumé, réglé ou retiré sur une copie liée : cette ligne se met à jour tout de suite (FI-01)
@@ -22212,7 +22057,7 @@
                 }
                 refreshDiceBtn();
                 diceBtn.addEventListener("click", function () {
-                    if (found && found.ex.harm) { openExerciseHarmWindow(found.ex, function () { refreshDiceBtn(); refreshDirty(); }, { mem: gsHarmMemFor(step) }); return; }
+                    if (found && found.ex.harm) { openExerciseHarmWindow(found.ex, function () { refreshDiceBtn(); refreshDirty(); }, { view: "set" }); return; }
                     var sd = gsStepDice(step, found ? found.ex : null);
                     if (!sd && found) { // pas encore de dé : il se règle sur l'exercice (donc aussi pour ses autres sessions) et on propose de le régler tout de suite
                         found.ex.dice = diceNewHolder(); touchExercise(found.ex); saveSoon();
@@ -22220,7 +22065,7 @@
                     } else if (!sd) { step.dice = diceNewHolder(); sd = gsStepDice(step, null); }
                     refreshDiceBtn(); refreshDirty();
                     openExerciseDiceWindow(found ? found.ex : null, function () { refreshDiceBtn(); refreshDirty(); },
-                        { step: sd.own ? step : null, mem: gsDiceMemFor(step), onPick: function () {}, current: function () { return null; } });
+                        sd.own ? { view: "set", step: step, mem: gsDiceMemFor(step), onPick: function () {}, current: function () { return null; } } : { view: "set" });
                 });
                 tempoSlot.appendChild(diceBtn);
                 if (found) tempoSlot.appendChild(buildTempoGoalToggle(found.ex, true));
@@ -22936,7 +22781,7 @@
         gsLiveArchiveStale(); // la trace d'une session interrompue, laissée en attente, ne doit pas être écrasée par celle-ci
         gsRunSession = session;
         gsRunStepIndex = 0;
-        gsDiceDrawn = {}; gsDiceMem = {}; gsHarmDrawn = {}; gsHarmMem = {};
+        gsDiceDrawn = {}; gsDiceMem = {};
         gsRunSpent = {}; gsRunBpm = {}; gsRunCurrentStepId = null; gsRunStartedAt = Date.now();
         gsTrackBpm(true);
         gsTotalMs = 0; gsTotalStartTs = null;
@@ -27107,28 +26952,29 @@
             diceGo.title = "Tirer au sort la gamme à travailler";
             diceGo.setAttribute("aria-label", diceGo.title);
             timerRow.appendChild(diceGo);
+            // Le tirage de l'exercice est le même ici et dans sa fiche ; un ancien pas qui a son propre dé garde le sien.
+            var dOwn = sdice.own, dEx = found ? found.ex : null;
+            var dPick = function () { return (dOwn ? gsDiceDrawn[step.id] : exDiceDrawn[dEx.id]) || null; };
+            var dSet = function (pick) { if (dOwn) gsDiceDrawn[step.id] = pick; else exDrawnSet(exDiceDrawn, dEx.id, pick); refreshDiceLine(); };
+            var dMem = dOwn ? gsDiceMemFor(step) : exDiceMemFor(dEx);
             var refreshDiceLine = function () {
                 diceLine.innerHTML = "";
-                var pick = gsDiceDrawn[step.id], lines = dicePickLines(pick);
-                var main = document.createElement("span");
+                var pick = dPick(), lines = dicePickLines(pick), main = document.createElement("span");
                 if (lines.length) {
                     main.className = "gs-run-dice-result";
-                    main.textContent = dicePickText(pick);
+                    dicePaintLine(main, lines, pick);
                     diceLine.appendChild(main);
-                    var withNotes = lines.filter(function (l) { return l.die === "notes" && l.notes; })[0] || lines.filter(function (l) { return l.notes; })[0];
+                    var withNotes = lines.filter(function (l) { return l.id === "notes" && l.notes; })[0] || lines.filter(function (l) { return l.notes; })[0];
                     if (withNotes) {
                         var nt = document.createElement("span");
                         nt.className = "gs-run-dice-notes";
                         nt.textContent = withNotes.label + " : " + withNotes.notes;
                         diceLine.appendChild(nt);
                     }
-                    var nView = diceViewLines(pick).length;
-                    if (nView) {
+                    if (dicePickView(pick)) {
                         var viewBtn = document.createElement("button");
-                        viewBtn.type = "button"; viewBtn.className = "btn-ghost gs-run-dice-mini"; viewBtn.textContent = nView > 1 ? "Voir sur le manche ▾" : "Voir sur le manche";
-                        viewBtn.addEventListener("click", function () {
-                            diceChooseView(pick, viewBtn, function (l) { gsDiceMemFor(step).viewDie = l.die; showScaleInViewer(l.view); });
-                        });
+                        viewBtn.type = "button"; viewBtn.className = "btn-ghost gs-run-dice-mini"; viewBtn.textContent = "Voir sur le manche";
+                        viewBtn.addEventListener("click", function () { showScaleInViewer(dicePickView(pick)); });
                         diceLine.appendChild(viewBtn);
                     }
                 } else {
@@ -27137,23 +26983,22 @@
                     diceLine.appendChild(main);
                 }
                 var cfgBtn = document.createElement("button");
-                cfgBtn.type = "button"; cfgBtn.className = "btn-ghost gs-run-dice-mini gs-run-dice-cfg"; cfgBtn.textContent = "Réglages du dé";
+                cfgBtn.type = "button"; cfgBtn.className = "btn-ghost gs-run-dice-mini gs-run-dice-cfg"; cfgBtn.textContent = "Choix du dé";
                 cfgBtn.addEventListener("click", openDiceCfg);
                 diceLine.appendChild(cfgBtn);
             };
             var openDiceCfg = function () {
-                openExerciseDiceWindow(found ? found.ex : null, function () {
-                    if (!gsStepDice(step, found ? found.ex : null)) { delete gsDiceDrawn[step.id]; save(); render(); return; } // dé retiré
+                var o = { view: "set", persist: function () { save(); } };
+                if (dOwn) { o.step = step; o.mem = dMem; o.onPick = dSet; o.current = dPick; }
+                openExerciseDiceWindow(dEx, function () {
+                    if (!gsStepDice(step, dEx)) { delete gsDiceDrawn[step.id]; save(); render(); return; } // dé retiré
                     refreshDiceLine();
-                }, { step: sdice.own ? step : null, mem: gsDiceMemFor(step), persist: function () { save(); },
-                    onPick: function (pick) { gsDiceDrawn[step.id] = pick; refreshDiceLine(); },
-                    current: function () { return gsDiceDrawn[step.id] || null; } });
+                }, o);
             };
             diceGo.addEventListener("click", function () {
-                var pick = diceDraw(diceHolderCfg(sdice.holder), gsDiceMemFor(step));
-                if (!pick) { showToast("Le dé n'a rien à tirer : ouvre « Réglages du dé ».", 4500); return; }
-                gsDiceDrawn[step.id] = pick;
-                refreshDiceLine();
+                var pick = diceDraw(diceHolderCfg(sdice.holder), dMem, dPick());
+                if (!pick) { showToast("Le dé n'a rien à tirer : ouvre « Choix du dé ».", 4500); return; }
+                dSet(pick);
             });
             refreshDiceLine();
             colMain.appendChild(diceLine);
@@ -27167,10 +27012,10 @@
             timerRow.appendChild(hGo);
             var refreshHarmLine = function () {
                 hLine.innerHTML = "";
-                var pick = gsHarmDrawn[step.id];
+                var pick = exHarmDrawn[hx.id];
                 var main = document.createElement("span");
                 if (pick) {
-                    main.className = "gs-run-dice-result"; main.textContent = harmPickText(pick); hLine.appendChild(main);
+                    main.className = "gs-run-dice-result"; dicePaintLine(main, harmPickLines(pick), pick); hLine.appendChild(main);
                     var c = pick.cons ? harmConsById(pick.cons) : null;
                     if (c) { var nt = document.createElement("span"); nt.className = "gs-run-dice-notes"; nt.textContent = c.text; hLine.appendChild(nt); }
                     var op = document.createElement("button");
@@ -27179,17 +27024,16 @@
                     hLine.appendChild(op);
                 } else { main.className = "gs-run-dice-empty"; main.textContent = "À tirer au sort : " + harmCfgLabel(harmNormCfg(hx.harm.cfg, harmFamilyNow())); hLine.appendChild(main); }
                 var cf = document.createElement("button");
-                cf.type = "button"; cf.className = "btn-ghost gs-run-dice-mini gs-run-dice-cfg"; cf.textContent = "Réglages du dé";
+                cf.type = "button"; cf.className = "btn-ghost gs-run-dice-mini gs-run-dice-cfg"; cf.textContent = "Choix du dé";
                 cf.addEventListener("click", function () {
-                    openExerciseHarmWindow(hx, function () { if (!hx.harm) { delete gsHarmDrawn[step.id]; save(); render(); return; } refreshHarmLine(); },
-                        { mem: gsHarmMemFor(step), onPick: function (pk) { gsHarmDrawn[step.id] = pk; refreshHarmLine(); }, current: function () { return gsHarmDrawn[step.id] || null; } });
+                    openExerciseHarmWindow(hx, function () { if (!hx.harm) { save(); render(); return; } refreshHarmLine(); }, { view: "set" });
                 });
                 hLine.appendChild(cf);
             };
             hGo.addEventListener("click", function () {
-                var pk = harmDraw(harmNormCfg(hx.harm.cfg, harmFamilyNow()), gsHarmMemFor(step));
-                if (!pk) { showToast("Le dé d'harmonie n'a rien à tirer : ouvre « Réglages du dé ».", 4500); return; }
-                gsHarmDrawn[step.id] = pk; refreshHarmLine();
+                var pk = harmDraw(harmNormCfg(hx.harm.cfg, harmFamilyNow()), exHarmMemFor(hx), exHarmDrawn[hx.id]);
+                if (!pk) { showToast("Le dé d'harmonie n'a rien à tirer : ouvre « Choix du dé ».", 4500); return; }
+                exDrawnSet(exHarmDrawn, hx.id, pk); refreshHarmLine();
             });
             refreshHarmLine();
             colMain.appendChild(hLine);
@@ -27346,7 +27190,7 @@
                 if (found) { found.ex.dice = diceNewHolder(); touchExercise(found.ex); } else step.dice = diceNewHolder(); // réglé sur l'exercice : repris dans ses autres sessions
                 save();
                 render();
-                showToast("Dé ajouté : un clic sur le dé fait un tirage, « Réglages du dé » choisit les dés et les préréglages.", 5000);
+                showToast("Dé ajouté : un clic sur le dé fait un tirage, « Choix du dé » règle ce qu'il tire.", 5000);
             });
             toolsRow.appendChild(addDiceBtn);
         }

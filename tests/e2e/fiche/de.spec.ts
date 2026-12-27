@@ -1,6 +1,6 @@
 // MODULE « fiche » — DÉ DE L'EXERCICE : l'allumer (choix « Dé de gammes » / « Dé d'harmonie »), le régler, « Tirer », le retirer (avec confirmation).
-// Observé en boîte noire (playwright-cli, 24/11/2026) : le bouton dé de la barre d'outils demande « Quel dé pour « X » ? » ; le choix ouvre la fenêtre du dé (onglets Tirage / Réglages /
-// Préréglages) ; une fois allumé, la ligne montre le dé (pressé), « Régler le dé… » et « Tirer » + le résultat (« C · Pentatonique mineure ») ; le résultat n'est pas gardé au rechargement ;
+// Observé en boîte noire (playwright-cli, 24/11/2026) : le bouton dé de la barre d'outils demande « Quel dé pour « X » ? » ; le choix ouvre la fenêtre du dé sur l'onglet « Choix » (v308 : deux onglets, Tirage /
+// Choix) ; une fois allumé, la ligne montre le dé (pressé), « Régler le dé… » et « Tirer » + le résultat (« C · Pentatonique mineure ») ; le résultat est retrouvé au rechargement (v307) ;
 // cliquer le dé allumé demande confirmation avant de le retirer. Tirage sans remise, préréglages, aides : module `outils` ; détails de la ligne du dé : banc `ligne_de` (PLAN § 7).
 import { test, expect } from '../support/fixtures';
 import { boutonDe, boutonTirer, etatFiche, exo, fiche, resultatDe, ouvrirTechnique } from './aide-fiche';
@@ -63,15 +63,12 @@ test.describe('Fiche : dé de l\'exercice @fiche', () => {
     const f = fiche(page, 'Gamme');
     await reglerDe(f).click();
     await expect(fenetreDe(page, 'Dé de gammes · Gamme')).toBeVisible();
-    await page.getByRole('tab', { name: 'Réglages', exact: true }).click();
-    await page.getByRole('button', { name: /^Tonalités possibles/ }).click();
-    const tonalites = page.getByRole('dialog', { name: 'Tonalités possibles' });
-    await expect(tonalites).toBeVisible();
+    // l'engrenage ouvre directement « Choix »
+    await expect(page.getByRole('tab', { name: 'Choix', exact: true })).toHaveAttribute('aria-selected', 'true');
+    const tonalites = page.locator('.dice-par-pane');
     await tonalites.getByRole('button', { name: 'Aucune' }).click();
     await tonalites.getByRole('button', { name: 'C', exact: true }).click();
-    await tonalites.getByRole('button', { name: 'OK' }).click();
-    await expect(tonalites).toBeHidden();
-    await expect(page.getByRole('button', { name: /^Tonalités possibles/ })).toContainText('1 sur 12');
+    await expect(page.getByRole('tab', { name: /^Tonalité/ })).toContainText('1 sur 12');
     await fermerFenetre(page);
     await expect.poll(async () => (await exo(page, 'Gamme')).dice.cfg.key.filter(Boolean).length).toBe(1);
 
