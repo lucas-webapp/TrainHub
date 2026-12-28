@@ -409,14 +409,7 @@ button.ex-collapse-all:hover { background: color-mix(in srgb, var(--chapter-acce
     padding: calc(6px * var(--density-scale, 1)) 10px; /* cadre un peu moins haut (était 8 px) : on gagne 2 × 2 px par barre… */
     margin-bottom: var(--ex-gap, 2px); /* …et un petit écart entre les barres : elles ne se touchent plus (1 px serré / 2 px confortable / 3 px aéré) */
 }
-/* L'exercice déplié se distingue de ceux repliés en dessous (même fond sinon, facile à confondre) :
-   liseré + fond légèrement teintés de la couleur du chapitre courant. */
-.exercise:not(.collapsed) {
-    border-color: color-mix(in srgb, var(--chapter-accent) 55%, var(--border));
-    /* v290 : repère net d'un exercice / morceau OUVERT : barre d'accent de 4 px sur le côté (dessinée dans le fond : aucun décalage de la mise en page) + fond un peu plus teinté */
-    background: linear-gradient(var(--chapter-accent), var(--chapter-accent)) left / 4px 100% no-repeat, color-mix(in srgb, var(--chapter-accent) 10%, var(--card-bg-2));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--chapter-accent) 25%, transparent);
-}
+/* Fiche ouverte : encadré, bandeau de titre et fond aux couleurs du chapitre : voir « Fiche ouverte (v312) » plus bas, après les halos. */
 .exercise-row {
     display: flex;
     align-items: center;
@@ -3209,8 +3202,8 @@ button.settings-action { display: flex; align-items: center; justify-content: sp
    Halos de couleur (tous les thèmes, avec ou sans l'effet verre) : dossiers, favoris/archivés, sous-dossier sélectionné,
    cartes de sous-dossiers, exercice déplié. Seule la couleur change (--hc) ; la forme est identique partout.
    LISERÉ (trait de couleur opaque, à gauche) : dossiers principaux + favoris + archivés 1,5 px (ombre interne : net sur tous les
-   écrans) ; sous-dossiers (barre latérale : ombre interne ; cartes de la vue principale : bordure) 1 px ; exercice déplié 1 px
-   (bordure). HALO : lueur douce de 13 px (--g-gw) qui épouse le liseré, portée par un seul élément transparent (::before) : une
+   écrans) ; sous-dossiers (barre latérale : ombre interne ; cartes de la vue principale : bordure) 1 px ; fiche ouverte : cadre
+   complet de 2 px (v312). HALO : lueur douce de 13 px (--g-gw) qui épouse le liseré, portée par un seul élément transparent (::before) : une
    bande droite le long du bord gauche + un quart d'anneau autour de chaque angle arrondi (rayon --g-r de la barre), de même profil
    d'intensité. Le halo s'estompe progressivement dans l'arrondi (masque horizontal) et s'éteint à la fin de l'arc, comme le liseré.
    Il ne suit pas la barre sur sa longueur. Trois profils (data-halo) : « diffus » (défaut), « net » (plus court, plus intense),
@@ -3267,15 +3260,36 @@ html[data-halo="off"] { --g-gp: 0%; --g-a3: 0%; }
 .tree-row-fixed.virtual-archived { --hc: var(--c-grey); --g-contour: inset 1.5px 0 0 0 var(--hc); }
 /* la classe .virtual-* sert aussi aux puces de chapitre et teinte le conteneur du nœud (rectangle carré derrière la barre arrondie) */
 .tree-node:is(.virtual-favorites, .virtual-stats, .virtual-archived) { background: none; }
-/* cartes de sous-dossiers et exercice déplié : le liseré de 1 px est la bordure gauche d'origine, colorée */
+/* cartes de sous-dossiers : le liseré de 1 px est la bordure gauche d'origine, colorée */
 .folder-row { --hc: var(--chapter-accent); --g-r: 8px; --g-bl: -1px; --g-bt: 1px; /* --g-bt : le halo se positionne depuis l'intérieur de la bordure de 1 px */ border-left-color: var(--chapter-accent); }
-.exercise:not(.collapsed) { --hc: var(--chapter-accent); --g-r: 10px; --g-bl: -1px; --g-bt: 1px; border-color: var(--border); border-left-color: var(--chapter-accent); }
+
+/* ---- Fiche ouverte (v312) : exercice ou morceau déplié. Elle ne doit jamais se confondre avec une ligne fermée, même quand celle-ci montre sa note : cadre complet de 2 px,
+   titre dans un bandeau teinté, fond teinté, et un peu d'air au-dessus et en dessous. Vaut pour TOUS les thèmes, verre compris (n'y redéfinir ni le fond ni le cadre). Le 2e pixel du
+   cadre est une ombre : rien ne se décale en largeur. --ex-tone (traits) = couleur du chapitre, foncée en thème clair (un pastel s'y perdrait). ---- */
+.exercise:not(.collapsed) {
+    --ex-tone: var(--chapter-accent); --ex-chip: var(--bg);
+    --ex-frame: color-mix(in srgb, var(--ex-tone) 80%, transparent);
+    --hc: var(--chapter-accent); --g-r: 11px; --g-bl: -2px; --g-bt: 2px; --g-contour: 0 0 0 1px var(--ex-frame);
+    border-color: var(--ex-frame);
+    background: linear-gradient(color-mix(in srgb, var(--chapter-accent) 9%, transparent), color-mix(in srgb, var(--chapter-accent) 9%, transparent)), var(--card-bg-2);
+    margin-block: 5px calc(5px + var(--ex-gap, 2px)); /* juste assez d'air pour détacher le cadre : le titre qu'on vient de toucher reste sous le doigt */
+}
+html[data-theme="light"] .exercise:not(.collapsed) { --ex-tone: color-mix(in srgb, var(--chapter-accent) 72%, #000); --ex-chip: #fff; }
+.exercise:not(.collapsed) > .exercise-row {
+    margin: calc(-6px * var(--density-scale, 1)) -10px 0; padding: calc(6px * var(--density-scale, 1)) 10px;
+    border-radius: 9px 9px 0 0; background: color-mix(in srgb, var(--chapter-accent) 20%, transparent);
+    --text-muted: var(--text-dim); --border: color-mix(in srgb, var(--ex-tone) 45%, transparent); /* poignée, pastilles et boutons restent lisibles sur la teinte */
+}
+/* pastilles du bandeau (« En cours », tempo) : posées sur un fond neutre (--ex-chip), sinon leur vert se perd dans la teinte du chapitre */
+.exercise:not(.collapsed) > .exercise-row :is(button.ex-wip-chip, button.tempo-chip) { background: color-mix(in srgb, currentColor 8%, color-mix(in srgb, var(--ex-chip) 82%, transparent)); }
+.exercise.selected:not(.collapsed) > .exercise-row { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.exercise:not(.collapsed) > .exercise-details { margin: 0 -10px; padding: 10px 10px 2px; border-top: 1px solid color-mix(in srgb, var(--ex-tone) 45%, transparent); }
 
 /* ============================================================
    Effet verre (option, par appareil) — html[data-glass="1"]
    Tout est réglé ici : variables (surfaces translucides, bords clairs, accents), fond « aurore », flou sur les grandes
    surfaces (barre du haut, arborescence, fenêtres, menus ; jamais sur chaque ligne), contour de couleur + halo sur les
-   noms de dossier et le bord gauche de l'exercice déplié (jamais sur les notes), cadres plus compacts (la densité des
+   noms de dossier et la fiche ouverte (jamais sur les notes), cadres plus compacts (la densité des
    Paramètres continue de s'appliquer par-dessus). Sans effet quand l'attribut est absent. Flou : 24 px, fixe.
    ============================================================ */
 html[data-glass="1"] { --glass-blur: 24px; }
@@ -3383,9 +3397,6 @@ html[data-glass="1"] .tree-row-d0 {
 }
 html[data-glass="1"] .tree-row-d0:hover { --tint: 10%; }
 html[data-glass="1"] .tree-row-d0.selected { --tint: 15%; }
-html[data-glass="1"] .exercise:not(.collapsed) {
-    background: linear-gradient(color-mix(in srgb, var(--chapter-accent) 6%, transparent), color-mix(in srgb, var(--chapter-accent) 6%, transparent)), var(--card-bg-2);
-}
 html[data-glass="1"] :is(.notes-fixed-textarea, .exercise-fixed-view, .gs-run-fixed, .gs-run-note, .folder-note-view, .folder-note-parent) { border-left: 1px solid var(--border); box-shadow: none; }
 
 /* repli sans flou : opaque si le navigateur ne sait pas flouter ou si l'appareil demande moins de transparence */

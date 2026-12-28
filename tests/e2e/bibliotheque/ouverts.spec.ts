@@ -1,9 +1,10 @@
-// MODULE « bibliotheque » — v290 : mettre en valeur les exercices OUVERTS (dépliés). (1) repère net : barre d'accent sur le côté (dessinée dans le fond, sans décaler la mise en page) + fond plus
-// teinté, présents à l'ouverture et retirés à la fermeture ; (2) « N ouverts · Tout replier » au-dessus de la liste tant qu'au moins un exercice est ouvert : compteur exact, replie tous les
+// MODULE « bibliotheque » — v290 : mettre en valeur les exercices OUVERTS (dépliés). (1) repère net (v312) : cadre complet de 2 px, bandeau de titre et fond aux
+// couleurs du chapitre, dans tous les thèmes et sans décalage latéral, présents à l'ouverture et retirés à la fermeture ; (2) « N ouverts · Tout replier » au-dessus de la liste tant qu'au moins un exercice est ouvert : compteur exact, replie tous les
 // exercices ouverts de la liste sans changer de dossier ni déplacer la page. On n'ouvre qu'un exercice à la fois par un clic (les autres se replient) : les exercices créés en rafale, eux,
 // naissent dépliés — c'est ainsi qu'on en a plusieurs d'ouverts (état de départ : `collapsed: false`).
 import type { Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
+import { aspectFiche } from '../support/fiche-ouverte';
 import { etatBibliotheque, ligne, ouvrirChapitre } from './aide-bibliotheque';
 
 const titres = Array.from({ length: 30 }, (_, i) => `Exo ${String(i + 1).padStart(2, '0')}`);
@@ -15,29 +16,51 @@ const etat = (ouverts: number[] = []) => {
 };
 const barre = (page: Page) => page.locator('#folder-container .ex-collapse-all');
 const nOuverts = (page: Page) => page.locator('#folder-container .exercise:not(.collapsed)').count();
-const marqueur = (page: Page, titre: string) => page.evaluate((t) => {
-  const el = [...document.querySelectorAll('#folder-container .exercise')].find((e) => (e.querySelector('.exercise-title') as HTMLInputElement)?.value === t) as HTMLElement;
-  const cs = getComputedStyle(el), r = el.getBoundingClientRect();
-  return { barre: /linear-gradient/.test(cs.backgroundImage) && cs.backgroundSize.startsWith('4px'), fond: cs.backgroundColor, largeur: Math.round(r.width), gauche: Math.round(r.left), ouvert: !el.classList.contains('collapsed') };
-}, titre);
 
 test.describe('Bibliothèque : exercices ouverts mis en valeur, « Tout replier » (v290) @bibliotheque', () => {
-  test('un exercice ouvert porte le repère (barre d\'accent + fond), un exercice replié non ; la mise en page ne bouge pas @critique', async ({ ouvrirAppli }) => {
+  test('un exercice ouvert est encadré, avec un bandeau de titre et un fond teintés ; un exercice replié non ; rien ne se décale @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
     await ouvrirChapitre(page, 'Technique');
-    const replie = await marqueur(page, 'Exo 03');
-    expect(replie.ouvert).toBe(false);
-    expect(replie.barre, 'pas de barre sur un exercice replié').toBe(false);
-    await (await ligne(page, 'Exo 03')).locator('.exercise-row-spacer').first().click();
-    await expect(await ligne(page, 'Exo 03')).not.toHaveClass(/collapsed/);
-    const ouvert = await marqueur(page, 'Exo 03');
-    expect(ouvert.barre, 'barre d\'accent de 4 px sur l\'exercice ouvert').toBe(true);
-    expect(ouvert.fond, 'fond différent de celui d\'un exercice replié').not.toBe(replie.fond);
+    const fiche = await ligne(page, 'Exo 03');
+    // Hauteur du titre comptée depuis le premier exercice de la liste : la barre « 1 ouvert · Tout replier », qui s'ajoute au-dessus, n'entre pas dans la mesure.
+    const haut = () => fiche.locator('.exercise-title').evaluate((e) => e.getBoundingClientRect().top - document.querySelector('#folder-container .exercise')!.getBoundingClientRect().top);
+    const replie = await aspectFiche(fiche);
+    expect(replie, 'une ligne fermée n\'a ni double trait ni bandeau').toMatchObject({ doubleTrait: false, bandeau: false });
+    const avantHaut = await haut();
+    await fiche.locator('.exercise-row-spacer').first().click();
+    await expect(fiche).not.toHaveClass(/collapsed/);
+    const ouvert = await aspectFiche(fiche);
+    expect(ouvert, 'cadre complet, bandeau d\'un bord à l\'autre').toMatchObject({ cadreComplet: true, doubleTrait: true, bandeau: true, bandeauBordABord: true });
+    expect(ouvert.cadre, 'cadre d\'une autre couleur que celui d\'une ligne fermée').not.toBe(replie.cadre);
+    expect(ouvert.fond, 'fond différent de celui d\'une ligne fermée').not.toBe(replie.fond);
     expect([ouvert.largeur, ouvert.gauche], 'aucun décalage latéral').toEqual([replie.largeur, replie.gauche]);
-    await (await ligne(page, 'Exo 03')).locator('.exercise-row-spacer').first().click();
-    await expect(await ligne(page, 'Exo 03')).toHaveClass(/collapsed/);
-    expect((await marqueur(page, 'Exo 03')).barre, 'repère retiré à la fermeture').toBe(false);
+    expect(Math.abs((await haut()) - avantHaut), 'le titre reste sous le doigt').toBeLessThanOrEqual(8);
+    await fiche.locator('.exercise-row-spacer').first().click();
+    await expect(fiche).toHaveClass(/collapsed/);
+    expect(await aspectFiche(fiche), 'repère retiré à la fermeture').toEqual(replie);
   });
+
+  const themes: Record<string, Record<string, string>> = {
+    sombre: {}, clair: { 'trainhub.theme.v1': 'light' }, 'verre dépoli': { 'trainhub.glass.v1': '1' }, 'verre dépoli clair': { 'trainhub.glass.v1': '1', 'trainhub.theme.v1': 'light' }, 'sans halo': { 'trainhub.halo.v1': 'off' },
+  };
+  for (const [nom, reglages] of Object.entries(themes)) {
+    test(`thème ${nom} : la fiche ouverte se distingue d'une ligne fermée, même quand celle-ci montre sa note fixe @critique`, async ({ ouvrirAppli }) => {
+      const e = etat([2]); e.instruments[0].categories[0].exercises[1].fixedNotes = 'Gmaj';
+      const page = await ouvrirAppli({ etat: e, reglages });
+      await ouvrirChapitre(page, 'Technique');
+      const fermee = await ligne(page, 'Exo 02'), ouverte = await ligne(page, 'Exo 03');
+      await expect(fermee.locator('.exercise-fixed-view')).toBeVisible();
+      const f = await aspectFiche(fermee), o = await aspectFiche(ouverte);
+      expect(f).toMatchObject({ doubleTrait: false, bandeau: false });
+      expect(o).toMatchObject({ cadreComplet: true, doubleTrait: true, bandeau: true, bandeauBordABord: true });
+      expect(o.cadre).not.toBe(f.cadre);
+      expect(o.fond).not.toBe(f.fond);
+      // Un peu d'air de chaque côté : le cadre ne touche pas les lignes voisines.
+      const [a, b, c] = await Promise.all([fermee, ouverte, await ligne(page, 'Exo 04')].map(async (l) => (await l.boundingBox())!));
+      expect(b.y - (a.y + a.height), 'air au-dessus').toBeGreaterThanOrEqual(3);
+      expect(c.y - (b.y + b.height), 'air en dessous').toBeGreaterThanOrEqual(3);
+    });
+  }
 
   test('« N ouverts · Tout replier » : absent sans exercice ouvert, compteur exact (1, 3), nom accessible, replie tout sans changer de dossier @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });
