@@ -173,7 +173,7 @@ test.describe('Commandes sans survol @mobile', () => {
     const { etatSession } = await import('../session/aide-session');
     await ouvrirTel(ouvrirAppli, etatSession(['Alpha', 'Bravo', 'Charlie'], [{ nom: 'Matin', exercices: [['Alpha', 5], ['Bravo', 10]] }]));
     const cachees = (nom: string) => page.evaluate((nom) => [...document.querySelectorAll('button, a[href], [role=button], [role=tab], [role=radio], [role=switch], select, input:not([type=hidden])')]
-      .filter((e) => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 0 && b.height > 0 && b.left < innerWidth && (parseFloat(s.opacity) < 0.3 || (s.pointerEvents === 'none' && !(e as HTMLInputElement).disabled && !e.matches('.exercise.collapsed .exercise-title'))); })   // titre d'une fiche FERMÉE : il laisse le toucher à sa ligne, qui ouvre (v301, essayé plus bas)
+      .filter((e) => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 0 && b.height > 0 && b.left < innerWidth && (parseFloat(s.opacity) < 0.3 || (s.pointerEvents === 'none' && !(e as HTMLInputElement).disabled && !e.matches('.exercise .exercise-title'))); })   // titre d'une fiche : il laisse le toucher à sa ligne, qui ouvre ou replie (v301, v313 ; essayé plus bas et dans bibliotheque/ouverts)
       .map((e) => `${nom} : ${e.getAttribute('aria-label') || e.getAttribute('title') || (e.textContent || '').trim().slice(0, 25) || e.className}`), nom);
     const trouvees: string[] = [...await cachees('bibliothèque')];
     await expect(ligneDepart(page, 'Alpha').getByPlaceholder('Coller un lien…')).toBeVisible();   // la fiche est dépliée au départ

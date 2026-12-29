@@ -63,7 +63,7 @@ test.describe('Fiche : ouvrir et replier @fiche', () => {
     await expect(ouverte('Alpha')).toBeHidden();
   });
 
-  test('fiche fermée : un clic (ou un toucher) SUR LE TITRE ouvre la fiche, sans curseur dans le titre ; ouverte, le même clic le modifie (v301) @critique', async ({ ouvrirAppli }) => {
+  test('fiche fermée : un clic (ou un toucher) SUR LE TITRE ouvre la fiche, sans curseur dans le titre ; ouverte, le même clic le modifie à la souris et la replie au doigt (v301, v313) @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etatFiche([{ titre: 'Alpha', ferme: true }, { titre: 'Bravo', ferme: true }]) });
     await ouvrirTechnique(page);
     const f = fiche(page, 'Alpha');
@@ -75,10 +75,17 @@ test.describe('Fiche : ouvrir et replier @fiche', () => {
     await attendreChamp(page, 'Alpha', 'collapsed', false);
     await expect(titre).not.toBeFocused();
     expect(await page.evaluate(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')), 'aucun champ actif : le clavier du téléphone ne sort pas').toBe(false);
-    // Ouverte : le clic sur le titre y met le curseur, et la fiche reste ouverte.
-    await page.mouse.click(...await milieu());
-    await expect(titre).toBeFocused();
-    await expect(f.getByPlaceholder('Coller un lien…')).toBeVisible();
+    if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+      // Ouverte, au doigt (v313) : toucher le titre la replie, toujours sans curseur.
+      if (tactile) await page.touchscreen.tap(...await milieu()); else await page.mouse.click(...await milieu());
+      await attendreChamp(page, 'Alpha', 'collapsed', true);
+      await expect(titre).not.toBeFocused();
+    } else {
+      // Ouverte, à la souris : le clic sur le titre y met le curseur, et la fiche reste ouverte.
+      await page.mouse.click(...await milieu());
+      await expect(titre).toBeFocused();
+      await expect(f.getByPlaceholder('Coller un lien…')).toBeVisible();
+    }
     expect((await exo(page, 'Alpha')).title).toBe('Alpha');
   });
 
@@ -112,9 +119,18 @@ test.describe('Fiche : ouvrir et replier @fiche', () => {
     await ouvrirTechnique(page);
     const f = fiche(page, 'Alpha');
     const titre = f.locator('input.exercise-title');
-    await titre.click();
-    await titre.fill('Alpha revu');
-    await titre.press('Enter');
+    if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+      // Au doigt (v313), on renomme par le menu de la ligne (appui long ; ici l'événement « contextmenu » au même endroit).
+      const b = (await titre.boundingBox())!;
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: 'right' });
+      await page.getByRole('menu').getByRole('button', { name: 'Renommer…' }).click();
+      await page.getByRole('dialog').getByRole('textbox').fill('Alpha revu');
+      await page.getByRole('dialog').getByRole('textbox').press('Enter');
+    } else {
+      await titre.click();
+      await titre.fill('Alpha revu');
+      await titre.press('Enter');
+    }
     await expect.poll(async () => (await exo(page, 'Alpha revu'))?.title).toBe('Alpha revu');
     await expect(f.getByPlaceholder('Coller un lien…')).toBeVisible();   // toujours ouverte
   });

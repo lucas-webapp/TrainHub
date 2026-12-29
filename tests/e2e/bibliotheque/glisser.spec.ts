@@ -124,6 +124,14 @@ test.describe('Glisser-déposer @bibliotheque', () => {
     await rangee(ligneDepart(page, 'Deux')).click();   // v301 : fermée, un clic ouvre ; ouverte, un clic sur le titre le modifie
     await expect(ligneDepart(page, 'Deux')).not.toHaveClass(/collapsed/);
     const champ = ligneDepart(page, 'Deux').locator('input.exercise-title');
+    // v313 : au doigt, toucher le titre replie la fiche (il laisse le toucher à sa ligne) ; on le vérifie, et l'ordre ne bouge pas.
+    if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+      const b = (await champ.boundingBox())!;
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(ligneDepart(page, 'Deux')).toHaveClass(/collapsed/);
+      await attendreTitres(page, ['Un', 'Deux', 'Trois', 'Quatre', 'Cinq']);
+      return;
+    }
     await champ.click();
     await expect(champ).toBeFocused();
     await champ.press('End');

@@ -3254,6 +3254,7 @@
             ifNameFree(!!folder && exerciseTitleTaken(folder.exercises, n, ex), ex.isSong ? "morceau" : "exercice", n, "Renommer quand même", function () {
                 var old = ex.title;
                 ex.title = n;
+                if (ex.isSong) songRetitle(ex); // comme en modifiant le titre dans la fiche : artiste et titre, et le morceau reste en vue
                 recSyncAudioName(ex, old);
                 touchExercise(ex);
                 save();
@@ -7017,7 +7018,8 @@
             if (suppressNextClick) { suppressNextClick = false; return; }
             if (exSelWantsClick(e)) { exSelClick(e, ex.id); return; } // Ctrl/⌘/Maj + clic, ou sélection en cours
             // Fiche fermée (v301) : toute la ligne ouvre, titre compris (il laisse passer le clic : style.css, .exercise.collapsed .exercise-title).
-            // Fiche ouverte : un clic sur le titre le modifie, le reste de la ligne replie. Les boutons gardent toujours leur propre clic.
+            // Fiche ouverte : à la souris, un clic sur le titre le modifie et le reste de la ligne replie ; au doigt (v313), le titre replie aussi (style.css,
+            // pointer: coarse) et l'on renomme par l'appui long → « Renommer… ». Les boutons gardent toujours leur propre clic.
             if (e.target.closest("button, input, textarea, select")) return;
             ex.collapsed = !ex.collapsed;
             if (!ex.collapsed) exCollapseOthers(ex.id); // un seul exercice ouvert à la fois : l'autre (ou tous les autres) se referme
@@ -11444,7 +11446,7 @@
                 + (o.nodes ? ", session libre " + (o.free ? "active" : "non") + ", " + o.nodes + " éléments dans la page, dernier affichage de la page : " + (o.renderMs || 0) + " ms" : ""));
         } catch (e) {}
     })();
-    var APP_VERSION = "v312"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
+    var APP_VERSION = "v313"; // à tenir au même numéro que CACHE_NAME dans sw.js : le journal dit quelle version tournait
     function audioLogText() {
         return "TrainHub " + APP_VERSION + " — journal du son\n" + (navigator.userAgent || "") + "\n" + audioLogBuf.join("\n");
     }

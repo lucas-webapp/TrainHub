@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
 import { aspectFiche } from '../support/fiche-ouverte';
-import { etatBibliotheque, ligne, ouvrirChapitre } from './aide-bibliotheque';
+import { etatBibliotheque, ligne, menuContextuel, ouvrirChapitre } from './aide-bibliotheque';
 
 const titres = Array.from({ length: 30 }, (_, i) => `Exo ${String(i + 1).padStart(2, '0')}`);
 const etat = (ouverts: number[] = []) => {
@@ -61,6 +61,51 @@ test.describe('Bibliothèque : exercices ouverts mis en valeur, « Tout replier 
       expect(c.y - (b.y + b.height), 'air en dessous').toBeGreaterThanOrEqual(3);
     });
   }
+
+  // v313 : « au doigt » = pointeur principal grossier (téléphones, tablette) ; à la souris, rien ne change.
+  const auDoigt = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const milieuTitre = async (page: Page, titre: string) => {
+    const champ = (await ligne(page, titre)).locator('.exercise-title');
+    await champ.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const b = (await champ.boundingBox())!;
+    return { champ, x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+
+  test('titre d\'une fiche ouverte : au doigt, un appui court la replie sans clavier ; à la souris, un clic le modifie @critique', async ({ ouvrirAppli }) => {
+    const page = await ouvrirAppli({ etat: etat([2]) });
+    await ouvrirChapitre(page, 'Technique');
+    const fiche = await ligne(page, 'Exo 03');
+    const { champ, x, y } = await milieuTitre(page, 'Exo 03');
+    if (await auDoigt(page)) {
+      await page.touchscreen.tap(x, y);
+      await expect(fiche).toHaveClass(/collapsed/);
+      await expect(champ).not.toBeFocused();
+    } else {
+      await page.mouse.click(x, y);
+      await expect(champ).toBeFocused();
+      await expect(fiche).not.toHaveClass(/collapsed/);
+    }
+  });
+
+  test('au doigt, un appui long sur le titre d\'une fiche ouverte ouvre le menu, qui la renomme ; la fiche reste ouverte @critique', async ({ ouvrirAppli }) => {
+    const page = await ouvrirAppli({ etat: etat([2]) });
+    await ouvrirChapitre(page, 'Technique');
+    const { x, y } = await milieuTitre(page, 'Exo 03');
+    const toucher = (type: string) => page.evaluate(([t, px, py]) => document.elementFromPoint(px as number, py as number)!
+      .dispatchEvent(new PointerEvent(t as string, { pointerType: 'touch', bubbles: true, clientX: px as number, clientY: py as number })), [type, x, y]);
+    if (await auDoigt(page)) {
+      await toucher('pointerdown');
+      await expect(menuContextuel(page)).toBeVisible();
+      await toucher('pointerup');
+    } else await page.mouse.click(x, y, { button: 'right' });
+    await menuContextuel(page).getByRole('button', { name: 'Renommer…' }).click();
+    const dialogue = page.getByRole('dialog');
+    await dialogue.getByRole('textbox').fill('Gamme renommée');
+    await dialogue.getByRole('button', { name: 'Renommer', exact: true }).click();
+    const fiche = await ligne(page, 'Gamme renommée');
+    await expect(fiche).not.toHaveClass(/collapsed/);
+    await expect(fiche.locator('.exercise-title')).toHaveValue('Gamme renommée');
+  });
 
   test('« N ouverts · Tout replier » : absent sans exercice ouvert, compteur exact (1, 3), nom accessible, replie tout sans changer de dossier @critique', async ({ ouvrirAppli }) => {
     const page = await ouvrirAppli({ etat: etat() });

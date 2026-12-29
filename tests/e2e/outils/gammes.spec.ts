@@ -136,3 +136,20 @@ test.describe('Outils : gammes et arpèges @outils', () => {
     expect((await lireResume(page)).type).toBe('Gamme · 6 notes');
   });
 });
+
+// v313 : téléphone couché (écran très bas) : le manche n'avait plus que 38 px visibles et rien ne défilait.
+test.describe('Outils : gammes sur un écran bas @outils', () => {
+  for (const [largeur, hauteur] of [[844, 340], [667, 325]]) {
+    test(`${largeur} × ${hauteur} : le manche n'est pas écrasé et on peut l'amener entier à l'écran @critique`, async ({ page, ouvrirAppli }) => {
+      await ouvrirOutils(ouvrirAppli);
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      await ouvrirOutil(page, 'gammes');
+      const zone = gammes(page).locator('.fretboard-scroll');
+      const manche = gammes(page).locator('.fretboard-svg');
+      await expect(manche).toBeVisible();
+      await expect.poll(() => zone.evaluate((e) => e.scrollHeight - e.clientHeight), 'le manche n\'est pas rogné dans sa zone').toBeLessThanOrEqual(1);
+      await gammes(page).evaluate((e) => { e.scrollTop = e.scrollHeight; });
+      await expect.poll(() => manche.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= -1 && r.bottom <= window.innerHeight + 1; }), 'manche entier à l\'écran').toBe(true);
+    });
+  }
+});
